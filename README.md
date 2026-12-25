@@ -4,6 +4,14 @@
 </h1>
 
 <p align="center">
+  <a href="https://github.com/jience/ripplebar/stargazers"><img src="https://img.shields.io/github/stars/jience/ripplebar?style=flat-square&amp;color=ffb454&amp;logo=github" alt="GitHub stars"></a>
+  <a href="https://github.com/jience/ripplebar/forks"><img src="https://img.shields.io/github/forks/jience/ripplebar?style=flat-square&amp;color=58a6ff" alt="GitHub forks"></a>
+  <a href="https://github.com/jience/ripplebar/releases"><img src="https://img.shields.io/github/v/release/jience/ripplebar?include_prereleases=true&amp;style=flat-square&amp;color=42d392" alt="Latest release including previews"></a>
+  <img src="https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&amp;logo=ubuntu&amp;logoColor=white" alt="Ubuntu 24.04">
+  <img src="https://img.shields.io/badge/Rust-1.85%2B-CE422B?style=flat-square&amp;logo=rust" alt="Rust 1.85 or later">
+</p>
+
+<p align="center">
   <strong>Hover for music. Click for your calendar.</strong><br>
   A Dynamic Island for the GNOME clock, built with Rust and GTK 4.
 </p>
@@ -11,6 +19,10 @@
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> &nbsp; / &nbsp;
   <a href="#quick-start">Quick start</a> · <a href="docs/guide.md">User guide</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/jience/ripplebar/releases"><img src="https://img.shields.io/badge/Download-Ubuntu%20DEB-E95420?style=for-the-badge&amp;logo=ubuntu&amp;logoColor=white" alt="Download the Ubuntu DEB from GitHub Releases"></a>
 </p>
 
 <p align="center">
@@ -23,6 +35,16 @@
 A song comes on while you’re working. Glance at the cover beside the clock, hover to see the track, then skip ahead without switching windows. Move away and the controls fold back into the top bar. Left-click the time and your usual GNOME calendar opens.
 
 ## Quick start
+
+**Ubuntu 24.04 on amd64?** Download the `_amd64.deb` file under **Assets** on the [Releases page](https://github.com/jience/ripplebar/releases). In the download folder, run the command below, replacing the version if needed. No Rust toolchain is required.
+
+```bash
+sudo apt install ./island-notch_0.4.0_amd64.deb
+```
+
+Log out and back into Wayland, then [enable the extension](#enable-ripplebar). Choose either the DEB or the per-user installation below.
+
+### Try or install from source
 
 Download the source from **Code → Download ZIP** or clone the repository. Open a terminal in the folder containing `Cargo.toml`. You’ll need **Rust 1.85+**, Cargo and the GTK 4 runtime on an Ubuntu GNOME desktop.
 
@@ -37,6 +59,8 @@ cargo run --release --locked --offline -- --standalone-demo
 ```bash
 bash scripts/install.sh
 ```
+
+### Enable RippleBar
 
 After signing back in, enable RippleBar and open its settings.
 

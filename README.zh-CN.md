@@ -4,6 +4,14 @@
 </h1>
 
 <p align="center">
+  <a href="https://github.com/jience/ripplebar/stargazers"><img src="https://img.shields.io/github/stars/jience/ripplebar?style=flat-square&amp;color=ffb454&amp;logo=github" alt="GitHub Star 数"></a>
+  <a href="https://github.com/jience/ripplebar/forks"><img src="https://img.shields.io/github/forks/jience/ripplebar?style=flat-square&amp;color=58a6ff" alt="GitHub Fork 数"></a>
+  <a href="https://github.com/jience/ripplebar/releases"><img src="https://img.shields.io/github/v/release/jience/ripplebar?include_prereleases=true&amp;style=flat-square&amp;color=42d392" alt="最新版本，含预览版"></a>
+  <img src="https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&amp;logo=ubuntu&amp;logoColor=white" alt="Ubuntu 24.04">
+  <img src="https://img.shields.io/badge/Rust-1.85%2B-CE422B?style=flat-square&amp;logo=rust" alt="Rust 1.85 或更新版本">
+</p>
+
+<p align="center">
   <strong>悬停切歌，点击看日历。</strong><br>
   用 Rust 和 GTK 4 打造的 GNOME 桌面灵动岛，就在系统时钟旁。
 </p>
@@ -11,6 +19,10 @@
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> &nbsp; / &nbsp;
   <a href="#快速开始">快速开始</a> · <a href="docs/guide.zh-CN.md">使用指南</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/jience/ripplebar/releases"><img src="https://img.shields.io/badge/Download-Ubuntu%20DEB-E95420?style=for-the-badge&amp;logo=ubuntu&amp;logoColor=white" alt="前往 GitHub Releases 下载 Ubuntu DEB 安装包"></a>
 </p>
 
 <p align="center">
@@ -23,6 +35,16 @@
 写东西时听到一首喜欢的歌，抬眼就能看到时钟旁的专辑封面。鼠标移过去，歌名、进度条和播放按钮随水波展开，不用切换窗口就能重听刚才那一段。移开鼠标，播放器收回顶栏。点击时间，照常打开 GNOME 日历。
 
 ## 快速开始
+
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装。** 在 [Releases 页面](https://github.com/jience/ripplebar/releases)的 **Assets** 中下载以 `_amd64.deb` 结尾的文件。在下载目录执行以下命令，版本号以实际文件为准，无需安装 Rust。
+
+```bash
+sudo apt install ./island-notch_0.4.0_amd64.deb
+```
+
+安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。DEB 和下方的用户级源码安装方式任选其一。
+
+### 从源码试用或安装
 
 在仓库页面选择 **Code → Download ZIP** 下载并解压源码，或直接克隆仓库。在包含 `Cargo.toml` 的目录打开终端。需要 **Rust 1.85 或更新版本**、Cargo 和 Ubuntu GNOME 桌面上的 GTK 4 运行库。
 
@@ -37,6 +59,8 @@ cargo run --release --locked --offline -- --standalone-demo
 ```bash
 bash scripts/install.sh
 ```
+
+### 启用灵动岛
 
 重新登录后，启用 RippleBar 并打开设置。
 
