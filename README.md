@@ -13,12 +13,13 @@
 
 <p align="center">
   <strong>Hover for music. Click for your calendar.</strong><br>
-  A Dynamic Island for the GNOME clock, built with Rust and GTK 4.
+  A Dynamic Island for the GNOME clock. Control music, carry files between windows and check system activity.<br>
+  <sub>Ubuntu 24.04 LTS · GNOME Shell 46 · Wayland · Rust + GTK 4</sub>
 </p>
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> &nbsp; / &nbsp;
-  <a href="#quick-start">Quick start</a> · <a href="docs/guide.md">User guide</a>
+  <a href="#what-you-can-do">Everyday examples</a> · <a href="#quick-start">Quick start</a> · <a href="#make-the-clock-yours">Layouts and effects</a> · <a href="docs/guide.md">User guide</a>
 </p>
 
 <p align="center">
@@ -30,23 +31,70 @@
   <sub>RippleBar's renderer with a simulated desktop and pointer. The interface is primarily in Simplified Chinese.</sub>
 </p>
 
-**Ubuntu 24.04 LTS · GNOME Shell 46 · Wayland**
+## What you can do
 
-A song comes on while you’re working. Glance at the cover beside the clock, hover to see the track, then skip ahead without switching windows. Move away and the controls fold back into the top bar. Left-click the time and your usual GNOME calendar opens.
+### Copy a PDF across screens, even if the target folder is closed
+
+1. Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the [file shelf](docs/assets/shelf.png). Drag `Trip.pdf` onto it.
+2. Let go of the mouse. Open the destination folder on your other monitor, or switch workspaces on a single display.
+3. Drag the PDF from the shelf into the folder to copy it. Click **×** on the card to remove the reference. The original stays where it was.
+
+<p align="center">
+  <img src="docs/assets/shelf-demo.gif" width="768" alt="Trip.pdf lands on the shelf on the left display, then a copy appears on the right display while the original stays in place."><br>
+  <sub>Simulated two-screen drag and drop. The receiving app must accept file drops.</sub>
+</p>
+
+**Putting together email attachments?** Collect a quote, a photo and a ZIP from different folders. Close the shelf while you write, then reopen it and drag the files one at a time into your email draft.
+
+### Keep listening without switching windows
+
+| When you want to… | Try this |
+| :--- | :--- |
+| Replay a line you missed | Hover over the clock and drag the progress bar back. Move away to fold the player up. |
+| Pause for a call | Middle-click the clock, or click the waveform to the right of the time in the inline layout. |
+| Get back to your playlist | In the inline layout, click the cover to the left of the clock to bring a supported player forward. |
+| Check next week’s date | Left-click the time to open the calendar menu. If the player pops up too soon, increase the hover delay under **交互** (Interaction). |
+
+Playback and seeking depend on the controls your player exposes through MPRIS. Unavailable buttons appear dimmed.
+
+### In a meeting or on the move
+
+| Sharing your screen | Adjusting to a brighter room |
+| :--- | :--- |
+| ![A sample notification showing a sender and message before privacy mode is enabled](docs/assets/notification.png) | ![The brightness indicator reads 68 percent after a key press](docs/assets/brightness.png) |
+| This preview shows the default behavior. Enable **提醒 → 隐藏通知详情** (Hide details) before sharing. RippleBar will show a generic alert. GNOME’s own banners and history keep their settings. | Press a brightness key to see the new percentage. Repeated presses update the same indicator. Physical monitor buttons that bypass GNOME won’t trigger it. |
+
+- **WeChat or DingTalk only flashes its tray icon?** Enable **提醒 → 微信和钉钉托盘提醒**. Click the unread hint to open the app, or right-click to dismiss it. [How tray hints work](docs/guide.md#notifications-and-devices)
+- **Joining a call?** Switch the default audio output to your headphones. Check the device name in the island, then use a volume key to check the level.
+- **Leaving your desk?** Unplug your laptop to see it switch to battery power. You’ll also get a brief indicator when charging starts or the battery fills up.
+
+### Check system activity and manage two displays
+
+- **A video call starts stuttering.** Right-click the clock and select **系统监控** (System Monitor). Compare the CPU history, memory use and network rates. A dash can appear until the second sample arrives.
+- **You’re uploading a large file.** Enable **外观 → 空闲时显示系统摘要** and click the idle summary to check live transfer rates. These cover the whole system. Check the upload app for individual file progress.
+- **You want the island on the right display.** Choose its connector under **外观 → 显示器**. RippleBar falls back to the primary screen when you unplug it and returns when it reconnects. A display without the GNOME clock uses the stacked layout.
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the `_amd64.deb` file under **Assets** on the [Releases page](https://github.com/jience/ripplebar/releases). In the download folder, run the command below, replacing the version if needed. No Rust toolchain is required.
+**Ubuntu 24.04 on amd64?** Download the `_amd64.deb` file under **Assets** on the [Releases page](https://github.com/jience/ripplebar/releases). Run the command below in the download folder, adjusting the version to match the file. No Rust toolchain is required.
 
 ```bash
 sudo apt install ./island-notch_0.4.0_amd64.deb
 ```
 
-Log out and back into Wayland, then [enable the extension](#enable-ripplebar). Choose either the DEB or the per-user installation below.
+Log out and back into Wayland, then [enable the extension](#enable-ripplebar).
+
+<details>
+<summary><strong>Prefer a standalone demo or a per-user install? Build from source</strong></summary>
 
 ### Try or install from source
 
-Download the source from **Code → Download ZIP** or clone the repository. Open a terminal in the folder containing `Cargo.toml`. You’ll need **Rust 1.85+**, Cargo and the GTK 4 runtime on an Ubuntu GNOME desktop.
+You’ll need **Rust 1.85+**, Cargo and the GTK 4 runtime. Skip this installation if you already installed the DEB. Clone the repository or use **Code → Download ZIP** and open the extracted folder containing `Cargo.toml`.
+
+```bash
+git clone https://github.com/jience/ripplebar.git
+cd ripplebar
+```
 
 **Try it before installing.** This opens a standalone player with sample data. It leaves your GNOME extensions alone. Press <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal to quit.
 
@@ -60,6 +108,8 @@ cargo run --release --locked --offline -- --standalone-demo
 bash scripts/install.sh
 ```
 
+</details>
+
 ### Enable RippleBar
 
 After signing back in, enable RippleBar and open its settings.
@@ -69,19 +119,9 @@ gnome-extensions enable island@local
 gnome-extensions prefs island@local
 ```
 
-**Nothing on screen?** RippleBar hides when idle. Hover over the clock to see system activity, or press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the file shelf. [Test the clock with sample music](docs/guide.md#try-the-clock) or [troubleshoot setup](docs/guide.md#troubleshooting).
+**Try the clock.** Close preferences and hover over the time. With no music playing, the system monitor opens and hides when you move away.
 
-## What you can do
-
-| Carry files between windows | Check a setting at a glance |
-| :--- | :--- |
-| ![Four sample files in the temporary shelf](docs/assets/shelf.png) | ![A brightness indicator showing 68 percent](docs/assets/brightness.png) |
-| Drop files or folders onto the shelf. Switch workspaces or monitors, then drag an item out to copy it. Clearing the shelf leaves the originals in place. | Adjust volume or brightness with your keyboard. Check the active audio output or battery state, then get back to the song. |
-
-- **Play, pause and seek.** Middle-click the clock to toggle playback. Hover for controls supported by your MPRIS player.
-- **Read a notification without losing your place.** A banner briefly takes over the player. Hide message details in preferences or leave banners to GNOME.
-- **Check CPU, memory and network activity.** Open the monitor on demand, or keep a small summary in the top bar.
-- **Choose your display.** Follow the primary screen or pin RippleBar to a specific monitor. Unplug it and the island falls back to the primary screen.
+To try the ripple effect with a sample track after a DEB install, run `island --demo`. Run `island --end-demo` to return to live playback. [Demo from source](docs/guide.md#try-the-clock) · [Troubleshooting](docs/guide.md#troubleshooting)
 
 ## Make the clock yours
 
