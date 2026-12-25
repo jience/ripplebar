@@ -19,7 +19,7 @@
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> &nbsp; / &nbsp;
-  <a href="#what-you-can-do">Everyday examples</a> · <a href="#quick-start">Quick start</a> · <a href="#make-the-clock-yours">Layouts and effects</a> · <a href="docs/guide.md">User guide</a>
+  <a href="#quick-start">Quick start</a> · <a href="docs/guide.md">User guide</a>
 </p>
 
 <p align="center">
@@ -33,46 +33,69 @@
 
 ## What you can do
 
+<sub>Click a preview to see it full size. RippleBar renders the island on a simulated desktop with sample messages and system data.</sub>
+
 ### Copy a PDF across screens, even if the target folder is closed
 
-1. Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the [file shelf](docs/assets/shelf.png). Drag `Trip.pdf` onto it.
-2. Let go of the mouse. Open the destination folder on your other monitor, or switch workspaces on a single display.
-3. Drag the PDF from the shelf into the folder to copy it. Click **×** on the card to remove the reference. The original stays where it was.
+Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the shelf and drop `Trip.pdf` onto it. Let go of the mouse, open the destination folder on your other monitor, then drag the PDF from the shelf into the folder. This also works across workspaces on a single display.
 
 <p align="center">
   <img src="docs/assets/shelf-demo.gif" width="768" alt="Trip.pdf lands on the shelf on the left display, then a copy appears on the right display while the original stays in place."><br>
-  <sub>Simulated two-screen drag and drop. The receiving app must accept file drops.</sub>
+  <sub>The original stays on the left. A copy lands on the right. The receiving app must accept file drops.</sub>
 </p>
 
-**Putting together email attachments?** Collect a quote, a photo and a ZIP from different folders. Close the shelf while you write, then reopen it and drag the files one at a time into your email draft.
+| Open the shelf | Attach files to an email |
+| :--- | :--- |
+| [![An empty shelf with an arrow marking where to drop files and folders](docs/assets/daily/files.png)](docs/assets/daily/files.png) | [![The shelf holds a trip itinerary, a beach photo, a spreadsheet and a ZIP archive](docs/assets/daily/files-full.png)](docs/assets/daily/files-full.png) |
+| Drop in files or folders from different locations. Close the shelf while you write. Your items stay on the shelf. | Reopen the shelf and drag each file into your draft. Click **×** to remove a card. The original file stays in place. |
+
+Want the island on the right display? Choose its connector under **外观 → 显示器** (Appearance → Display). RippleBar falls back to the primary screen when you unplug it and returns when you reconnect it. A display without the GNOME clock uses the stacked layout.
 
 ### Keep listening without switching windows
 
-| When you want to… | Try this |
+| Inline · Music beside the clock | Stacked · Song title below the clock |
 | :--- | :--- |
-| Replay a line you missed | Hover over the clock and drag the progress bar back. Move away to fold the player up. |
-| Pause for a call | Middle-click the clock, or click the waveform to the right of the time in the inline layout. |
-| Get back to your playlist | In the inline layout, click the cover to the left of the clock to bring a supported player forward. |
-| Check next week’s date | Left-click the time to open the calendar menu. If the player pops up too soon, increase the hover delay under **交互** (Interaction). |
+| [![Album art on the left of the time and an orange waveform on the right](docs/assets/daily/inline.png)](docs/assets/daily/inline.png) | [![A compact island below the clock shows album art, the track title and a waveform](docs/assets/daily/stacked.png)](docs/assets/daily/stacked.png) |
+| Click the cover to bring a supported player forward. Click the waveform to pause or resume. | See the track title while music plays. When a call comes in, middle-click the clock to pause. |
 
-Playback and seeking depend on the controls your player exposes through MPRIS. Unavailable buttons appear dimmed.
+Left-click the time to open the GNOME calendar. If the player pops up too soon, increase the hover delay under **交互** (Interaction).
+
+### Hover for playback controls or right-click to check system activity
+
+| Replay a line you missed | Find out why a video call is stuttering |
+| :--- | :--- |
+| [![Expanded player with cover art, a seek bar and previous, pause and next buttons](docs/assets/daily/music.png)](docs/assets/daily/music.png) | [![System Monitor showing a CPU graph, 40% memory usage and live download and upload speeds](docs/assets/daily/monitor.png)](docs/assets/daily/monitor.png) |
+| Hover over the clock and drag the seek bar back. Move away to collapse the player. Controls depend on your player’s MPRIS support. Unavailable buttons appear dimmed. | Right-click the clock and choose **系统监控** (System Monitor). Compare CPU history, memory use and network speeds. A dash may appear until the second network sample arrives. |
+
+Uploading a large file? Enable **外观 → 空闲时显示系统摘要** (Show system summary when idle). Click the summary to check system-wide transfer rates. Check the upload app for individual file progress.
+
+### Hide message details while sharing your screen
+
+| Details visible | Details hidden |
+| :--- | :--- |
+| [![A Telegram notification shows the sender’s name and an invitation to watch the sunset](docs/assets/daily/notification.png)](docs/assets/daily/notification.png) | [![The same notification shows only Telegram and a generic new message alert](docs/assets/daily/private.png)](docs/assets/daily/private.png) |
+
+Before sharing, enable **提醒 → 隐藏通知详情** (Hide notification details). The island shows only the app name and a generic alert. GNOME’s own banners and notification history keep their settings.
+
+### When WeChat or DingTalk only flashes its tray icon
+
+| WeChat unread alert | DingTalk unread alert |
+| :--- | :--- |
+| [![A WeChat alert invites you to click to open WeChat](docs/assets/daily/wechat.png)](docs/assets/daily/wechat.png) | [![A DingTalk alert invites you to click to open DingTalk](docs/assets/daily/dingtalk.png)](docs/assets/daily/dingtalk.png) |
+
+Enable **提醒 → 微信和钉钉托盘提醒** (WeChat and DingTalk tray alerts). When RippleBar detects sustained flashing or an unread badge update, click the alert to open the app or right-click to dismiss it. Tray signals alone reveal neither the message text nor whether it came from a group or a direct chat. [How tray alerts work](docs/guide.md#notifications-and-devices)
 
 ### In a meeting or on the move
 
-| Sharing your screen | Adjusting to a brighter room |
+| Turn down the volume before a call | Adjust to a brighter room |
 | :--- | :--- |
-| ![A sample notification showing a sender and message before privacy mode is enabled](docs/assets/notification.png) | ![The brightness indicator reads 68 percent after a key press](docs/assets/brightness.png) |
-| This preview shows the default behavior. Enable **提醒 → 隐藏通知详情** (Hide details) before sharing. RippleBar will show a generic alert. GNOME’s own banners and history keep their settings. | Press a brightness key to see the new percentage. Repeated presses update the same indicator. Physical monitor buttons that bypass GNOME won’t trigger it. |
+| [![A blue volume bar reads 42%](docs/assets/daily/volume.png)](docs/assets/daily/volume.png) | [![A yellow screen brightness bar reads 68%](docs/assets/daily/brightness.png)](docs/assets/daily/brightness.png) |
+| Press a volume key to see the level. Repeated presses update the same indicator. | Press a brightness key to see the percentage. Physical monitor buttons that bypass GNOME won’t trigger it. |
 
-- **WeChat or DingTalk only flashes its tray icon?** Enable **提醒 → 微信和钉钉托盘提醒**. Click the unread hint to open the app, or right-click to dismiss it. [How tray hints work](docs/guide.md#notifications-and-devices)
-- **Joining a call?** Switch the default audio output to your headphones. Check the device name in the island, then use a volume key to check the level.
-- **Leaving your desk?** Unplug your laptop to see it switch to battery power. You’ll also get a brief indicator when charging starts or the battery fills up.
-
-### Check system activity and manage two displays
-
-- **A video call starts stuttering.** Right-click the clock and select **系统监控** (System Monitor). Compare the CPU history, memory use and network rates. A dash can appear until the second sample arrives.
-- **You’re uploading a large file.** Enable **外观 → 空闲时显示系统摘要** and click the idle summary to check live transfer rates. These cover the whole system. Check the upload app for individual file progress.
-- **You want the island on the right display.** Choose its connector under **外观 → 显示器**. RippleBar falls back to the primary screen when you unplug it and returns when it reconnects. A display without the GNOME clock uses the stacked layout.
+| Check your audio output | Plug in your laptop |
+| :--- | :--- |
+| [![The output device has switched to Studio Headphones](docs/assets/daily/headphones.png)](docs/assets/daily/headphones.png) | [![A green battery indicator shows the laptop charging at 82%](docs/assets/daily/charging.png)](docs/assets/daily/charging.png) |
+| Switch the default audio output to your headphones and confirm the device name in the island. | See the battery level when charging starts. A brief alert also appears when you unplug or the battery fills up. |
 
 ## Quick start
 
