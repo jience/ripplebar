@@ -1,0 +1,7 @@
+{
+  "uuid": "island@local",
+  "name": "RippleBar",
+  "description": "Hover over the clock for music controls and system activity. Press Super + Shift + I to open the file shelf.",
+  "shell-version": ["46"],
+  "version": 4
+}

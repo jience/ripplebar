@@ -1,0 +1,11 @@
+[package]
+name = "island"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.85"
+description = "RippleBar brings music controls, notifications and a file shelf to the GNOME clock"
+
+[profile.release]
+strip = true
+lto = "thin"
+panic = "abort"

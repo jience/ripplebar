@@ -1,0 +1,691 @@
+use crate::art::{AMBER, Art, BLUE, Rgb};
+use crate::chat::Client;
+use crate::model::*;
+use crate::tools::{Panel, Tools};
+mod effects;
+mod panels;
+pub mod preview;
+use crate::native::*;
+use std::f64::consts::{FRAC_PI_2, PI};
+use std::path::Path;
+
+const WHITE: Rgb = (1., 1., 1.);
+const DIM: Rgb = (0.76, 0.75, 0.77);
+
+pub struct View<'a> {
+    pub pulse: Option<Pulse>,
+    pub mode: Mode,
+    pub tools: &'a Tools,
+    pub opacity: f64,
+    pub shape: Shape,
+    pub track: Option<&'a Track>,
+    pub cover: Option<&'a Art>,
+    pub notice: Option<&'a Notice>,
+    pub chat_badge: Option<Client>,
+    pub indicator: Option<&'a Indicator>,
+    pub icon: Option<&'a Art>,
+    pub time: f64,
+    pub animate: bool,
+    pub drag: Option<f64>,
+    pub glow: f64,
+    pub hot: Option<Hit>,
+}
+
+struct Canvas(Ptr);
+
+impl Canvas {
+    fn color(&self, c: Rgb, a: f64) {
+        unsafe { cairo_set_source_rgba(self.0, c.0, c.1, c.2, a.clamp(0., 1.)) }
+    }
+    fn round(&self, x: f64, y: f64, w: f64, h: f64, r: f64) {
+        let r = r.min(w / 2.).min(h / 2.);
+        unsafe {
+            cairo_new_path(self.0);
+            for (x, y, start) in [
+                (x + w - r, y + r, -FRAC_PI_2),
+                (x + w - r, y + h - r, 0.),
+                (x + r, y + h - r, FRAC_PI_2),
+                (x + r, y + r, PI),
+            ] {
+                cairo_arc(self.0, x, y, r, start, start + FRAC_PI_2);
+            }
+            cairo_close_path(self.0);
+        }
+    }
+    fn fill(&self) {
+        unsafe { cairo_fill(self.0) }
+    }
+    fn pill(&self, x: f64, y: f64, w: f64, h: f64) {
+        if w <= 0. || h <= 0. {
+            return;
+        }
+        self.round(x, y, w, h, h / 2.);
+        self.fill();
+    }
+    fn polygon(&self, points: &[(f64, f64)]) {
+        unsafe {
+            cairo_new_path(self.0);
+            for (x, y) in points {
+                cairo_line_to(self.0, *x, *y);
+            }
+            cairo_close_path(self.0);
+            self.fill();
+        }
+    }
+    fn text(&self, value: &str, x: f64, y: f64, max: f64, size: f64, bold: bool) {
+        unsafe {
+            let layout = pango_cairo_create_layout(self.0);
+            let desc = pango_font_description_from_string(
+                if bold { c"Sans Bold" } else { c"Sans" }.as_ptr(),
+            );
+            pango_font_description_set_absolute_size(desc, size * 1024.);
+            pango_layout_set_font_description(layout, desc);
+            pango_font_description_free(desc);
+            pango_layout_set_width(layout, (max * 1024.) as i32);
+            pango_layout_set_ellipsize(layout, 3);
+            pango_layout_set_single_paragraph_mode(layout, 1);
+            pango_layout_set_text(layout, string(value).as_ptr(), -1);
+            let mut height = 0;
+            pango_layout_get_pixel_size(layout, std::ptr::null_mut(), &mut height);
+            cairo_move_to(self.0, x, (y - height as f64 / 2.).round());
+            pango_cairo_show_layout(self.0, layout);
+            g_object_unref(layout);
+        }
+    }
+    fn glow(&self, x: f64, y: f64, r: f64, c: Rgb, a: f64) {
+        if a <= 0. {
+            return;
+        }
+        unsafe {
+            let p = cairo_pattern_create_radial(x, y, 0., x, y, r);
+            for (s, m) in [(0., 1.), (0.24, 0.8), (0.52, 0.34), (0.8, 0.07), (1., 0.)] {
+                cairo_pattern_add_color_stop_rgba(p, s, c.0, c.1, c.2, a * m);
+            }
+            cairo_set_source(self.0, p);
+            cairo_paint_with_alpha(self.0, 1.);
+            cairo_pattern_destroy(p);
+        }
+    }
+    fn indicator(&self, event: &Indicator, glow: f64) {
+        use IndicatorKind::*;
+        let ice = (0.43, 0.82, 1.);
+        let green = (0.40, 0.93, 0.64);
+        let gold = (1., 0.73, 0.30);
+        let (title, accent) = match event.kind {
+            Volume if event.percent > 100 => ("音量增强", gold),
+            Volume => ("音量", ice),
+            Muted => ("已静音", (1., 0.48, 0.38)),
+            Brightness => ("屏幕亮度", gold),
+            Headphones => ("已切换至耳机", ice),
+            Output => ("已切换音频输出", ice),
+            Charging => ("正在充电", green),
+            Charged => ("电量已满", green),
+            Battery => ("使用电池供电", if event.percent <= 20 { gold } else { ice }),
+        };
+        let x = CX - 112.;
+        let y = 29.;
+        self.glow(x, y, 78., accent, glow * 0.62);
+        self.color(accent, 1.);
+        unsafe {
+            cairo_save(self.0);
+            cairo_translate(self.0, x, y);
+            cairo_set_line_width(self.0, 2.3);
+            cairo_set_line_cap(self.0, 1);
+            match event.kind {
+                Volume | Muted | Output => {
+                    self.polygon(&[
+                        (-12., -4.),
+                        (-7., -4.),
+                        (-1., -10.),
+                        (-1., 10.),
+                        (-7., 4.),
+                        (-12., 4.),
+                    ]);
+                    if event.kind == Muted {
+                        for dy in [-3.5, 3.5] {
+                            cairo_move_to(self.0, 4., dy);
+                            cairo_line_to(self.0, 11., -dy);
+                        }
+                        cairo_stroke(self.0);
+                    } else {
+                        for radius in [5., 10.] {
+                            cairo_arc(self.0, 1., 0., radius, -0.8, 0.8);
+                            cairo_stroke(self.0);
+                        }
+                    }
+                }
+                Brightness => {
+                    self.pill(-6., -6., 12., 12.);
+                    for i in 0..8 {
+                        let (s, c) = (PI * i as f64 / 4.).sin_cos();
+                        cairo_move_to(self.0, c * 9., s * 9.);
+                        cairo_line_to(self.0, c * 12., s * 12.);
+                    }
+                    cairo_stroke(self.0);
+                }
+                Headphones => {
+                    cairo_arc(self.0, 0., 0., 10.5, PI, 2. * PI);
+                    cairo_stroke(self.0);
+                    for dx in [-11.6, 5.6] {
+                        self.round(dx, -1., 6., 11., 2.2);
+                        self.fill();
+                    }
+                }
+                Charging | Battery | Charged => {
+                    self.round(-13., -7., 23., 14., 3.);
+                    cairo_stroke(self.0);
+                    self.pill(12.5, -3., 2.5, 6.);
+                    self.round(-10., -4., 17. * event.percent as f64 / 100., 8., 1.);
+                    self.fill();
+                }
+            }
+            cairo_restore(self.0);
+        }
+        let start = CX - 84.;
+        self.color(WHITE, 1.);
+        self.text(title, start, 18., 155., 14., true);
+        if event.percent < 0 {
+            self.color(DIM, 1.);
+            self.text(
+                if event.label.is_empty() {
+                    "系统默认设备"
+                } else {
+                    &event.label
+                },
+                start,
+                39.,
+                207.,
+                12.,
+                false,
+            );
+        } else {
+            self.color(accent, 1.);
+            let value = format!("{}%", event.percent);
+            self.text(
+                &value,
+                CX + 127. - value.len() as f64 * 10.,
+                18.,
+                54.,
+                13.,
+                true,
+            );
+            self.color(WHITE, 0.22);
+            self.pill(start, 37., 210., 5.);
+            self.color(accent, 1.);
+            self.pill(start, 37., 210. * (event.percent as f64 / 100.).min(1.), 5.);
+        }
+    }
+    fn waveform(&self, x: f64, y: f64, t: f64, playing: bool) {
+        for i in 0..5 {
+            let h = if playing {
+                5. + (1. + (t * 6. + i as f64 * 2.35).sin()) * [3., 6., 7., 5., 3.][i]
+            } else {
+                4.
+            };
+            self.pill(x + i as f64 * 5., y - h * 0.5, 2.6, h);
+        }
+    }
+    fn picture(&self, art: Option<&Art>, x: f64, y: f64, size: f64, kind: Picture) {
+        unsafe {
+            cairo_save(self.0);
+            cairo_translate(self.0, x, y);
+            cairo_scale(self.0, size / 100., size / 100.);
+            self.round(
+                0.,
+                0.,
+                100.,
+                100.,
+                if matches!(kind, Picture::Message | Picture::DemoMessage) {
+                    28.
+                } else {
+                    16.
+                },
+            );
+            cairo_clip(self.0);
+            if let Some(a) = art {
+                let w = gdk_pixbuf_get_width(a.pixbuf) as f64;
+                let h = gdk_pixbuf_get_height(a.pixbuf) as f64;
+                let sc = 100. / w.min(h);
+                cairo_scale(self.0, sc, sc);
+                gdk_cairo_set_source_pixbuf(
+                    self.0,
+                    a.pixbuf,
+                    (100. / sc - w) / 2.,
+                    (100. / sc - h) / 2.,
+                );
+                cairo_paint_with_alpha(self.0, 1.);
+            } else {
+                match kind {
+                    Picture::Sunset => self.sunset(),
+                    Picture::Music => {
+                        self.color((0.14, 0.13, 0.16), 1.);
+                        cairo_paint_with_alpha(self.0, 1.);
+                        self.color(WHITE, 0.9);
+                        self.text("♫", 19., 50., 78., 58., true);
+                    }
+                    Picture::Message => {
+                        self.color(BLUE, 1.);
+                        self.pill(0., 0., 100., 100.);
+                        self.color(WHITE, 1.);
+                        self.round(20., 24., 60., 44., 14.);
+                        self.fill();
+                        self.polygon(&[(31., 63.), (31., 79.), (50., 63.)]);
+                        self.color(BLUE, 1.);
+                        for x in [33., 46., 59.] {
+                            self.pill(x, 43., 8., 8.);
+                        }
+                    }
+                    Picture::DemoMessage => {
+                        self.color(BLUE, 1.);
+                        self.pill(0., 0., 100., 100.);
+                        self.color(WHITE, 1.);
+                        self.polygon(&[
+                            (18., 46.),
+                            (82., 20.),
+                            (68., 78.),
+                            (45., 60.),
+                            (67., 36.),
+                            (36., 54.),
+                        ]);
+                    }
+                }
+            }
+            cairo_restore(self.0);
+        }
+    }
+    fn sunset(&self) {
+        // Only for --demo. Real media always uses its own art or a neutral note.
+        self.color((0.32, 0.17, 0.24), 1.);
+        unsafe { cairo_paint_with_alpha(self.0, 1.) }
+        self.glow(50., 56., 96., (1., 0.35, 0.05), 1.);
+        self.color((1., 0.75, 0.26), 1.);
+        self.pill(32., 32., 36., 36.);
+        self.color((0.035, 0.14, 0.18), 1.);
+        self.polygon(&[(0., 55.), (100., 55.), (100., 100.), (0., 100.)]);
+        for i in 0..56 {
+            let y = 55. + i as f64 * 0.83;
+            self.color(
+                if i % 3 == 0 {
+                    (0.25, 0.46, 0.54)
+                } else {
+                    AMBER
+                },
+                0.88 - (y - 55.) * 0.012,
+            );
+            let w = (i * 13 % 24) as f64 + 2.;
+            let x = if i % 3 == 0 {
+                (i * 17 % 95) as f64
+            } else {
+                50. + (i as f64 * 2.).sin() * 14. - w / 2.
+            };
+            self.pill(x, y, w, 1.2);
+        }
+    }
+    fn controls(&self, t: &Track, hot: Option<Hit>) {
+        let y = BUTTON_Y;
+        for (action, x, enabled) in [
+            (Hit::Previous, CX - 64., t.can_prev),
+            (Hit::Toggle, CX, t.can_pause),
+            (Hit::Next, CX + 64., t.can_next),
+        ] {
+            if hot == Some(action) {
+                self.color(WHITE, 0.12);
+                self.pill(x - 20., y - 20., 40., 40.);
+            }
+            self.color(WHITE, if enabled { 1. } else { 0.32 });
+            if action == Hit::Toggle {
+                if t.playing {
+                    for dx in [-9., 3.] {
+                        self.round(x + dx, y - 11., 6., 22., 1.6);
+                        self.fill();
+                    }
+                } else {
+                    self.polygon(&[(x - 7., y - 11.), (x + 11., y), (x - 7., y + 11.)]);
+                }
+            } else {
+                let d = if action == Hit::Next { 1. } else { -1. };
+                self.polygon(&[(x - d * 7., y - 7.), (x + d * 5.5, y), (x - d * 7., y + 7.)]);
+                self.pill(x + d * 6.5 - 1.3, y - 7., 2.6, 14.);
+            }
+        }
+    }
+}
+enum Picture {
+    Sunset,
+    Music,
+    Message,
+    DemoMessage,
+}
+
+fn timestamp(seconds: f64) -> String {
+    let seconds = seconds.max(0.) as u64;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+impl View<'_> {
+    pub fn draw(&self, ctx: Ptr) {
+        let s = self.shape;
+        if s.h < 0.5 || s.opacity < 0.001 {
+            return;
+        }
+        let c = Canvas(ctx);
+        unsafe {
+            cairo_save(ctx);
+            cairo_new_path(ctx);
+            let height = s.h.ceil() as usize;
+            for i in 0..=height {
+                let y = (i as f64).min(s.h);
+                cairo_line_to(ctx, CX + s.half_width(y), y);
+            }
+            for i in (0..=height).rev() {
+                let y = (i as f64).min(s.h);
+                cairo_line_to(ctx, CX - s.half_width(y), y);
+            }
+            cairo_close_path(ctx);
+            c.color((0., 0., 0.), s.opacity * self.opacity);
+            cairo_fill_preserve(ctx);
+            cairo_clip(ctx);
+            if let Some(pulse) = self.pulse {
+                effects::paint(&c, pulse, self.time, s);
+            }
+            let reveal = self
+                .pulse
+                .map_or(1., |p| ((self.time - p.start - 0.03) / 0.23).clamp(0., 1.));
+            if reveal < 1. {
+                cairo_push_group(ctx);
+            }
+            if let Some(n) = self.notice {
+                let color = self.icon.map_or(BLUE, |i| i.color);
+                let left = CX - 145.;
+                c.glow(left + 20., 33., 78., color, self.glow * 0.8 * s.opacity);
+                let picture = if n.icon == "demo" {
+                    Picture::DemoMessage
+                } else {
+                    Picture::Message
+                };
+                c.picture(self.icon, left, 13., 40., picture);
+                c.color(WHITE, 1.);
+                c.text(&n.title, left + 53., 21., 186., 15., true);
+                c.color(WHITE, 0.93);
+                c.text(&n.body, left + 53., 44., 232., 14., false);
+                c.color(DIM, 1.);
+                c.text("刚刚", CX + 111., 21., 32., 12., false);
+            } else if let Some(event) = self.indicator {
+                c.indicator(event, self.glow * s.opacity);
+            } else if let Mode::Panel(panel) = self.mode {
+                self.panel(&c, panel);
+            } else if self.mode == Mode::Summary {
+                self.summary(&c);
+            } else if let Some(client) = self.chat_badge {
+                let accent = match client {
+                    Client::Wechat => (0.18, 0.91, 0.54),
+                    Client::DingTalk => (0.23, 0.68, 1.),
+                };
+                c.glow(CX - 54., 19., 54., accent, self.glow * 0.6 * s.opacity);
+                c.picture(self.icon, CX - 67., 7., 26., Picture::Message);
+                c.color(WHITE, s.opacity);
+                c.text(
+                    &format!("{}提醒", client.name()),
+                    CX - 29.,
+                    19.,
+                    79.,
+                    14.,
+                    true,
+                );
+                c.color(accent, s.opacity);
+                c.pill(CX + 56., 16., 7., 7.);
+            } else if let Some(t) = self.track {
+                self.music(&c, t);
+            }
+            if self.tools.shelf.dragging && self.notice.is_none() && self.indicator.is_none() {
+                c.color((0.13, 0.54, 0.88), 0.94);
+                cairo_paint_with_alpha(ctx, 0.94);
+                c.color(WHITE, 1.);
+                c.text("松开即可暂存", CX - 48., s.h / 2., 114., 15., true);
+            }
+            if reveal < 1. {
+                cairo_pop_group_to_source(ctx);
+                cairo_paint_with_alpha(ctx, reveal * reveal * (3. - 2. * reveal));
+            }
+            cairo_restore(ctx);
+        }
+    }
+
+    fn music(&self, c: &Canvas, t: &Track) {
+        let s = self.shape;
+        let k = s.detail.clamp(0., 1.);
+        let mix = |a: f64, b: f64| a + k * (b - a);
+        let (warm, cool) = self
+            .cover
+            .map_or((AMBER, (0.03, 0.48, 0.56)), |a| (a.color, a.secondary));
+        let accent = (0.4 + 0.6 * warm.0, 0.4 + 0.6 * warm.1, 0.4 + 0.6 * warm.2);
+        let left = CX - s.w * 0.5;
+        let ax = left + mix(15., 21.);
+        let size = mix(28., 78.);
+        let ay = mix(6., 16.);
+        c.glow(
+            ax + size / 2.,
+            ay + size * 0.83,
+            mix(41., 145.),
+            warm,
+            self.glow * 0.86 * s.opacity,
+        );
+        c.glow(CX + s.w / 2. - 35., 38., 147., cool, self.glow * 0.48 * k);
+        c.picture(
+            self.cover,
+            ax,
+            ay,
+            size,
+            if t.art == "demo" {
+                Picture::Sunset
+            } else {
+                Picture::Music
+            },
+        );
+        c.color(WHITE, s.opacity);
+        let x = ax + size + mix(12., 11.);
+        let wave = CX + s.w / 2. - mix(39., 50.);
+        c.text(
+            &t.title,
+            x,
+            mix(19., 29.),
+            (wave - x - 9.).max(8.),
+            mix(14., 18.),
+            true,
+        );
+        c.color(accent, 1.);
+        c.waveform(
+            wave,
+            mix(20., 35.),
+            if self.animate { self.time } else { 0. },
+            t.playing,
+        );
+        if k < 0.15 {
+            return;
+        }
+        c.color(DIM, k);
+        c.text(&t.artist, x, 53., (wave - x - 4.).max(8.), 13., false);
+        let p = self.drag.unwrap_or_else(|| {
+            if t.length > 0. {
+                t.elapsed(self.time) / t.length
+            } else {
+                0.
+            }
+        });
+        let y = SEEK_Y;
+        let sx = SEEK_X;
+        let bar = if self.drag.is_some() || matches!(self.hot, Some(Hit::Seek(_))) {
+            5.
+        } else {
+            3.
+        };
+        c.color(WHITE, 0.26 * k);
+        c.pill(sx, y - bar / 2., SEEK_W, bar);
+        c.color(accent, k);
+        c.pill(sx, y - bar / 2., SEEK_W * p, bar);
+        if t.seekable() {
+            c.color(WHITE, k);
+            c.pill(sx + SEEK_W * p - 4.5, y - 4.5, 9., 9.);
+        }
+        c.color(DIM, k);
+        c.text(
+            &timestamp(if t.length > 0. {
+                t.length * p
+            } else {
+                t.elapsed(self.time)
+            }),
+            sx,
+            97.,
+            84.,
+            11.,
+            false,
+        );
+        let end = if t.length > 0. {
+            timestamp(t.length)
+        } else {
+            "--:--".into()
+        };
+        c.text(
+            &end,
+            sx + SEEK_W - end.len() as f64 * 6.5,
+            97.,
+            80.,
+            11.,
+            false,
+        );
+        c.controls(t, self.hot);
+    }
+}
+
+/// Pass only a 36px thumbnail to Shell. No media URLs or file paths leave the player.
+pub fn thumbnail(art: Option<&Art>, demo: bool) -> String {
+    if art.is_none() && !demo {
+        return String::new();
+    }
+    unsafe {
+        let surface = cairo_image_surface_create(0, 36, 36);
+        let ctx = cairo_create(surface);
+        Canvas(ctx).picture(art, 0., 0., 36., Picture::Sunset);
+        let buf = gdk_pixbuf_get_from_surface(surface, 0, 0, 36, 36);
+        cairo_destroy(ctx);
+        cairo_surface_destroy(surface);
+        if buf.is_null() {
+            return String::new();
+        }
+        let mut data = std::ptr::null_mut();
+        let mut len = 0;
+        let ok = gdk_pixbuf_save_to_buffer(
+            buf,
+            &mut data,
+            &mut len,
+            c"png".as_ptr(),
+            NIL,
+            std::ptr::null::<i8>(),
+        );
+        g_object_unref(buf);
+        if ok == 0 {
+            return String::new();
+        }
+        let raw = g_base64_encode(data, len);
+        let icon = text(raw);
+        g_free(raw.cast());
+        g_free(data.cast());
+        icon
+    }
+}
+
+/// Render with exactly the same Cairo code path as the GTK drawing area.
+pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let track = Track::demo();
+    let notice = Notice::demo();
+    let mut tools = Tools::default();
+    let start = std::time::Instant::now();
+    for _ in 0..8 {
+        tools.monitor.sample(start.elapsed().as_secs_f64());
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let hint = Notice::chat(Client::Wechat);
+    let ding = Notice::chat(Client::DingTalk);
+    let ding_icon =
+        crate::art::bytes(Client::DingTalk.icon(), false).and_then(|data| Art::decode(&data));
+    let wechat_icon = crate::art::bytes("/usr/share/icons/hicolor/256x256/apps/wechat.png", false)
+        .and_then(|data| Art::decode(&data));
+    for (name, mode) in [
+        ("compact", Mode::Compact),
+        ("expanded", Mode::Expanded),
+        ("files", Mode::Panel(Panel::Files)),
+        ("files-full", Mode::Panel(Panel::Files)),
+        ("monitor", Mode::Panel(Panel::Monitor)),
+        ("summary", Mode::Summary),
+        ("notification", Mode::Notice),
+        ("wechat", Mode::Notice),
+        ("wechat-badge", Mode::ChatBadge),
+        ("dingtalk", Mode::Notice),
+        ("dingtalk-badge", Mode::ChatBadge),
+        ("volume", Mode::Indicator),
+        ("muted", Mode::Indicator),
+        ("brightness", Mode::Indicator),
+        ("headphones", Mode::Indicator),
+        ("charging", Mode::Indicator),
+    ] {
+        if name == "files-full" {
+            tools.shelf.paths = ["旅行计划.pdf", "海边.png", "清单.xlsx", "相册.zip"]
+                .map(Into::into)
+                .to_vec();
+        }
+        let shape = Shape::for_mode(mode);
+        let event = Indicator::new(1, name, 68, "Studio Headphones".into());
+        let path = dir.join(format!("{name}.png"));
+        unsafe {
+            let surface = cairo_image_surface_create(0, WIDTH * 3, (shape.h as i32 + 10) * 3);
+            let ctx = cairo_create(surface);
+            cairo_scale(ctx, 3., 3.);
+            View {
+                pulse: None,
+                mode,
+                tools: &tools,
+                opacity: 1.,
+                shape,
+                track: Some(&track),
+                cover: None,
+                notice: match name {
+                    "wechat" => Some(&hint),
+                    "dingtalk" => Some(&ding),
+                    "notification" => Some(&notice),
+                    _ => None,
+                },
+                chat_badge: match name {
+                    "wechat-badge" => Some(Client::Wechat),
+                    "dingtalk-badge" => Some(Client::DingTalk),
+                    _ => None,
+                },
+                indicator: event.as_ref(),
+                icon: if name.starts_with("wechat") {
+                    wechat_icon.as_ref()
+                } else if name.starts_with("dingtalk") {
+                    ding_icon.as_ref()
+                } else {
+                    None
+                },
+                time: 0.,
+                animate: true,
+                drag: None,
+                glow,
+                hot: None,
+            }
+            .draw(ctx);
+            let status =
+                cairo_surface_write_to_png(surface, string(&path.to_string_lossy()).as_ptr());
+            cairo_destroy(ctx);
+            cairo_surface_destroy(surface);
+            if status != 0 {
+                return Err(std::io::Error::other(format!(
+                    "PNG write failed: {}",
+                    path.display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}

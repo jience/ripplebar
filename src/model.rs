@@ -1,0 +1,654 @@
+//! Time is in monotonic seconds. No GTK or D-Bus side effects in this module.
+use std::collections::BTreeMap;
+
+pub const WIDTH: i32 = 512;
+pub const HEIGHT: i32 = 224;
+pub const CX: f64 = WIDTH as f64 / 2.;
+pub const SEEK_X: f64 = CX - 80.;
+pub const SEEK_W: f64 = 243.;
+pub const SEEK_Y: f64 = 83.;
+pub const BUTTON_Y: f64 = 134.;
+
+#[derive(Clone, Debug, Default)]
+pub struct Track {
+    pub owner: String,
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub art: String,
+    pub playing: bool,
+    pub paused: bool,
+    pub can_pause: bool,
+    pub can_next: bool,
+    pub can_prev: bool,
+    pub can_seek: bool,
+    pub length: f64,
+    pub position: f64,
+    pub rate: f64,
+    pub sampled: f64,
+}
+
+impl Track {
+    pub fn demo() -> Self {
+        Self {
+            owner: "demo".into(),
+            id: "/demo/1".into(),
+            title: "落日航线".into(),
+            artist: "南岸".into(),
+            art: "demo".into(),
+            playing: true,
+            can_pause: true,
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            length: 246.,
+            position: 92.,
+            rate: 1.,
+            ..Self::default()
+        }
+    }
+
+    pub fn elapsed(&self, now: f64) -> f64 {
+        let mut value = self.position;
+        if self.playing {
+            value += (now - self.sampled).max(0.) * self.rate;
+        }
+        if self.length > 0. {
+            value.clamp(0., self.length)
+        } else {
+            value.max(0.)
+        }
+    }
+    pub fn seekable(&self) -> bool {
+        self.can_seek
+            && self.length > 0.
+            && !self.id.is_empty()
+            && self.id != "/org/mpris/MediaPlayer2/TrackList/NoTrack"
+    }
+}
+
+#[derive(Default)]
+pub struct Players {
+    entries: BTreeMap<String, (Track, u64, f64)>,
+    order: u64,
+}
+
+impl Players {
+    pub fn update(&mut self, track: Track, now: f64) {
+        let prev = self.entries.get(&track.owner);
+        let was_playing = prev.is_some_and(|p| p.0.playing);
+        let mut order = prev.map_or(0, |p| p.1);
+        if track.playing && !was_playing {
+            self.order += 1;
+            order = self.order;
+        }
+        // Paused players discovered during startup must not reveal stale media.
+        let deadline = if !track.paused {
+            0.
+        } else if was_playing {
+            now + 5.
+        } else {
+            prev.map_or(0., |p| p.2)
+        };
+        self.entries
+            .insert(track.owner.clone(), (track, order, deadline));
+    }
+    pub fn remove(&mut self, owner: &str) {
+        self.entries.remove(owner);
+    }
+    pub fn get(&self, owner: &str) -> Option<&Track> {
+        Some(&self.entries.get(owner)?.0)
+    }
+    pub fn current(&self, now: f64) -> Option<&Track> {
+        self.entries
+            .values()
+            .filter(|(t, _, until)| t.playing || t.paused && *until > now)
+            .max_by_key(|(t, order, _)| (t.playing, *order))
+            .map(|e| &e.0)
+    }
+}
+
+#[derive(Default, Clone)]
+pub struct Notice {
+    pub serial: u32,
+    pub title: String,
+    pub body: String,
+    pub icon: String,
+}
+impl Notice {
+    pub fn chat(client: crate::chat::Client) -> Self {
+        Self {
+            serial: client.serial(),
+            title: client.name().into(),
+            body: format!("有未读提醒，点击打开{}", client.name()),
+            icon: client.icon().into(),
+        }
+    }
+    pub fn client(&self) -> Option<crate::chat::Client> {
+        crate::chat::CLIENTS
+            .into_iter()
+            .find(|c| c.serial() == self.serial && self.icon == c.icon())
+    }
+    pub fn demo() -> Self {
+        Self {
+            serial: 0,
+            title: "林夏".into(),
+            body: "今晚一起去看日落吗？".into(),
+            icon: "demo".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum IndicatorKind {
+    Volume,
+    Muted,
+    Brightness,
+    Headphones,
+    Output,
+    Charging,
+    Battery,
+    Charged,
+}
+
+#[derive(Debug)]
+pub struct Indicator {
+    pub serial: u32,
+    pub kind: IndicatorKind,
+    pub percent: i32,
+    pub label: String,
+}
+
+impl Indicator {
+    pub fn new(serial: u32, kind: &str, percent: i32, label: String) -> Option<Self> {
+        use IndicatorKind::*;
+        let kind = match kind {
+            "volume" => Volume,
+            "muted" => Muted,
+            "brightness" => Brightness,
+            "headphones" => Headphones,
+            "output" => Output,
+            "charging" => Charging,
+            "battery" => Battery,
+            "charged" => Charged,
+            _ => return None,
+        };
+        let percent = match kind {
+            Headphones | Output => -1,
+            Muted => 0,
+            Volume => percent.clamp(0, 200),
+            _ => percent.clamp(0, 100),
+        };
+        Some(Self {
+            serial,
+            kind,
+            percent,
+            label,
+        })
+    }
+    pub fn duration(&self) -> u32 {
+        use IndicatorKind::*;
+        match self.kind {
+            Volume | Muted | Brightness => 1500,
+            _ => 2400,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub enum Mode {
+    #[default]
+    Hidden,
+    Compact,
+    Expanded,
+    Notice,
+    ChatBadge,
+    Indicator,
+    Panel(crate::tools::Panel),
+    Summary,
+}
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub enum Effect {
+    #[default]
+    Ripple,
+    Aurora,
+    Sparks,
+    Jelly,
+    None,
+}
+impl Effect {
+    pub fn parse(name: &str) -> Self {
+        match name {
+            "aurora" => Self::Aurora,
+            "sparks" => Self::Sparks,
+            "jelly" => Self::Jelly,
+            "none" => Self::None,
+            _ => Self::Ripple,
+        }
+    }
+    pub fn duration(self) -> f64 {
+        match self {
+            Self::Ripple => 0.96,
+            Self::Aurora => 1.1,
+            Self::Sparks => 0.94,
+            Self::Jelly => 0.8,
+            Self::None => 0.,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Pulse {
+    pub effect: Effect,
+    pub start: f64,
+    pub x: f64,
+}
+
+#[derive(Default)]
+pub struct ClockHover {
+    inside: bool,
+    open: bool,
+    left_at: f64,
+    pub pulse: Option<Pulse>,
+}
+
+impl ClockHover {
+    pub fn active(&self) -> bool {
+        self.open
+    }
+    fn release(&mut self, now: f64) {
+        self.inside = false;
+        self.left_at = now;
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Shape {
+    pub radius: f64,
+    pub w: f64,
+    pub h: f64,
+    pub detail: f64,
+    pub note: f64,
+    pub opacity: f64,
+}
+
+impl Shape {
+    pub fn for_mode(mode: Mode) -> Self {
+        let (w, h) = match mode {
+            Mode::Hidden => (160., 0.),
+            Mode::Compact => (220., 40.),
+            Mode::Expanded => (380., 166.),
+            Mode::Notice => (328., 66.),
+            Mode::ChatBadge => (170., 40.),
+            Mode::Indicator => (296., 60.),
+            Mode::Panel(_) => (378., 177.),
+            Mode::Summary => (302., 40.),
+        };
+        Self {
+            radius: 28.,
+            w,
+            h,
+            detail: (mode == Mode::Expanded) as u8 as f64,
+            note: (mode == Mode::Notice) as u8 as f64,
+            opacity: (mode != Mode::Hidden) as u8 as f64,
+        }
+    }
+
+    // Each scanline is used both for the Cairo path and for the GDK input mask.
+    pub fn half_width(&self, y: f64) -> f64 {
+        let shoulder = 14_f64.min(self.h * 0.4);
+        let radius = (self.h * 0.45).min(self.radius);
+        let cut = |r: f64, d: f64| r - (r * r - d * d).max(0.).sqrt();
+        if y < shoulder {
+            self.w / 2. + cut(shoulder, shoulder - y)
+        } else if y > self.h - radius {
+            self.w / 2. - cut(radius, y - self.h + radius)
+        } else {
+            self.w / 2.
+        }
+    }
+
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        y >= 0. && y < self.h && (x - CX).abs() < self.half_width(y) && self.opacity > 0.05
+    }
+}
+
+pub struct Motion {
+    pub shape: Shape,
+    velocity: [f64; 5],
+    last: f64,
+}
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            shape: Shape::for_mode(Mode::Hidden),
+            velocity: [0.; 5],
+            last: 0.,
+        }
+    }
+}
+impl Motion {
+    pub fn advance(&mut self, mode: Mode, now: f64, animate: bool) -> bool {
+        self.step(mode, now, animate, Effect::None)
+    }
+    fn step(&mut self, mode: Mode, now: f64, animate: bool, effect: Effect) -> bool {
+        let goal = Shape::for_mode(mode);
+        let dt = (now - self.last).clamp(0., 1. / 24.);
+        self.last = now;
+        if !animate {
+            self.shape = goal;
+            self.velocity = [0.; 5];
+            return false;
+        }
+        let s = &mut self.shape;
+        let (omega, damping) = match effect {
+            Effect::Jelly => (17.0, 1.12),
+            Effect::Aurora => (12.5, 1.67),
+            Effect::Ripple => (14., 1.53),
+            Effect::Sparks => (16., 1.52),
+            Effect::None => (if goal.h > s.h { 22. } else { 27. }, 1.65),
+        };
+        let mut moving = false;
+        for (i, (value, target)) in [
+            (&mut s.w, goal.w),
+            (&mut s.h, goal.h),
+            (&mut s.detail, goal.detail),
+            (&mut s.note, goal.note),
+            (&mut s.opacity, goal.opacity),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let v = &mut self.velocity[i];
+            let steps = (dt * 240.).ceil().max(1.) as usize;
+            let step = dt / steps as f64;
+            for _ in 0..steps {
+                let force = if effect == Effect::Jelly && i == 0 {
+                    omega * 0.79
+                } else {
+                    omega
+                };
+                *v += (force * force * (target - *value) - damping * force * *v) * step;
+                *value += *v * step;
+            }
+            let eps = if i < 2 { 0.2 } else { 0.002 };
+            if (*value - target).abs() < eps && v.abs() < eps * 15. {
+                *value = target;
+                *v = 0.;
+            } else {
+                moving = true;
+            }
+        }
+        s.h = s.h.max(0.);
+        // Leave space for both 14px shoulders even at the 120% scale limit.
+        s.w = s.w.min(WIDTH as f64 / 1.2 - 28.);
+        s.h = s.h.min(HEIGHT as f64 / 1.2 - 1.);
+        moving
+    }
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Hit {
+    Tool(crate::tools::Action),
+    Previous,
+    Toggle,
+    Next,
+    Seek(f64),
+    Open(u32),
+}
+pub fn hit(mode: Mode, track: Option<&Track>, serial: u32, x: f64, y: f64) -> Option<Hit> {
+    if !Shape::for_mode(mode).contains(x, y) {
+        return None;
+    }
+    if matches!(mode, Mode::Notice | Mode::ChatBadge) {
+        return Some(Hit::Open(serial));
+    }
+    let track = track?;
+    if mode != Mode::Expanded {
+        return None;
+    }
+    if (y - SEEK_Y).abs() <= 12.
+        && (SEEK_X - 5. ..=SEEK_X + SEEK_W + 5.).contains(&x)
+        && track.seekable()
+    {
+        return Some(Hit::Seek(fraction(x)));
+    }
+    if (y - BUTTON_Y).abs() <= 20. {
+        if (x - CX).abs() <= 22. && track.can_pause {
+            return Some(Hit::Toggle);
+        }
+        if (x - CX + 64.).abs() <= 22. && track.can_prev {
+            return Some(Hit::Previous);
+        }
+        if (x - CX - 64.).abs() <= 22. && track.can_next {
+            return Some(Hit::Next);
+        }
+    }
+    None
+}
+pub fn fraction(x: f64) -> f64 {
+    ((x - SEEK_X) / SEEK_W).clamp(0., 1.)
+}
+
+#[derive(Clone, Copy)]
+pub struct Preferences {
+    pub inline: bool,
+    pub effect: Effect,
+    pub opacity: f64,
+    pub radius: f64,
+    pub scale: f64,
+    pub hover: f64,
+    pub leave: f64,
+    pub animate: bool,
+    pub idle_monitor: bool,
+    pub tray: bool,
+    pub middle: bool,
+}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            // The standalone preview and displays with no GNOME clock use B.
+            inline: false,
+            effect: Effect::Ripple,
+            opacity: 1.,
+            radius: 28.,
+            scale: 1.,
+            hover: 0.15,
+            leave: 0.4,
+            animate: true,
+            idle_monitor: false,
+            tray: true,
+            middle: true,
+        }
+    }
+}
+#[derive(Default)]
+pub struct Ui {
+    pub clock: ClockHover,
+    pub panel: Option<crate::tools::Panel>,
+    pub prefs: Preferences,
+    pub players: Players,
+    pub demo: Option<Track>,
+    pub notice: Option<Notice>,
+    pub chat_badge: Option<crate::chat::Client>,
+    pub indicator: Option<Indicator>,
+    pub allowed: bool,
+    pub expanded: bool,
+    pub hovering: bool,
+    pub hover_at: f64,
+    pub drag: Option<f64>,
+    pub motion: Motion,
+}
+impl Ui {
+    /// Shell has already applied the clock dwell delay. Keep the island
+    /// reachable while the pointer crosses between Shell and GTK surfaces.
+    pub fn clock_hover(&mut self, inside: bool, x: f64, now: f64, animate: bool) {
+        if !inside {
+            self.clock.release(now);
+            return;
+        }
+        if !self.allowed
+            || self.notice.is_some()
+            || self.indicator.is_some()
+            || self.panel.is_some()
+        {
+            return;
+        }
+        if !self.clock.open && animate && self.prefs.animate && self.prefs.effect != Effect::None {
+            self.clock.pulse = Some(Pulse {
+                effect: self.prefs.effect,
+                start: now,
+                x: (x / self.prefs.scale).clamp(-100., 100.),
+            });
+        }
+        self.clock.open = true;
+        self.clock.inside = true;
+    }
+    pub fn inline_mode(&self, mode: Mode) -> bool {
+        self.prefs.inline
+            && !self.clock.open
+            && matches!(mode, Mode::Compact | Mode::ChatBadge | Mode::Summary)
+    }
+    pub fn middle_click(&self, mode: Mode, now: f64) -> Option<&Track> {
+        if !self.prefs.middle
+            || !self.allowed
+            || self.notice.is_some()
+            || self.indicator.is_some()
+            || self.drag.is_some()
+            || !matches!(mode, Mode::Compact | Mode::Expanded)
+        {
+            return None;
+        }
+        self.track(now).filter(|t| t.can_pause)
+    }
+    pub fn show_indicator(&mut self, event: Indicator) -> bool {
+        if !self.allowed || self.notice.is_some() || self.drag.is_some() {
+            return false;
+        }
+        self.indicator = Some(event);
+        true
+    }
+    pub fn clear_indicator(&mut self, serial: u32) -> bool {
+        if self.indicator.as_ref().is_some_and(|e| e.serial == serial) {
+            self.indicator = None;
+            return true;
+        }
+        false
+    }
+
+    // A preview changes only what is displayed. Keep receiving real MPRIS events.
+    pub fn preview(&mut self, enabled: bool, now: f64) {
+        self.reset();
+        self.demo = enabled.then(|| Track {
+            sampled: now,
+            ..Track::demo()
+        });
+        if self.notice.as_ref().is_some_and(|n| n.serial == 0) {
+            self.notice = None;
+        }
+    }
+    pub fn track(&self, now: f64) -> Option<&Track> {
+        self.demo.as_ref().or_else(|| self.players.current(now))
+    }
+    pub fn pointer(&mut self, inside: bool, now: f64) {
+        if inside != self.hovering {
+            self.hovering = inside;
+            self.hover_at = now;
+            if !inside && self.clock.open {
+                self.clock.left_at = now;
+            }
+        }
+    }
+    pub fn reset(&mut self) {
+        self.hovering = false;
+        self.expanded = false;
+        self.drag = None;
+    }
+    pub fn update(&mut self, now: f64, animate: bool) -> (Mode, bool) {
+        let animate = animate && self.prefs.animate;
+        if !self.allowed
+            || self.panel.is_some()
+            || self.notice.is_some()
+            || self.indicator.is_some()
+            || (self.clock.open
+                && !self.clock.inside
+                && !self.hovering
+                && self.drag.is_none()
+                && now - self.clock.left_at >= self.prefs.leave.max(0.12))
+        {
+            self.clock = ClockHover::default();
+        }
+        if !animate
+            || self
+                .clock
+                .pulse
+                .is_some_and(|p| now - p.start >= p.effect.duration())
+        {
+            self.clock.pulse = None;
+        }
+        let mode = if !self.allowed {
+            Mode::Hidden
+        } else if self.notice.is_some() {
+            Mode::Notice
+        } else if self.indicator.is_some() {
+            Mode::Indicator
+        } else if let Some(panel) = self.panel {
+            Mode::Panel(panel)
+        } else if self.clock.open {
+            if self.track(now).is_some() {
+                Mode::Expanded
+            } else if self.chat_badge.is_some() {
+                Mode::ChatBadge
+            } else {
+                Mode::Panel(crate::tools::Panel::Monitor)
+            }
+        } else if self.track(now).is_none() {
+            if self.chat_badge.is_some() {
+                Mode::ChatBadge
+            } else if self.prefs.idle_monitor {
+                Mode::Summary
+            } else {
+                Mode::Hidden
+            }
+        } else {
+            if self.drag.is_none()
+                && now - self.hover_at
+                    >= if self.hovering {
+                        self.prefs.hover
+                    } else {
+                        self.prefs.leave
+                    }
+            {
+                self.expanded = self.hovering;
+            }
+            if self.expanded {
+                Mode::Expanded
+            } else {
+                Mode::Compact
+            }
+        };
+        if !self.clock.open && matches!(mode, Mode::Notice | Mode::ChatBadge | Mode::Hidden) {
+            self.indicator = None;
+            self.reset();
+        }
+        let inline = self.inline_mode(mode);
+        let goal = if inline { Mode::Hidden } else { mode };
+        let effect = self.clock.pulse.map_or(Effect::None, |p| p.effect);
+        let moving = self.motion.step(goal, now, animate && self.allowed, effect);
+        self.motion.shape.radius = self.prefs.radius;
+        let active = moving
+            || self.clock.pulse.is_some()
+            || (self.clock.open && !self.clock.inside && !self.hovering)
+            || (matches!(mode, Mode::Compact | Mode::Expanded)
+                && (self.hovering != self.expanded
+                    || self.track(now).is_some_and(|t| {
+                        if t.playing {
+                            (animate && !inline) || self.expanded || self.clock.open
+                        } else {
+                            self.demo.is_none()
+                        }
+                    })));
+        (mode, active)
+    }
+}

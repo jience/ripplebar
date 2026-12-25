@@ -1,0 +1,257 @@
+// Preserve DateMenuButton, its native label, calendar and keyboard handling.
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+const colors = {ripple: '#65d9ff', aurora: '#74f8d0', sparks: '#ffad58', jelly: '#dd89ff'};
+
+export class Clock {
+    constructor(send, reposition, sync) {
+        this._send = send;
+        this._signals = [];
+        this._kind = '';
+        this._menu = Main.panel.statusArea.dateMenu;
+        this._label = this._menu?._clockDisplay;
+        const box = this._label?.get_parent();
+        if (!box || !this._menu.menu)
+            return;
+
+        const makeSlot = () => new St.Bin({width: 26, height: 18, visible: false,
+            reactive: true, y_align: Clutter.ActorAlign.CENTER});
+        this._left = makeSlot();
+        this._right = makeSlot();
+        box.insert_child_at_index(this._left, 0);
+        box.add_child(this._right);
+        this._listen(this._menu, 'notify::hover', () => this._hover());
+        this._listen(this._menu, 'captured-event', (_, event) => this._buttons(event));
+        this._listen(this._menu.menu, 'open-state-changed', () => {
+            this.cancel();
+            sync();
+        });
+        const queue = () => {
+            if (!this._enabled || this._move)
+                return;
+            this._move = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._move = 0;
+                reposition();
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        this._listen(this._label, 'notify::allocation', queue);
+        this._listen(this._menu.container, 'notify::allocation', queue);
+        this._listen(Main.panel._centerBox, 'notify::allocation', queue);
+    }
+
+    _listen(obj, name, fn) {
+        this._signals.push([obj, obj.connect(name, fn)]);
+    }
+
+    get enabled() {
+        return !!this._enabled;
+    }
+
+    get calendarOpen() {
+        return this.enabled && this._menu.menu.isOpen;
+    }
+
+    center() {
+        if (!this.enabled || !this._label.mapped)
+            return null;
+        const [x] = this._label.get_transformed_position();
+        const [width] = this._label.get_transformed_size();
+        return width > 0 ? x + width / 2 : null;
+    }
+
+    configure(enabled, settings) {
+        this.cancel();
+        this._enabled = enabled && !!this._left;
+        this._settings = settings;
+        this._inline = this.enabled && settings.layout === 'inline';
+        if (this._left)
+            this.update('', '');
+    }
+
+    _hover() {
+        if (!this._menu.hover) {
+            this._release();
+            return;
+        }
+        if (!this.enabled || !this._settings.clockHover || this.calendarOpen || this._delay || this._over)
+            return;
+        this._delay = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(1, this._settings.hover), () => {
+            this._delay = 0;
+            const center = this.center();
+            if (center !== null && this._menu.hover && !this.calendarOpen && !Main.overview.visible) {
+                const [x] = global.get_pointer();
+                this._over = true;
+                this._send('ClockHover', new GLib.Variant('(bd)', [true, x - center]));
+                this._flash(x);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _buttons(event) {
+        if (!this.enabled || event.type() !== Clutter.EventType.BUTTON_PRESS || this.calendarOpen)
+            return Clutter.EVENT_PROPAGATE;
+        const button = event.get_button();
+        const [x] = event.get_coords();
+        const overSlot = slot => {
+            const [left] = slot.get_transformed_position();
+            const [width] = slot.get_transformed_size();
+            return slot.visible && x >= left && x < left + width;
+        };
+        const wing = this._inline && (overSlot(this._left) || overSlot(this._right));
+        const command = name => {
+            this._send('ClockAction', new GLib.Variant('(s)', [name]));
+            return Clutter.EVENT_STOP;
+        };
+        if (button === 3)
+            return command('tools');
+        if (button === 2 && this._settings.middle)
+            return command('toggle');
+        if (button !== 1 || !wing)
+            return Clutter.EVENT_PROPAGATE;
+        const mediaAction = overSlot(this._left) ? 'raise' : 'toggle';
+        const action = {wechat: 'open', dingtalk: 'open', files: 'files', summary: 'monitor',
+            music: mediaAction, paused: mediaAction}[this._kind || this._heldKind];
+        return action ? command(action) : Clutter.EVENT_PROPAGATE;
+    }
+
+    // This overlay is clipped to the top panel and never takes pointer input.
+    // The matching animation below the panel runs on GTK's frame clock.
+    _flash(x) {
+        this._endFlash();
+        const color = colors[this._settings.effect];
+        if (!color || !this._settings.animate || !St.Settings.get().enable_animations)
+            return;
+        const [mx, my] = this._menu.get_transformed_position();
+        const [width, height] = this._menu.get_transformed_size();
+        if (width < 2 || height < 2)
+            return;
+        const clip = new St.Widget({reactive: false, x: mx, y: my, width, height,
+            clip_to_allocation: true, layout_manager: new Clutter.FixedLayout()});
+        Main.uiGroup.add_child(clip);
+        this._overlay = clip;
+        for (let i = 0; i < 3; i++) {
+            const ring = new St.Widget({reactive: false, x: x - mx - 26, y: height / 2 - 26,
+                width: 52, height: 52, opacity: 160, scale_x: 0.08, scale_y: 0.08,
+                style: 'border-radius: 26px; border: 1px solid ' + color + ';'});
+            ring.set_pivot_point(0.5, 0.5);
+            clip.add_child(ring);
+            ring.ease({scale_x: 5, scale_y: 3, opacity: 0, delay: i * 75, duration: 420,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => {
+                    if (i === 2 && this._overlay === clip)
+                        this._endFlash();
+                }});
+        }
+    }
+
+    _endFlash() {
+        const actor = this._overlay;
+        this._overlay = null;
+        actor?.destroy();
+    }
+
+    _release() {
+        if (this._delay)
+            GLib.source_remove(this._delay);
+        this._delay = 0;
+        if (this._over)
+            this._send('ClockHover', new GLib.Variant('(bd)', [false, 0]));
+        this._over = false;
+        this._heldKind = '';
+    }
+
+    cancel() {
+        this._release();
+        this._endFlash();
+    }
+
+    _wave(playing) {
+        const wave = new St.BoxLayout({style: 'spacing: 2px;'});
+        const bars = Array.from({length: 5}, () => {
+            const bar = new St.Widget({width: 2, height: 14, y_align: Clutter.ActorAlign.CENTER,
+                style: 'background-color: #ffb36e; border-radius: 1px;'});
+            bar.set_pivot_point(0.5, 0.5);
+            wave.add_child(bar);
+            return bar;
+        });
+        const dynamic = playing && this._settings.animate && St.Settings.get().enable_animations;
+        const draw = () => {
+            const t = GLib.get_monotonic_time() / 160000;
+            for (const [i, bar] of bars.entries())
+                bar.scale_y = playing ? 0.6 + 0.35 * Math.sin(t + i * 2.35) : 0.28;
+            return GLib.SOURCE_CONTINUE;
+        };
+        draw();
+        if (dynamic)
+            this._waveTick = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 75, draw);
+        return wave;
+    }
+
+    update(kind, value) {
+        if (!this._left)
+            return;
+        if (this._waveTick)
+            GLib.source_remove(this._waveTick);
+        this._waveTick = 0;
+        if (this._over && this._kind && !kind)
+            this._heldKind = this._kind;
+        this._kind = this._inline ? kind : '';
+        // Equal side widths make the native clock stationary, including when
+        // the unread indicator appears or the seconds change.
+        for (const slot of [this._left, this._right]) {
+            slot.get_child()?.destroy();
+            slot.width = kind === 'summary' ? 72 : 26;
+            slot.visible = this._inline;
+        }
+        if (!this._kind)
+            return;
+        const text = (label, color) => new St.Label({text: label,
+            style: 'font-size: 11px; font-weight: bold; color: ' + color + ';'});
+        const icon = name => new St.Icon({icon_name: name, icon_size: 16});
+        let left, right;
+        if (kind === 'music' || kind === 'paused') {
+            if (value && value.length < 16000) {
+                const bytes = new GLib.Bytes(GLib.base64_decode(value));
+                left = new St.Icon({gicon: new Gio.BytesIcon({bytes}), icon_size: 17});
+            } else {
+                left = icon('audio-x-generic-symbolic');
+            }
+            right = this._wave(kind === 'music');
+        } else if (kind === 'summary') {
+            const [cpu, ram] = value.split('|');
+            left = text('CPU ' + cpu, '#80dbff');
+            right = text('内存 ' + ram, '#c3a2ff');
+        } else if (kind === 'files') {
+            left = icon('folder-symbolic');
+            right = text(value, '#87e1ff');
+        } else if (kind === 'wechat' || kind === 'dingtalk') {
+            left = kind === 'wechat' ? icon('wechat') : new St.Icon({
+                gicon: new Gio.FileIcon({file: Gio.File.new_for_path('/opt/apps/com.alibabainc.dingtalk/files/logo.ico')}),
+                icon_size: 16});
+            right = new St.Widget({width: 7, height: 7,
+                style: 'border-radius: 4px; background-color: ' + (kind === 'wechat' ? '#42e589' : '#53b8ff') + ';'});
+        }
+        if (left && right) {
+            this._left.set_child(left);
+            this._right.set_child(right);
+        }
+    }
+
+    destroy() {
+        this.cancel();
+        if (this._move)
+            GLib.source_remove(this._move);
+        if (this._waveTick)
+            GLib.source_remove(this._waveTick);
+        for (const [obj, id] of this._signals)
+            obj.disconnect(id);
+        this._left?.destroy();
+        this._right?.destroy();
+    }
+}
