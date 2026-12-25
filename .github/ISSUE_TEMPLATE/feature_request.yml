@@ -1,0 +1,44 @@
+name: Feature request · 功能建议
+description: Describe a workflow you would like to improve · 描述希望改进的体验
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or 简体中文. Check the [roadmap](https://github.com/jience/ripplebar/blob/main/ROADMAP.md) and existing issues before filing.
+        请先浏览路线图和已有建议。欢迎补充实际场景，无需准备技术方案。
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area · 相关功能
+      options:
+        - Clock and layout · 时钟与布局
+        - Media · 音乐播放
+        - Notifications · 通知与消息
+        - File shelf · 文件暂存
+        - System activity and devices · 系统监控与设备
+        - Accessibility or language · 无障碍或语言
+        - Installation and compatibility · 安装与兼容性
+        - Other · 其他
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? · 使用场景
+      description: "What slows you down today? 当前操作遇到了什么麻烦？"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired behavior · 希望的效果
+      description: "What should happen after your action? 哪个操作应该触发怎样的结果？"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or examples · 替代方案或示例
+      description: "Optional. Remove personal information from any image. 选填。图片请先脱敏。"

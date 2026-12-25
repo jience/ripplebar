@@ -104,4 +104,4 @@ gnome-extensions prefs island@local
 
 **如果你想把 RippleBar 留在每天都用的桌面上，欢迎点一颗 Star ★。**
 
-遇到问题时，请在 Issue 中附上 GNOME 版本、显示器布局和复现步骤。截图前记得遮住私人消息。
+[反馈问题](https://github.com/jience/ripplebar/issues/new?template=bug_report.yml) · [功能建议](https://github.com/jience/ripplebar/issues/new?template=feature_request.yml) · [参与贡献](CONTRIBUTING.md) · [路线图](ROADMAP.md) · [更新日志](CHANGELOG.md) · [安全反馈](SECURITY.md)

@@ -1,0 +1,85 @@
+name: Bug report · 反馈问题
+description: Report a reproducible problem with RippleBar · 报告可复现的问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or 简体中文. Search existing issues first. For sensitive reports, follow the [security policy](https://github.com/jience/ripplebar/security/policy).
+        请先搜索已有问题。安全漏洞请私下反馈，公开内容请去掉个人信息。
+  - type: input
+    id: version
+    attributes:
+      label: RippleBar version or commit · 版本或提交号
+      placeholder: "v0.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation · 安装方式
+      options:
+        - DEB package · 安装包
+        - User installation from source · 用户级源码安装
+        - Standalone demo · 独立演示
+        - Other or unsure · 其他或不确定
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: OS and GNOME Shell version · 系统及 GNOME 版本
+      description: "Run `gnome-shell --version` to check. 可用该命令查看桌面版本。"
+      placeholder: "Ubuntu 24.04.2 LTS, GNOME Shell 46.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: session
+    attributes:
+      label: Session type · 会话类型
+      description: 'Check with `echo "$XDG_SESSION_TYPE"` in a desktop terminal. 请在桌面终端执行。'
+      options:
+        - Wayland
+        - X11
+        - Other or unsure · 其他或不确定
+    validations:
+      required: true
+  - type: input
+    id: displays
+    attributes:
+      label: Displays and scaling · 屏幕布局与缩放比例
+      description: "Include the primary display and the display selected in RippleBar. 请注明主屏和灵动岛所在屏幕。"
+      placeholder: "2 × 2560×1440, 100% + 125%, right primary, RippleBar on primary"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · 复现步骤
+      description: "Include the layout, relevant app and frequency. 请注明布局、相关应用及出现频率。"
+      placeholder: |
+        1. Choose Inline.
+        2. Start playback.
+        3. Move the pointer from the clock to the player.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior · 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior · 实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Redacted logs or screenshots · 脱敏日志或截图
+      description: |
+        Optional. Include only the relevant lines. Remove names, private paths, messages and credentials.
+        选填。只保留相关片段，遮住姓名、私人路径、聊天内容及凭据。

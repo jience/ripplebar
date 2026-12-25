@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security policy · 安全反馈
+    url: https://github.com/jience/ripplebar/security/policy
+    about: Keep sensitive details private. 请勿在公开 Issue 中披露漏洞细节。
+  - name: Setup and troubleshooting · 安装与排查
+    url: https://github.com/jience/ripplebar/blob/main/docs/guide.md
+    about: Check installation and common issues. 指南顶部可切换中文。

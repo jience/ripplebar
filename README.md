@@ -104,4 +104,4 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 **If RippleBar earns a spot on your desktop, please give it a star ★ on GitHub.**
 
-Found a bug? Open an issue with your GNOME version, monitor layout and steps to reproduce. Please keep private messages out of screenshots.
+[Report a bug](https://github.com/jience/ripplebar/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/jience/ripplebar/issues/new?template=feature_request.yml) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
