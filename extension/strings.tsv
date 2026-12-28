@@ -1,0 +1,134 @@
+zh-CN	en	zh-TW	ja	ko
+跟随系统	System default	跟隨系統	システムに従う	시스템 기본값
+界面语言	Interface language	介面語言	表示言語	인터페이스 언어
+语言 / Language	Language	語言 / Language	言語 / Language	언어 / Language
+配置错误	Configuration error	設定錯誤	設定エラー	설정 오류
+无法读取 config.ini	Cannot read config.ini	無法讀取 config.ini	config.ini を読み込めません	config.ini를 읽을 수 없습니다
+保存失败，请检查配置文件权限	Cannot save. Check file permissions.	儲存失敗，請檢查檔案權限	保存できません。権限を確認してください	저장할 수 없습니다. 파일 권한을 확인하세요
+外观	Appearance	外觀	外観	모양
+时钟与灵动岛	Clock and island	時鐘與動態島	時計とアイランド	시계와 아일랜드
+A 将封面和音波放在时间两侧，B 在时间下方显示歌名。没有系统时钟的副屏沿用 B。	A places artwork and the waveform beside the clock. B shows the title below it. Displays without a clock use B.	A 在時間兩側顯示封面與音波，B 在時間下方顯示歌名。沒有時鐘的螢幕使用 B。	A は時計の両側にカバーと波形、B は時計の下に曲名を表示します。時計のない画面では B を使います。	A는 시계 양쪽에 표지와 파형을, B는 시계 아래에 곡명을 표시합니다. 시계가 없는 화면은 B를 사용합니다.
+收起布局	Compact layout	收合配置	収納時の表示	접힌 레이아웃
+A · 单行融合	A · Inline	A · 單行	A · 1 行	A · 한 줄
+B · 双行融合	B · Stacked	B · 雙行	B · 2 行	B · 두 줄
+悬停时间唤出	Open on clock hover	滑鼠懸停時鐘時展開	時計にカーソルを合わせて開く	시계에 마우스를 올려 열기
+有音乐时展开播放器，空闲时打开系统监控。左键仍打开日历。	Show the player or the idle panel. Left-click still opens the calendar.	播放時展開播放器，閒置時開啟監控。左鍵仍開啟行事曆。	再生中はプレーヤー、待機中はモニターを表示。左クリックでカレンダーを開きます。	재생 중에는 플레이어를, 대기 중에는 모니터를 표시합니다. 왼쪽 클릭으로 달력을 엽니다.
+唤出动效	Opening effect	展開動畫	開くときの効果	열기 효과
+水波涟漪	Ripple	水波漣漪	波紋	물결
+极光流动	Aurora	極光流動	オーロラ	오로라
+星尘迸发	Sparks	星塵迸發	星屑	불꽃
+弹性果冻	Jelly	彈性果凍	ゼリー	젤리
+仅展开	Expand only	僅展開	展開のみ	펼치기만
+显示位置	Placement	顯示位置	表示位置	표시 위치
+连接的屏幕发生变化时自动重新定位。选定的显示器断开后回到主屏。	Reposition automatically. Use the primary display when the selected one disconnects.	自動調整位置。所選螢幕中斷連線時回到主螢幕。	画面の変更に合わせて移動します。選択した画面を外すとメイン画面に戻ります。	화면 변경 시 자동 이동합니다. 선택한 화면을 분리하면 기본 화면으로 돌아갑니다.
+跟随系统主屏	Primary display	系統主螢幕	メイン画面	기본 화면
+（未连接）	 (disconnected)	（未連線）	（未接続）	 (연결 끊김)
+显示器	Display	螢幕	ディスプレイ	디스플레이
+空闲时显示系统摘要	Show system summary when idle	閒置時顯示系統摘要	待機時にシステム概要を表示	대기 시 시스템 요약 표시
+关闭后，空闲时完全隐藏。点击摘要打开系统监控。	Click the summary to open System Monitor. Turn off both summaries to hide the idle island.	點擊摘要開啟系統監控。關閉兩種摘要後閒置時隱藏。	クリックでモニターを開きます。両方の概要をオフにすると待機時は非表示になります。	요약을 클릭해 모니터를 엽니다. 두 요약을 끄면 대기 중 숨겨집니다.
+灵动岛外观	Island appearance	動態島外觀	アイランドの外観	아일랜드 모양
+调整后自动保存，可打开灵动岛面板查看效果。	Changes are saved automatically. Open the panel to preview them.	變更會自動儲存，可開啟面板查看效果。	変更は自動保存されます。パネルで確認できます。	변경 사항은 자동 저장되며 패널에서 확인할 수 있습니다.
+整体尺寸（%）	Scale (%)	整體大小（%）	サイズ（%）	크기 (%)
+底部圆角（像素）	Bottom corner radius (px)	底部圓角（像素）	下部の角丸（px）	하단 모서리 반경 (px)
+背景不透明度（%）	Background opacity (%)	背景不透明度（%）	背景の不透明度（%）	배경 불투명도 (%)
+氛围光强度（%）	Glow intensity (%)	氛圍光強度（%）	光の強さ（%）	빛 강도 (%)
+弹簧动画与动态音波	Spring animation and waveform	彈簧動畫與動態音波	スプリング効果と波形	탄성 애니메이션과 파형
+同时遵循系统的动画设置。	Respects system animation settings.	遵循系統動畫設定。	システムのアニメーション設定に従います。	시스템 애니메이션 설정을 따릅니다.
+交互	Interaction	互動	操作	동작
+文件暂存与系统监控	File shelf and system monitor	檔案暫存與系統監控	ファイルとシステムモニター	파일 보관 및 시스템 모니터
+右键点击灵动岛，或按 Super + Shift + I 打开面板。暂存只记录文件位置，结束程序时清空。	Right-click the island or press Super + Shift + I. The shelf holds file paths until you quit.	右鍵點擊或按 Super + Shift + I 開啟面板。暫存只記錄檔案位置，結束時清空。	右クリックまたは Super + Shift + I で開きます。ファイルの場所のみを終了まで保持します。	오른쪽 클릭 또는 Super + Shift + I로 엽니다. 종료할 때까지 파일 경로만 보관합니다.
+启用 Super + Shift + I	Enable Super + Shift + I	啟用 Super + Shift + I	Super + Shift + I を有効化	Super + Shift + I 사용
+快捷键发生冲突时可用 island --files 打开。	If the shortcut conflicts, run island --files.	快捷鍵衝突時可執行 island --files。	競合する場合は island --files を実行してください。	단축키 충돌 시 island --files를 실행하세요.
+音乐播放	Playback	音樂播放	音楽再生	음악 재생
+时钟和音乐悬停延迟（毫秒）	Clock and music hover delay (ms)	時鐘和音樂懸停延遲（毫秒）	ホバー待ち時間（ms）	마우스 올림 지연 (ms)
+移出收起延迟（毫秒）	Collapse delay (ms)	移出收合延遲（毫秒）	閉じるまでの時間（ms）	접기 지연 (ms)
+鼠标中键播放或暂停	Middle-click to play or pause	滑鼠中鍵播放或暫停	中クリックで再生・一時停止	가운데 클릭으로 재생 또는 일시 정지
+加载在线专辑封面	Load online artwork	載入線上專輯封面	オンラインのカバーを読み込む	온라인 표지 불러오기
+关闭后仅使用本地封面。	Disable to use local artwork only.	關閉後僅使用本機封面。	オフにするとローカルの画像のみ使用します。	끄면 로컬 표지만 사용합니다.
+提醒	Alerts	提醒	通知	알림
+消息通知	Notifications	訊息通知	メッセージ通知	메시지 알림
+在灵动岛中显示通知	Show notifications in RippleBar	在動態島顯示通知	RippleBar に通知を表示	RippleBar에 알림 표시
+关闭后由 GNOME 显示系统横幅。	Disable to use GNOME banners.	關閉後由 GNOME 顯示橫幅。	オフにすると GNOME がバナーを表示します。	끄면 GNOME 배너를 사용합니다.
+隐藏通知详情	Hide notification details	隱藏通知詳情	通知内容を隠す	알림 세부 정보 숨기기
+仅在灵动岛中显示应用名称与通用提醒。	Only show the app name and a generic alert in the island.	僅在動態島顯示應用程式名稱與一般提醒。	アプリ名と一般的な通知だけを表示します。	앱 이름과 일반 알림만 표시합니다.
+微信和钉钉托盘提醒	WeChat and DingTalk tray alerts	微信和釘釘系統匣提醒	WeChat と DingTalk のトレイ通知	WeChat 및 DingTalk 트레이 알림
+在没有系统横幅时提示图标闪烁和未读角标。	Show unread hints for blinking icons and badges when there is no banner.	沒有橫幅時提示閃爍圖示和未讀徽章。	バナーがないときに点滅やバッジを通知します。	배너가 없을 때 아이콘 깜박임 및 배지를 알립니다.
+设备提示	Device indicators	裝置提示	デバイス表示	장치 표시
+音量和屏幕亮度	Volume and brightness	音量和螢幕亮度	音量と画面の明るさ	음량과 화면 밝기
+耳机切换与电池状态	Headphones and battery	耳機切換與電池狀態	ヘッドホンとバッテリー	헤드폰과 배터리
+恢复默认设置	Restore defaults	恢復預設值	初期設定に戻す	기본값 복원
+已恢复默认设置	Defaults restored	已恢復預設值	初期設定に戻しました	기본값을 복원했습니다
+无法保存配置	Could not save settings	無法儲存設定	設定を保存できません	설정을 저장할 수 없습니다
+全部选项	All settings	全部選項	すべての設定	전체 설정
+AI 用量	AI usage	AI 用量	AI 使用量	AI 사용량
+从本地用量记录读取。没有记录时可手动填写，不需要在此保存密钥。	Reads local usage records. You can enter percentages manually. No keys are stored here.	讀取本機用量紀錄。也可手動輸入，無須儲存金鑰。	ローカルの記録を読み込みます。手入力も可能です。キーは保存しません。	로컬 기록을 읽습니다. 직접 입력할 수 있으며 키는 저장하지 않습니다.
+概览布局	Overview layout	概覽配置	概要の表示	개요 레이아웃
+A · 列表	A · List	A · 清單	A · リスト	A · 목록
+B · 圆环	B · Rings	B · 圓環	B · リング	B · 원형
+空闲时显示 AI 摘要	Show AI summary when idle	閒置時顯示 AI 摘要	待機時に AI 概要を表示	대기 시 AI 요약 표시
+有数据时优先于系统摘要，点击查看详情。	Takes priority over the system summary when data is available. Click for details.	有資料時優先於系統摘要，點擊查看詳情。	データがある場合はシステム概要より優先。クリックで詳細表示。	데이터가 있으면 시스템 요약보다 우선합니다. 클릭해 자세히 봅니다.
+用量提醒	Usage alerts	用量提醒	使用量の通知	사용량 알림
+跨过阈值时提醒，低于阈值后重新启用。	Alert when usage crosses the threshold. Rearm when it drops below.	超過門檻時提醒，低於門檻後重新啟用。	しきい値に達すると通知し、下回ると再度有効にします。	기준 도달 시 알리고 아래로 내려가면 다시 활성화합니다.
+提醒阈值（%）	Alert threshold (%)	提醒門檻（%）	しきい値（%）	알림 기준 (%)
+在概览中显示	Show in overview	在概覽中顯示	概要に表示	개요에 표시
+手动填写	Manual entry	手動輸入	手動入力	직접 입력
+关闭后读取本地记录，手动值不会自动重置。	Turn off to read local records. Manual values do not reset automatically.	關閉後讀取本機紀錄，手動值不會自動重設。	オフにするとローカル記録を使用。手動の値はリセットされません。	끄면 로컬 기록을 사용합니다. 수동 값은 자동 초기화되지 않습니다.
+已用比例（%）	Used (%)	已用比例（%）	使用率（%）	사용 비율 (%)
+文件暂存	Files	檔案暫存	ファイル	파일
+系统监控	Monitor	系統監控	モニター	모니터
+设置	Settings	設定	設定	설정
+拖入文件或文件夹	Drop files or folders here	拖入檔案或資料夾	ファイルやフォルダーをドロップ	파일이나 폴더 놓기
+拖到其他窗口即可复制，原文件保留	Drag to another window to copy	拖至其他視窗即可複製，保留原檔	他のウィンドウにドラッグしてコピー	다른 창으로 끌어 복사
+松开即可暂存	Drop to save	放開即可暫存	ドロップで保管	놓아서 보관
+已达 40 项上限	Limit of 40 items	已達 40 項上限	上限は40件	최대 40개
+仅支持本地文件和文件夹	Local files and folders only	僅支援本機檔案和資料夾	ローカルファイルとフォルダーのみ	로컬 파일과 폴더만 지원
+文件已移动或不可用	File unavailable	檔案無法使用	ファイルなし	파일 없음
+项	items	項	件	개
+忽略	Skipped	略過	スキップ	건너뜀
+清空	Clear	清空	消去	비우기
+内存	RAM	記憶體	メモリ	메모리
+不可用	Unavailable	無法使用	利用不可	사용 불가
+↓ 下载	↓ Down	↓ 下載	↓ 受信	↓ 수신
+↑ 上传	↑ Up	↑ 上傳	↑ 送信	↑ 송신
+音量增强	Boosted volume	音量增強	音量増幅	음량 증폭
+音量	Volume	音量	音量	음량
+已静音	Muted	已靜音	ミュート	음소거
+屏幕亮度	Brightness	螢幕亮度	画面の明るさ	화면 밝기
+已切换至耳机	Headphones	已切換至耳機	ヘッドホン	헤드폰
+音频输出	Audio output	音訊輸出	音声出力	오디오 출력
+正在充电	Charging	正在充電	充電中	충전 중
+已充满	Fully charged	已充滿	充電完了	충전 완료
+使用电池供电	On battery	使用電池供電	バッテリー駆動	배터리 사용 중
+系统默认设备	Default device	系統預設裝置	既定のデバイス	기본 장치
+通知	Notification	通知	通知	알림
+收到一条新通知	New notification	收到一則新通知	新しい通知	새 알림
+刚刚	Now	剛剛	今	방금
+微信	WeChat	微信	WeChat	WeChat
+钉钉	DingTalk	釘釘	DingTalk	DingTalk
+有未读提醒，点击打开	Unread activity. Click to open	有未讀提醒，點擊開啟	未読あり。クリックで開く	읽지 않은 알림이 있습니다
+正在播放	Now playing	正在播放	再生中	재생 중
+未知艺术家	Unknown artist	未知藝人	不明なアーティスト	알 수 없는 아티스트
+暂无数据	No data	暫無資料	データなし	데이터 없음
+记录已过期	Expired	紀錄已過期	期限切れ	기간 만료
+在设置的 AI 页中启用服务	Enable a service in Settings → AI	在設定的 AI 頁啟用服務	設定の AI でサービスを有効にしてください	설정의 AI에서 서비스를 켜세요
+在设置中填写用量，或导入本地记录	Enter usage in Settings or import a record	在設定中輸入用量或匯入本機紀錄	設定で入力するか記録を読み込んでください	설정에서 입력하거나 로컬 기록을 가져오세요
+本轮额度	Session	本輪額度	セッション	세션
+每周额度	Weekly	每週額度	週間枠	주간 한도
+每日目标	Daily goal	每日目標	日次目標	일일 목표
+API 月预算	API budget	API 月預算	月間予算	월 예산
+已用	Used	已用	使用済み	사용
+剩余	Left	剩餘	残り	남음
+近 7 天	Last 7 days	近 7 天	過去7日間	최근 7일
+次请求	requests	次請求	リクエスト	요청
+重置倒计时	Resets in	重設倒數	リセットまで	초기화까지
+手动记录	Manual	手動紀錄	手入力	직접 입력
+从已登录的 Codex CLI 联网查询额度，仅统计 Codex 用量。	Query limits online using your signed-in Codex CLI. Only Codex usage is included.	使用已登入的 Codex CLI 連線查詢，僅統計 Codex 用量。	ログイン済みの Codex CLI でオンライン照会します。Codex の使用量のみです。	로그인한 Codex CLI로 온라인 조회합니다. Codex 사용량만 포함됩니다.
+刷新 Codex 额度	Refresh Codex limits	重新整理 Codex 額度	Codex の使用量を更新	Codex 한도 새로 고침
+正在查询…	Checking…	查詢中…	照会中…	조회 중…
+已更新 Codex 额度	Codex limits updated	已更新 Codex 額度	Codex の使用量を更新しました	Codex 한도를 업데이트했습니다
+查询失败，请检查 Codex CLI、登录状态和网络	Check the Codex CLI, sign-in and connection	查詢失敗，請檢查 Codex CLI、登入狀態和網路	Codex CLI、ログイン状態、接続を確認してください	Codex CLI, 로그인 및 네트워크를 확인하세요
+峰值	Peak	峰值	最大	최고
+今天	Today	今天	今日	오늘
+分钟前	min ago	分鐘前	分前	분 전
+已超出	Over by	已超出	超過	초과
+无历史记录	No history	無歷史紀錄	履歴なし	기록 없음

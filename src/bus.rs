@@ -187,12 +187,6 @@ fn decode(props: &Value, owner: String, old: Option<&Track>, at: f64) -> Track {
         t.art = m.field(c"mpris:artUrl");
         t.length = m.seconds(c"mpris:length").unwrap_or(0.).max(0.);
     }
-    if t.title.trim().is_empty() {
-        t.title = "正在播放".into();
-    }
-    if t.artist.is_empty() {
-        t.artist = "未知艺术家".into();
-    }
     if props.flag(c"CanControl") {
         t.can_pause = props.flag(if t.playing { c"CanPause" } else { c"CanPlay" });
         t.can_next = props.flag(c"CanGoNext");
@@ -631,6 +625,22 @@ unsafe extern "C" fn signal_received(
         }
         ("Configure", "(a{sv})") => {
             let dict = v.child(0);
+            crate::i18n::select(&dict.field(c"language"));
+            let u = &mut a.tools.usage;
+            u.summary = dict.flag(c"aiSummary");
+            let notify = u.alerts;
+            u.alerts = dict.flag(c"aiAlerts");
+            u.threshold = dict.number(c"aiThreshold", 80.).clamp(1., 100.);
+            u.list = dict.field(c"aiLayout") == "list";
+            for (i, name) in crate::usage::NAMES.iter().enumerate() {
+                let key = |suffix: &str| string(&format!("{name}{suffix}"));
+                let enabled = key("Enabled");
+                u.services[i].enabled = dict.lookup(&enabled).is_none() || dict.flag(&enabled);
+                u.services[i].manual = dict
+                    .flag(&key("Manual"))
+                    .then(|| dict.number(&key("Percent"), 0.));
+            }
+            a.refresh_usage(notify);
             let prefs = Preferences {
                 inline: dict.flag(c"inline"),
                 effect: Effect::parse(&dict.field(c"effect")),

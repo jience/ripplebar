@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::model::CX;
 use crate::monitor::Monitor;
 use std::path::PathBuf;
@@ -9,6 +10,8 @@ const CAP: usize = 40;
 pub enum Panel {
     Files,
     Monitor,
+    Usage,
+    Detail(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,13 +55,13 @@ impl Shelf {
             self.page = self.pages() - 1;
         }
         self.feedback = if ignored > 0 && self.paths.len() == CAP {
-            "已达 40 项上限".into()
+            tr("已达 40 项上限").into()
         } else if ignored > 0 {
-            format!("已添加 {added} 项，忽略 {ignored} 项")
+            format!("+{added} · {} {ignored}", tr("忽略"))
         } else if added > 0 {
-            format!("已暂存 {} 项", self.paths.len())
+            String::new()
         } else {
-            "仅支持本地文件和文件夹".into()
+            tr("仅支持本地文件和文件夹").into()
         };
         added > 0
     }
@@ -97,22 +100,38 @@ impl Shelf {
 pub struct Tools {
     pub shelf: Shelf,
     pub monitor: Monitor,
+    pub usage: crate::usage::Usage,
 }
 impl Tools {
     pub fn hit(&self, panel: Panel, x: f64, y: f64) -> Option<Action> {
         if (4. ..42.).contains(&y) {
-            if (CX - 170. ..CX - 80.).contains(&x) {
-                return Some(Action::Select(Panel::Files));
-            }
-            if (CX - 79. ..CX + 15.).contains(&x) {
-                return Some(Action::Select(Panel::Monitor));
-            }
-            if (CX + 90. ..CX + 132.).contains(&x) {
-                return Some(Action::Settings);
-            }
-            if (CX + 133. ..CX + 174.).contains(&x) {
+            if (407. ..437.).contains(&x) {
                 return Some(Action::Close);
             }
+            if matches!(panel, Panel::Detail(_)) {
+                return (76. ..107.)
+                    .contains(&x)
+                    .then_some(Action::Select(Panel::Usage));
+            }
+            if (78. ..161.).contains(&x) {
+                return Some(Action::Select(Panel::Files));
+            }
+            if (161. ..245.).contains(&x) {
+                return Some(Action::Select(Panel::Monitor));
+            }
+            if (245. ..331.).contains(&x) {
+                return Some(Action::Select(Panel::Usage));
+            }
+            if (333. ..406.).contains(&x) {
+                return Some(Action::Settings);
+            }
+        }
+        if panel == Panel::Usage {
+            return self.usage.visible().enumerate().find_map(|(slot, i)| {
+                let (left, top, w, h) = self.usage.rect(slot);
+                ((left..left + w).contains(&x) && (top..top + h).contains(&y))
+                    .then_some(Action::Select(Panel::Detail(i)))
+            });
         }
         if panel != Panel::Files {
             return None;

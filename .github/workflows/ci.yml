@@ -56,6 +56,8 @@ jobs:
           gjs -m tests/banners.js
           gjs -m tests/system.js
           gjs -m tests/config.js
+          gjs -m tests/preferences.js
+          python3 tests/usage.py
           node --experimental-vm-modules tests/clock.mjs
 
       - name: Build and verify the Debian package

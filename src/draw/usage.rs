@@ -1,0 +1,329 @@
+use super::*;
+use crate::{
+    tools::Action,
+    usage::{NAMES, Record, Unit},
+};
+
+const PALETTE: [Rgb; 4] = [
+    (1., 0.54, 0.37),
+    (0.38, 0.90, 0.72),
+    (0.72, 0.61, 1.),
+    (0.36, 0.68, 1.),
+];
+
+fn percentage(r: Option<Record>) -> String {
+    r.map_or_else(
+        || "—".into(),
+        |r| {
+            let p = r.percent();
+            if p >= 1000. {
+                ">999%".into()
+            } else {
+                format!("{:.0}%", p.floor())
+            }
+        },
+    )
+}
+impl Canvas {
+    fn meter(&self, x: f64, y: f64, radius: f64, i: usize, record: Option<Record>) {
+        let pct = record.map_or(0., |r| r.percent() / 100.);
+        unsafe {
+            cairo_save(self.0);
+            cairo_set_line_cap(self.0, 1);
+            cairo_set_line_width(self.0, radius * 0.155);
+            for (fraction, alpha) in [(1., 0.2), (pct.min(1.), 1.)] {
+                if fraction <= 0. {
+                    continue;
+                }
+                self.color(PALETTE[i], alpha);
+                cairo_new_path(self.0);
+                cairo_arc(self.0, x, y, radius, -FRAC_PI_2, PI * (2. * fraction - 0.5));
+                cairo_stroke(self.0);
+            }
+            cairo_restore(self.0);
+        }
+        self.color(WHITE, 1.);
+        self.centered(
+            &percentage(record),
+            x,
+            y,
+            radius * 1.96,
+            if radius > 30. { 17. } else { 11. },
+            true,
+        );
+    }
+
+    // Draw the service marks as paths so the island works offline at every scale.
+    fn mark(&self, x: f64, y: f64, size: f64, i: usize) {
+        let cr = self.0;
+        unsafe {
+            cairo_save(cr);
+            cairo_translate(cr, x, y);
+            cairo_scale(cr, size / 24., size / 24.);
+            self.color(PALETTE[i], 1.);
+            match i {
+                0 => {
+                    for j in 0..12 {
+                        let h = if j % 2 == 0 { 11.8 } else { 10.8 };
+                        cairo_rotate(cr, PI / 6.);
+                        self.polygon(&[
+                            (-1., 1.),
+                            (-1.7, -h + 1.),
+                            (-1.2, -h),
+                            (1., -h),
+                            (1.4, -h + 1.),
+                            (1., 1.),
+                        ]);
+                    }
+                }
+                1 => {
+                    for _ in 0..6 {
+                        cairo_new_path(cr);
+                        cairo_move_to(cr, -3.28, 1.89);
+                        cairo_line_to(cr, -3.28, -5.14);
+                        cairo_curve_to(cr, -3.28, -11.1, 4.75, -12.9, 7.32, -7.61);
+                        cairo_set_line_width(cr, 1.55);
+                        cairo_set_line_cap(cr, 1);
+                        cairo_stroke(cr);
+                        cairo_rotate(cr, PI / 3.);
+                    }
+                }
+                2 => {
+                    cairo_new_path(cr);
+                    cairo_move_to(cr, 0., -12.);
+                    for _ in 0..4 {
+                        cairo_curve_to(cr, 1.3, -5.3, 5.3, -1.3, 12., 0.);
+                        cairo_rotate(cr, FRAC_PI_2);
+                    }
+                    self.fill();
+                }
+                _ => {
+                    cairo_new_path(cr);
+                    cairo_move_to(cr, -12., 0.);
+                    cairo_curve_to(cr, -9., 4.2, -3., 3.6, -4.6, 1.);
+                    cairo_curve_to(cr, -6.6, -4.5, -2., -7.2, 2.7, -3.7);
+                    cairo_curve_to(cr, 5., -2., 6.5, -1.1, 8., -2.5);
+                    cairo_curve_to(cr, 6.6, -4., 6.6, -6.7, 7.9, -8.);
+                    cairo_curve_to(cr, 9.3, -7.6, 10., -6.6, 10.4, -5.9);
+                    cairo_curve_to(cr, 11., -6.45, 12.3, -6.7, 13.4, -6.);
+                    cairo_curve_to(cr, 13.4, -4., 12., -2., 10.2, -1.9);
+                    cairo_curve_to(cr, 7.6, 10.9, -7.3, 12.5, -12., 0.);
+                    self.fill();
+                    self.color((0., 0., 0.), 1.);
+                    self.pill(-3.2, -2.6, 1.7, 1.7);
+                    cairo_new_path(cr);
+                    cairo_move_to(cr, -0.5, -2.3);
+                    cairo_curve_to(cr, 1., -2.5, 2.7, 0.6, 5.1, 0.9);
+                    cairo_curve_to(cr, 2.2, 2.6, 1.5, -1.3, -0.5, -2.3);
+                    self.fill();
+                }
+            }
+            cairo_restore(cr);
+        }
+    }
+}
+impl View<'_> {
+    pub(super) fn usage_overview(&self, c: &Canvas) {
+        let u = &self.tools.usage;
+        if u.visible().next().is_none() {
+            c.color(DIM, 1.);
+            c.centered(tr("在设置的 AI 页中启用服务"), CX, 126., 350., 14., false);
+        }
+        for (slot, i) in u.visible().enumerate() {
+            let (x, y, w, h) = u.rect(slot);
+            let highlight = self.hot == Some(Hit::Tool(Action::Select(Panel::Detail(i))));
+            let rec = u.valid(i);
+            let label = rec.map_or_else(
+                || {
+                    tr(if u.records[i].is_some() {
+                        "记录已过期"
+                    } else {
+                        "暂无数据"
+                    })
+                    .to_owned()
+                },
+                |r| r.caption(i),
+            );
+            let color = if rec.is_some() { PALETTE[i] } else { DIM };
+            if u.list {
+                let mid = y + h / 2.;
+                if highlight {
+                    c.color(WHITE, 0.075);
+                    c.round(x, y, w, h, 12.);
+                    c.fill();
+                }
+                c.mark(x + 17., mid, 23., i);
+                c.color(WHITE, 1.);
+                c.text(NAMES[i], x + 40., mid - 8., 148., 14., true);
+                let caption = match rec {
+                    Some(r) if matches!(r.unit, Unit::Weekly | Unit::Session) => {
+                        format!("{} · {}", label, r.countdown(u.at))
+                    }
+                    Some(r) if r.unit != Unit::Manual => r.numbers(),
+                    _ => label,
+                };
+                c.color(DIM, 1.);
+                c.text(&caption, x + 40., mid + 9., 145., 11.5, false);
+                c.color(WHITE, 0.14);
+                c.pill(268., mid - 2.5, 98., 5.);
+                if let Some(r) = rec {
+                    c.color(color, 1.);
+                    c.pill(268., mid - 2.5, 98. * (r.percent() / 100.).min(1.), 5.);
+                }
+                c.color(color, 1.);
+                c.centered(&percentage(rec), 397., mid, 61., 13., true);
+            } else {
+                c.color(WHITE, if highlight { 0.135 } else { 0.069 });
+                c.round(x, y, w, h, 16.);
+                c.fill();
+                c.glow(x + 23., y + 23., 56., color, self.glow * 0.16);
+                c.mark(x + 21., y + 26., 19., i);
+                c.color(WHITE, 1.);
+                c.text(NAMES[i], x + 35., y + 26., 79., 13., true);
+                c.color(DIM, 1.);
+                c.text(&label, x + 13., y + 53., 101., 11.5, false);
+                c.meter(x + 139., y + 38., 22., i, rec);
+            }
+        }
+    }
+    pub(super) fn usage_detail(&self, c: &Canvas, i: usize) {
+        let u = &self.tools.usage;
+        c.glow(132., 62., 162., PALETTE[i], self.glow * 0.29);
+        for (x, s) in [(91., "‹"), (421., "×")] {
+            c.color(WHITE, 0.09);
+            c.pill(x - 13., 9., 26., 26.);
+            c.color(DIM, 1.);
+            c.centered(s, x, 20., 24., 18., false);
+        }
+        c.mark(122., 22., 21., i);
+        c.color(WHITE, 1.);
+        c.text(NAMES[i], 139., 22., 123., 14., true);
+        let Some(r) = u.valid(i) else {
+            c.centered(
+                tr(if u.records[i].is_some() {
+                    "记录已过期"
+                } else {
+                    "暂无数据"
+                }),
+                CX,
+                109.,
+                330.,
+                16.,
+                true,
+            );
+            c.color(DIM, 1.);
+            c.centered(
+                tr("在设置中填写用量，或导入本地记录"),
+                CX,
+                141.,
+                356.,
+                12.,
+                false,
+            );
+            return;
+        };
+        let source = match r.unit {
+            Unit::Manual => tr("手动记录").into(),
+            _ => {
+                let ago = u.at.saturating_sub(r.updated) / 60;
+                if ago == 0 {
+                    tr("刚刚").into()
+                } else {
+                    format!("{} {}", ago, tr("分钟前"))
+                }
+            }
+        };
+        c.color(DIM, 1.);
+        c.label(&source, (249., 22., 143.), 11.5, false, 2);
+        c.meter(131., 94., 38., i, Some(r));
+        c.color(DIM, 1.);
+        c.text(&r.caption(i), 198., 65., 225., 12., false);
+        c.color(WHITE, 1.);
+        c.text(&r.numbers(), 197., 91., 233., 18., true);
+        c.color(PALETTE[i], 1.);
+        let info = if r.reset == 0 {
+            format!("{} {}", tr("已用"), percentage(Some(r)))
+        } else {
+            format!("{} {}", tr("重置倒计时"), r.countdown(u.at))
+        };
+        c.text(&info, 198., 119., 228., 12., false);
+        c.color(WHITE, 0.065);
+        c.round(80., 147., 352., 61., 14.);
+        c.fill();
+        c.color(DIM, 1.);
+        c.text(tr("近 7 天"), 95., 166., 124., 11.8, false);
+        let peak = r.history.iter().flatten().copied().fold(0., f64::max);
+        if r.history.iter().all(Option::is_none) {
+            c.text(tr("无历史记录"), 95., 187., 315., 12., false);
+            return;
+        }
+        let total = r.history.iter().flatten().sum();
+        let legend = match r.unit {
+            Unit::Session | Unit::Weekly => format!("{} {:.0}%", tr("峰值"), peak),
+            Unit::Requests => format!("{} {}", r.amount(total), tr("次请求")),
+            _ => r.amount(total),
+        };
+        c.color(WHITE, 1.);
+        c.text(&legend, 95., 187., 128., 13., true);
+        for (j, point) in r.history.iter().enumerate() {
+            let x = 231. + 27. * j as f64;
+            let h = point.map_or(2., |n| (28. * n / peak.max(0.000001)).max(2.));
+            c.color(
+                PALETTE[i],
+                if point.is_none() {
+                    0.15
+                } else if j == 6 {
+                    1.
+                } else {
+                    0.55
+                },
+            );
+            c.round(x, 184. - h, 16., h, 3.);
+            c.fill();
+            c.color(DIM, 1.);
+            let day = if j == 6 {
+                tr("今天").into()
+            } else {
+                format!("−{}d", 6 - j)
+            };
+            c.centered(&day, x + 8., 195., 29., 9., false);
+        }
+    }
+    pub(super) fn usage_compact(&self, c: &Canvas) {
+        let u = &self.tools.usage;
+        if let Mode::AiAlert(i) = self.mode {
+            c.glow(117., 28., 90., PALETTE[i], self.glow * 0.42);
+            c.mark(118., 34., 35., i);
+            c.color(WHITE, 1.);
+            c.text(NAMES[i], 148., 22., 190., 15., true);
+            c.color(DIM, 1.);
+            if let Some(r) = u.valid(i) {
+                let subtitle = if matches!(r.unit, Unit::Cny | Unit::Usd) {
+                    let key = if r.limit >= r.used {
+                        "剩余"
+                    } else {
+                        "已超出"
+                    };
+                    format!(
+                        "{} · {} {}",
+                        r.label(),
+                        tr(key),
+                        r.amount((r.limit - r.used).abs())
+                    )
+                } else {
+                    format!("{} · {}", r.caption(i), r.numbers())
+                };
+                c.text(&subtitle, 148., 46., 202., 12., false);
+            }
+            c.meter(385., 34., 22., i, u.valid(i));
+        } else {
+            let mut x = CX - u.visible().count() as f64 * 37. + 16.;
+            for i in u.visible() {
+                c.mark(x, 20., 20., i);
+                c.color(WHITE, 1.);
+                c.text(&percentage(u.valid(i)), x + 14., 20., 50., 12., true);
+                x += 74.;
+            }
+        }
+    }
+}

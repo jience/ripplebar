@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 pub const WIDTH: i32 = 512;
-pub const HEIGHT: i32 = 224;
+pub const HEIGHT: i32 = 286;
 pub const CX: f64 = WIDTH as f64 / 2.;
 pub const SEEK_X: f64 = CX - 80.;
 pub const SEEK_W: f64 = 243.;
@@ -120,7 +120,7 @@ impl Notice {
         Self {
             serial: client.serial(),
             title: client.name().into(),
-            body: format!("有未读提醒，点击打开{}", client.name()),
+            body: crate::i18n::tr("有未读提醒，点击打开").into(),
             icon: client.icon().into(),
         }
     }
@@ -206,6 +206,8 @@ pub enum Mode {
     Indicator,
     Panel(crate::tools::Panel),
     Summary,
+    AiSummary,
+    AiAlert(usize),
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -282,8 +284,13 @@ impl Shape {
             Mode::Notice => (328., 66.),
             Mode::ChatBadge => (170., 40.),
             Mode::Indicator => (296., 60.),
+            Mode::Panel(crate::tools::Panel::Usage | crate::tools::Panel::Detail(_)) => {
+                (392., 226.)
+            }
             Mode::Panel(_) => (378., 177.),
             Mode::Summary => (302., 40.),
+            Mode::AiSummary => (320., 42.),
+            Mode::AiAlert(_) => (344., 72.),
         };
         Self {
             radius: 28.,
@@ -465,6 +472,8 @@ impl Default for Preferences {
 }
 #[derive(Default)]
 pub struct Ui {
+    pub ai_summary: bool,
+    pub ai_alert: Option<(usize, f64)>,
     pub clock: ClockHover,
     pub panel: Option<crate::tools::Panel>,
     pub prefs: Preferences,
@@ -566,6 +575,9 @@ impl Ui {
         self.drag = None;
     }
     pub fn update(&mut self, now: f64, animate: bool) -> (Mode, bool) {
+        if self.ai_alert.is_some_and(|(_, deadline)| now >= deadline) || !self.allowed {
+            self.ai_alert = None;
+        }
         let animate = animate && self.prefs.animate;
         if !self.allowed
             || self.panel.is_some()
@@ -595,17 +607,23 @@ impl Ui {
             Mode::Indicator
         } else if let Some(panel) = self.panel {
             Mode::Panel(panel)
+        } else if let Some((i, _)) = self.ai_alert {
+            Mode::AiAlert(i)
         } else if self.clock.open {
             if self.track(now).is_some() {
                 Mode::Expanded
             } else if self.chat_badge.is_some() {
                 Mode::ChatBadge
+            } else if self.ai_summary {
+                Mode::Panel(crate::tools::Panel::Usage)
             } else {
                 Mode::Panel(crate::tools::Panel::Monitor)
             }
         } else if self.track(now).is_none() {
             if self.chat_badge.is_some() {
                 Mode::ChatBadge
+            } else if self.ai_summary {
+                Mode::AiSummary
             } else if self.prefs.idle_monitor {
                 Mode::Summary
             } else {
@@ -638,6 +656,7 @@ impl Ui {
         let moving = self.motion.step(goal, now, animate && self.allowed, effect);
         self.motion.shape.radius = self.prefs.radius;
         let active = moving
+            || self.ai_alert.is_some()
             || self.clock.pulse.is_some()
             || (self.clock.open && !self.clock.inside && !self.hovering)
             || (matches!(mode, Mode::Compact | Mode::Expanded)

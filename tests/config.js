@@ -1,6 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import {loadConfig, saveConfig, packet, watchConfig, selectMonitor} from '../extension/config.js';
+import {translator, resolveLanguage} from '../extension/i18n.js';
 
 function check(ok, message) {
     if (!ok)
@@ -10,6 +11,10 @@ const dir = GLib.dir_make_tmp('island-config-XXXXXX');
 const path = dir + '/config.ini';
 try {
     const fallback = loadConfig(path);
+    check(fallback.language==='system' && fallback.aiLayout==='rings' && !fallback.aiSummary && !fallback.aiAlerts, 'new defaults');
+    check(resolveLanguage('system','zh_HK.UTF-8')==='zh-TW' && resolveLanguage('system','ja_JP')==='ja' &&
+        resolveLanguage('system','de_DE')==='en' && resolveLanguage('zh-CN','en')==='zh-CN','language fallback');
+    check(translator('en')('设置')==='Settings' && translator('ko')('设置')==='설정','translated labels');
     check(fallback.layout === 'inline' && fallback.effect === 'ripple', 'clock defaults');
     check(packet(fallback).deepUnpack()[0].inline.unpack(), 'primary integration');
     check(!packet(fallback, false).deepUnpack()[0].inline.unpack(), 'no clock on second monitor');
@@ -29,6 +34,13 @@ try {
     saveConfig({layout: 'unknown', effect: 'constructor'}, path);
     check(loadConfig(path).layout === 'inline' && loadConfig(path).effect === 'ripple', 'unknown choices');
     check(dict.summary.unpack() === true && dict.radius.unpack() === 34, 'typed settings');
+    saveConfig({language:'ja',aiLayout:'list',aiThreshold:120,ClaudeManual:true,ClaudePercent:70},path);
+    const languages=packet(loadConfig(path)).deepUnpack()[0];
+    check(languages.language.unpack()==='ja' && languages.aiLayout.unpack()==='list' &&
+        languages.ClaudeManual.unpack() && languages.ClaudePercent.unpack()===70 &&
+        languages.aiThreshold.unpack()===100 && languages.ChatGPTEnabled.unpack(),'usage configuration');
+    saveConfig({language:'invalid',aiLayout:'unknown'},path);
+    check(loadConfig(path).language==='system' && loadConfig(path).aiLayout==='rings','invalid settings');
     const screens = [{index: 0}, {index: 1}];
     const primary = screens[1];
     check(selectMonitor(screens, primary, '', () => 0) === primary, 'primary');

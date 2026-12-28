@@ -10,6 +10,7 @@ import {Banners} from './banners.js';
 import {SystemEvents} from './system.js';
 import {defaults, loadConfig, packet, selectMonitor, watchConfig} from './config.js';
 import {Clock} from './clock.js';
+import {translator} from './i18n.js';
 
 const APP = 'io.github.island.Notch';
 const IFACE = 'io.github.island.Bridge';
@@ -107,6 +108,7 @@ export default class Island extends Extension {
     }
 
     _applyConfig(settings) {
+        settings = {...settings, translate: translator(settings.language)};
         this._settings = settings;
         this._banners.settings = settings;
         this._events.devices = settings.devices;

@@ -138,6 +138,54 @@ fn settings_apply_to_geometry_idle_and_hover() {
     );
 }
 
+#[test]
+fn usage_tabs_details_and_preemption() {
+    let mut t = crate::tools::Tools::default();
+    assert_eq!(
+        t.hit(Panel::Files, 285., 20.),
+        Some(Action::Select(Panel::Usage))
+    );
+    assert_eq!(t.hit(Panel::Usage, 369., 20.), Some(Action::Settings));
+    assert_eq!(
+        t.hit(Panel::Usage, 200., 65.),
+        Some(Action::Select(Panel::Detail(0)))
+    );
+    t.usage.services[0].enabled = false;
+    assert_eq!(
+        t.hit(Panel::Usage, 200., 65.),
+        Some(Action::Select(Panel::Detail(1)))
+    );
+    t.usage.list = true;
+    assert_eq!(
+        t.hit(Panel::Usage, 120., 155.),
+        Some(Action::Select(Panel::Detail(3)))
+    );
+    assert_eq!(
+        t.hit(Panel::Detail(3), 91., 22.),
+        Some(Action::Select(Panel::Usage))
+    );
+    let mut ui = Ui {
+        allowed: true,
+        ai_summary: true,
+        ..Ui::default()
+    };
+    ui.prefs.inline = true;
+    ui.prefs.idle_monitor = true;
+    assert_eq!(ui.update(0., false).0, Mode::AiSummary);
+    assert!(ui.motion.shape.h > 0.);
+    ui.ai_alert = Some((2, 5.));
+    assert_eq!(ui.update(1., false).0, Mode::AiAlert(2));
+    ui.notice = Some(Notice::demo());
+    assert_eq!(ui.update(2., false).0, Mode::Notice);
+    ui.notice = None;
+    assert_eq!(ui.update(6., false).0, Mode::AiSummary);
+    ui.clock_hover(true, 0., 7., false);
+    assert_eq!(ui.update(7., false).0, Mode::Panel(Panel::Usage));
+    assert!(ui.motion.shape.h * 1.2 <= HEIGHT as f64);
+    assert!(ui.motion.shape.half_width(0.) * 1.2 <= CX);
+    ui.allowed = false;
+    assert_eq!(ui.update(8., false).0, Mode::Hidden);
+}
 fn level(serial: u32) -> Indicator {
     Indicator::new(serial, "volume", 61, String::new()).unwrap()
 }

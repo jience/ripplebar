@@ -76,10 +76,11 @@ export class Banners {
             }
         });
         if (this.settings?.privacy) {
-            this._send(true, plain(note.source?.app?.get_name?.()) || '通知',
-                '收到一条新通知', iconName({source: note.source}));
+            const t = this.settings.translate ?? (s => s);
+            this._send(true, plain(note.source?.app?.get_name?.()) || t('通知'),
+                t('收到一条新通知'), iconName({source: note.source}));
         } else {
-            this._send(true, plain(note.title) || plain(note.source?.title) || '通知',
+            this._send(true, plain(note.title) || plain(note.source?.title) || (this.settings?.translate?.('通知') ?? '通知'),
                 plain(note.body), iconName(note));
         }
         this._timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {

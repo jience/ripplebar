@@ -14,8 +14,8 @@ pub const CLIENTS: [Client; 2] = [Client::Wechat, Client::DingTalk];
 impl Client {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Wechat => "微信",
-            Self::DingTalk => "钉钉",
+            Self::Wechat => crate::i18n::tr("微信"),
+            Self::DingTalk => crate::i18n::tr("钉钉"),
         }
     }
     pub fn icon(self) -> &'static str {
@@ -154,9 +154,16 @@ pub fn sender(pid: u32) -> Option<Client> {
     Client::from_id(path.file_name()?.to_str()?)
 }
 
-pub fn banners_allowed(client: Client) -> bool {
+pub fn global_banners() -> bool {
     unsafe {
         let global = g_settings_new(c"org.gnome.desktop.notifications".as_ptr());
+        let show = g_settings_get_boolean(global, c"show-banners".as_ptr()) != 0;
+        g_object_unref(global);
+        show
+    }
+}
+pub fn banners_allowed(client: Client) -> bool {
+    unsafe {
         let app = g_settings_new_with_path(
             c"org.gnome.desktop.notifications.application".as_ptr(),
             match client {
@@ -167,10 +174,9 @@ pub fn banners_allowed(client: Client) -> bool {
             }
             .as_ptr(),
         );
-        let allowed = g_settings_get_boolean(global, c"show-banners".as_ptr()) != 0
+        let allowed = global_banners()
             && g_settings_get_boolean(app, c"enable".as_ptr()) != 0
             && g_settings_get_boolean(app, c"show-banners".as_ptr()) != 0;
-        g_object_unref(global);
         g_object_unref(app);
         allowed
     }

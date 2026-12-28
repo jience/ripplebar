@@ -1,0 +1,281 @@
+//! Local, aggregate-only records from island-usage. Never inspect prompts or credentials.
+use crate::i18n::tr;
+use std::{
+    fs,
+    io::Read,
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub const NAMES: [&str; 4] = ["Claude", "ChatGPT", "Gemini", "DeepSeek"];
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Unit {
+    Manual,
+    Session,
+    Weekly,
+    Requests,
+    Tokens,
+    Cny,
+    Usd,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Record {
+    pub unit: Unit,
+    pub used: f64,
+    pub limit: f64,
+    pub reset: u64,
+    pub updated: u64,
+    pub history: [Option<f64>; 7],
+}
+impl Record {
+    pub fn manual(value: f64) -> Self {
+        Self {
+            unit: Unit::Manual,
+            used: value.clamp(0., 100.),
+            limit: 100.,
+            reset: 0,
+            updated: 0,
+            history: [None; 7],
+        }
+    }
+    pub fn expired(self, at: u64) -> bool {
+        self.reset > 0 && at >= self.reset
+    }
+    pub fn percent(self) -> f64 {
+        self.used / self.limit * 100.
+    }
+    pub fn label(self) -> &'static str {
+        tr(match self.unit {
+            Unit::Manual => "手动记录",
+            Unit::Session => "本轮额度",
+            Unit::Weekly => "每周额度",
+            Unit::Requests => "每日目标",
+            Unit::Tokens => "Token",
+            Unit::Cny | Unit::Usd => "API 月预算",
+        })
+    }
+    pub fn amount(self, n: f64) -> String {
+        match self.unit {
+            Unit::Manual | Unit::Session | Unit::Weekly => format!("{n:.0}%"),
+            Unit::Cny => format!("¥{n:.2}"),
+            Unit::Usd => format!("${n:.2}"),
+            _ if n >= 1e6 => format!("{:.1}M", n / 1e6),
+            _ if n >= 1e4 => format!("{:.1}k", n / 1e3),
+            _ => format!("{n:.0}"),
+        }
+    }
+    pub fn caption(self, i: usize) -> String {
+        if i == 1 && matches!(self.unit, Unit::Session | Unit::Weekly) {
+            format!("Codex · {}", self.label())
+        } else {
+            self.label().into()
+        }
+    }
+    pub fn numbers(self) -> String {
+        if matches!(self.unit, Unit::Session | Unit::Weekly | Unit::Manual) {
+            format!(
+                "{} {}",
+                tr("剩余"),
+                self.amount((self.limit - self.used).max(0.))
+            )
+        } else {
+            format!("{} / {}", self.amount(self.used), self.amount(self.limit))
+        }
+    }
+    pub fn countdown(self, at: u64) -> String {
+        let m = self.reset.saturating_sub(at).div_ceil(60);
+        if m >= 1440 {
+            format!("{}d {}h", m / 1440, (m % 1440) / 60)
+        } else {
+            format!("{}h {:02}m", m / 60, m % 60)
+        }
+    }
+    fn parse(input: &str, at: u64) -> Option<Self> {
+        let mut fields = input.split_whitespace();
+        if fields.next()? != "v1" {
+            return None;
+        }
+        let unit = match fields.next()? {
+            "session" => Unit::Session,
+            "weekly" => Unit::Weekly,
+            "requests" => Unit::Requests,
+            "tokens" => Unit::Tokens,
+            "cny" => Unit::Cny,
+            "usd" => Unit::Usd,
+            _ => return None,
+        };
+        let number = |s: &str| s.parse::<f64>().ok().filter(|n| (0.0..=1e15).contains(n));
+        let used = number(fields.next()?)?;
+        let limit = number(fields.next()?)?;
+        let reset = fields.next()?.parse::<u64>().ok()?;
+        let updated = fields.next()?.parse::<u64>().ok()?;
+        if limit < 0.000001
+            || updated == 0
+            || updated > at + 300
+            || reset <= updated
+            || reset > updated + 32 * 86400
+            || (matches!(unit, Unit::Session | Unit::Weekly) && (limit != 100. || used > 100.))
+        {
+            return None;
+        }
+        let mut history = [None; 7];
+        for p in fields {
+            let (day, value) = p.split_once('=')?;
+            let day = day.parse::<u64>().ok()?;
+            let age = (at / 86400).checked_sub(day)?;
+            let value = number(value)?;
+            if age < 7 {
+                history[6 - age as usize] = Some(value);
+            }
+        }
+        Some(Self {
+            unit,
+            used,
+            limit,
+            reset,
+            updated,
+            history,
+        })
+    }
+}
+fn load(root: &Path, name: &str, at: u64) -> Option<Record> {
+    let path = root.join(format!("{name}.usage"));
+    let meta = fs::symlink_metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > 2048 {
+        return None;
+    }
+    let mut contents = String::new();
+    fs::File::open(path)
+        .ok()?
+        .take(2049)
+        .read_to_string(&mut contents)
+        .ok()?;
+    if contents.len() > 2048 {
+        return None;
+    }
+    Record::parse(&contents, at)
+}
+#[derive(Clone, Copy)]
+pub struct Service {
+    pub enabled: bool,
+    pub manual: Option<f64>,
+}
+impl Default for Service {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            manual: None,
+        }
+    }
+}
+#[derive(Default)]
+pub struct Usage {
+    pub services: [Service; 4],
+    pub records: [Option<Record>; 4],
+    pub list: bool,
+    pub summary: bool,
+    pub alerts: bool,
+    pub threshold: f64,
+    pub at: u64,
+    above: [bool; 4],
+}
+impl Usage {
+    pub fn rect(&self, slot: usize) -> (f64, f64, f64, f64) {
+        if self.list {
+            (78., 42. + 43. * slot as f64, 356., 43.)
+        } else {
+            (
+                79. + 181. * (slot % 2) as f64,
+                44. + 85. * (slot / 2) as f64,
+                173.,
+                77.,
+            )
+        }
+    }
+    pub fn visible(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..4).filter(|&i| self.services[i].enabled)
+    }
+    pub fn valid(&self, i: usize) -> Option<Record> {
+        self.records[i].filter(|r| !r.expired(self.at))
+    }
+    pub fn refresh(&mut self) -> Option<usize> {
+        let root = std::env::var_os("XDG_STATE_HOME")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/state")))
+            .map(|p| p.join("island"));
+        self.read(root.as_deref(), now())
+    }
+    fn read(&mut self, root: Option<&Path>, at: u64) -> Option<usize> {
+        self.at = at;
+        let mut alert = None;
+        for (i, name) in NAMES.iter().enumerate() {
+            let service = self.services[i];
+            let previous = self.records[i];
+            self.records[i] = if !service.enabled {
+                None
+            } else if let Some(n) = service.manual {
+                Some(Record::manual(n))
+            } else {
+                root.and_then(|path| load(path, name, at))
+            };
+            let high = self.valid(i).is_some_and(|r| r.percent() >= self.threshold);
+            if self.alerts && high && (!self.above[i] || previous.is_some_and(|r| r.expired(at))) {
+                alert = Some(i);
+            }
+            self.above[i] = high;
+        }
+        alert
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn expires_and_keeps_gaps() {
+        let r = Record::parse("v1 cny 24 30 880000 864000 8=5.5 10=2", 864000).unwrap();
+        assert_eq!(r.percent(), 80.);
+        assert_eq!(
+            r.history,
+            [None, None, None, None, Some(5.5), None, Some(2.)]
+        );
+        assert!(r.expired(880000));
+        for bad in [
+            "",
+            "v1 session NaN 100 100 12",
+            "v1 usd 2 0 100 20",
+            "v1 weekly 130 100 200 50",
+            "v1 cny 1 2 200 50 prompt",
+        ] {
+            assert!(Record::parse(bad, 100).is_none());
+        }
+    }
+    #[test]
+    fn alerts_only_on_crossing_and_respect_hidden_services() {
+        let mut u = Usage {
+            threshold: 80.,
+            alerts: true,
+            ..Usage::default()
+        };
+        u.services[0].manual = Some(80.);
+        assert_eq!(u.read(None, 1), Some(0));
+        assert_eq!(u.read(None, 2), None);
+        u.services[0].manual = Some(20.);
+        assert_eq!(u.read(None, 3), None);
+        u.services[0].manual = Some(88.);
+        assert_eq!(u.read(None, 4), Some(0));
+        u.services[0].enabled = false;
+        assert_eq!(u.read(None, 5), None);
+        assert!(u.valid(0).is_none());
+        assert_eq!(u.visible().collect::<Vec<_>>(), vec![1, 2, 3]);
+    }
+}

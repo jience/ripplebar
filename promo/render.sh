@@ -6,16 +6,20 @@ mkdir -p target dist/launch
 work=$(mktemp -d "$PWD/target/promo.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 cp -R src "$work/"
+mkdir "$work/extension"
+cp extension/strings.tsv "$work/extension/"
 cp promo/film.rs "$work/src/draw/"
 printf '\ninclude!("film.rs");\n' >> "$work/src/draw/preview.rs"
 cat > "$work/src/movie.rs" <<'RS'
 mod art;
 mod chat;
 mod draw;
+mod i18n;
 mod model;
 mod monitor;
 mod native;
 mod tools;
+mod usage;
 fn main() -> std::io::Result<()> { draw::preview::film() }
 RS
 rustc --edition=2024 -O -A dead_code "$work/src/movie.rs" -o "$work/render"

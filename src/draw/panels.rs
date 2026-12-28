@@ -12,6 +12,10 @@ fn percent(ratio: Option<f64>) -> String {
 
 impl View<'_> {
     pub(super) fn panel(&self, c: &Canvas, panel: Panel) {
+        if let Panel::Detail(i) = panel {
+            self.usage_detail(c, i);
+            return;
+        }
         c.glow(
             CX - 105.,
             -7.,
@@ -20,8 +24,9 @@ impl View<'_> {
             self.glow * 0.25,
         );
         for (x, tab, label) in [
-            (CX - 170., Panel::Files, "文件暂存"),
-            (CX - 78., Panel::Monitor, "系统监控"),
+            (79., Panel::Files, "文件暂存"),
+            (162., Panel::Monitor, "系统监控"),
+            (247., Panel::Usage, "AI 用量"),
         ] {
             let selected = panel == tab;
             c.color(
@@ -34,23 +39,23 @@ impl View<'_> {
                     0.
                 },
             );
-            c.pill(x, 9., 85., 28.);
+            c.pill(x, 8., 80., 27.);
             c.color(if selected { WHITE } else { DIM }, 1.);
-            c.text(label, x + 15., 22., 66., 13., selected);
+            c.centered(tr(label), x + 40., 21., 78., 12.6, selected);
         }
-        for (x, action, label) in [
-            (CX + 96., Action::Settings, "设置"),
-            (CX + 143., Action::Close, "×"),
+        for (x, w, action, label) in [
+            (336., 66., Action::Settings, "设置"),
+            (408., 26., Action::Close, "×"),
         ] {
             let hot = self.hot == Some(Hit::Tool(action));
             c.color(WHITE, if hot { 0.2 } else { 0.075 });
-            c.pill(x - 5., 9., if label == "设置" { 40. } else { 28. }, 28.);
+            c.pill(x, 8., w, 26.);
             c.color(if hot { WHITE } else { DIM }, 1.);
-            c.text(
-                label,
-                x + 2.,
-                22.,
-                35.,
+            c.centered(
+                tr(label),
+                x + w / 2.,
+                20.,
+                w,
                 if label == "设置" { 12. } else { 18. },
                 false,
             );
@@ -58,6 +63,8 @@ impl View<'_> {
         match panel {
             Panel::Files => self.files(c),
             Panel::Monitor => self.monitor(c),
+            Panel::Usage => self.usage_overview(c),
+            Panel::Detail(_) => unreachable!(),
         }
     }
 
@@ -72,19 +79,19 @@ impl View<'_> {
             c.polygon(&[(CX - 7., 73.), (CX + 7., 73.), (CX, 81.)]);
             c.pill(CX - 11., 84., 22., 2.);
             c.color(WHITE, 1.);
-            c.text("拖入文件或文件夹", CX - 60., 105., 142., 15., true);
+            c.centered(tr("拖入文件或文件夹"), CX, 105., 300., 15., true);
             c.color(DIM, 1.);
             if s.feedback.is_empty() {
-                c.text(
-                    "拖到其他窗口即可复制，原文件保留",
-                    CX - 102.,
+                c.centered(
+                    tr("拖到其他窗口即可复制，原文件保留"),
+                    CX,
                     130.,
-                    242.,
+                    310.,
                     12.,
                     false,
                 );
             } else {
-                c.text(&s.feedback, CX - 84., 130., 215., 12., false);
+                c.centered(&s.feedback, CX, 130., 310., 12., false);
             }
             return;
         }
@@ -135,7 +142,7 @@ impl View<'_> {
             c.text("×", x + 59., 64., 16., 14., false);
         }
         c.color(DIM, 1.);
-        let count = format!("共 {} 项", s.paths.len());
+        let count = format!("{} {}", s.paths.len(), tr("项"));
         c.text(
             if s.feedback.is_empty() {
                 &count
@@ -156,7 +163,7 @@ impl View<'_> {
             },
             1.,
         );
-        c.text("清空", CX - 42., 151., 42., 12., false);
+        c.text(tr("清空"), CX - 42., 151., 42., 12., false);
         c.color(WHITE, if s.page > 0 { 1. } else { 0.35 });
         c.text("‹", CX + 75., 149., 18., 20., false);
         c.color(DIM, 1.);
@@ -184,7 +191,7 @@ impl View<'_> {
             c.round(x, 48., 162., 76., 14.);
             c.fill();
             c.color(color, 1.);
-            c.text(title, x + 12., 64., 46., 12., true);
+            c.text(tr(title), x + 12., 64., 76., 12., true);
             c.color(WHITE, 1.);
             c.text(&percent(ratio), x + 91., 65., 65., 17., true);
             if title == "CPU" {
@@ -196,9 +203,9 @@ impl View<'_> {
                 }
             } else {
                 c.color(DIM, 1.);
-                let amount = sample
-                    .memory
-                    .map_or("不可用".into(), |(u, t)| format!("{u:.1} / {t:.1} GiB"));
+                let amount = sample.memory.map_or(tr("不可用").into(), |(u, t)| {
+                    format!("{u:.1} / {t:.1} GiB")
+                });
                 c.text(&amount, x + 12., 89., 139., 11., false);
                 c.color(WHITE, 0.15);
                 c.pill(x + 12., 106., 137., 5.);
@@ -211,7 +218,7 @@ impl View<'_> {
             (CX + 16., "↑ 上传", CYAN, sample.rates.map(|n| n.1)),
         ] {
             c.color(col, 1.);
-            c.text(key, x, 148., 55., 12., true);
+            c.text(tr(key), x, 148., 51., 12., true);
             c.color(WHITE, 1.);
             c.text(&rate(v), x + 52., 148., 98., 12., false);
         }
@@ -225,7 +232,7 @@ impl View<'_> {
             (
                 CX - 44.,
                 LILAC,
-                format!("内存 {}", percent(s.memory.map(|(u, t)| u / t))),
+                format!("{} {}", tr("内存"), percent(s.memory.map(|(u, t)| u / t))),
             ),
             (CX + 41., GREEN, format!("↓ {}", rate(s.rates.map(|r| r.0)))),
         ] {

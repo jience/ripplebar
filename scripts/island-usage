@@ -1,0 +1,181 @@
+#!/usr/bin/python3
+"""Opt-in usage adapters. Only numeric aggregates leave this process for RippleBar."""
+import argparse
+import fcntl
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+PROVIDERS = {'claude': 'Claude', 'chatgpt': 'ChatGPT', 'gemini': 'Gemini', 'deepseek': 'DeepSeek'}
+
+
+def quantity(value):
+    number = Decimal(str(value))
+    if not number.is_finite() or not 0 <= number <= 10**15:
+        raise ValueError('invalid amount')
+    return number.quantize(Decimal('0.000001')).normalize()
+
+
+def save(provider, unit, amount, limit, *, reset=None):
+    now = int(time.time())
+    day = now // 86400
+    amount, limit = quantity(amount), quantity(limit)
+    if limit <= 0:
+        raise ValueError('positive limit required')
+    quota = unit in ('weekly', 'session')
+    if quota:
+        if not isinstance(reset, int) or not now < reset <= now + 32 * 86400 or amount > 100:
+            raise ValueError('missing or expired window')
+    elif unit in ('usd', 'cny'):
+        month = datetime.fromtimestamp(now, timezone.utc).replace(day=1, hour=0, minute=0, second=0)
+        reset = int((month + timedelta(days=32)).replace(day=1).timestamp())
+    else:
+        reset = (day + 1) * 86400
+
+    base = Path(os.environ.get('XDG_STATE_HOME', ''))
+    root = (base if base.is_absolute() else Path.home() / '.local/state') / 'island'
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = root / (PROVIDERS[provider] + '.usage')
+    with (root / '.usage.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        history = {}
+        total = amount
+        if target.is_file() and not target.is_symlink():
+            with target.open(encoding='ascii') as f:
+                fields = f.read(2049).split()
+            if fields[:2] == ['v1', unit]:
+                if len(fields) < 6:
+                    raise ValueError('invalid previous record')
+                if not quota and int(fields[4]) == reset:
+                    total = quantity(quantity(fields[2]) + amount)
+                for field in fields[6:]:
+                    stamp, value = field.split('=')
+                    if day - 6 <= int(stamp) <= day:
+                        history[int(stamp)] = quantity(value)
+        # Quota snapshots are not increments. The chart tracks the daily high.
+        previous = history.get(day, Decimal(0))
+        history[day] = max(previous, amount) if quota else quantity(previous + amount)
+        parts = ['v1', unit, format(total, 'f'), format(limit, 'f'), str(reset), str(now)]
+        parts.extend(f'{d}={history[d]:f}' for d in sorted(history))
+        with tempfile.NamedTemporaryFile('w', dir=root, delete=False, encoding='ascii') as f:
+            f.write(' '.join(parts) + '\n')
+        try:
+            os.replace(f.name, target)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+
+
+def codex_limits():
+    """Ask the installed, signed-in CLI for its Codex limits without reading credentials."""
+    with subprocess.Popen(['codex', 'app-server'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True) as proc:
+        def rpc(method, params, number=None):
+            body = {'method': method, 'params': params}
+            if number is not None:
+                body['id'] = number
+            print(json.dumps(body), file=proc.stdin, flush=True)
+            if number is None:
+                return
+            for line in proc.stdout:
+                reply = json.loads(line)
+                if reply.get('id') == number:
+                    return reply['result']
+            raise ValueError('no response')
+
+        def timeout(*_):
+            raise TimeoutError()
+
+        signal.signal(signal.SIGALRM, timeout)
+        signal.alarm(20)
+        try:
+            rpc('initialize', {'clientInfo': {'name': 'ripplebar', 'version': '1.0'}}, 1)
+            rpc('initialized', {})
+            return rpc('account/rateLimits/read', None, 2)
+        finally:
+            signal.alarm(0)
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def stdin_json():
+    raw = sys.stdin.buffer.read(8 * 1024 * 1024 + 1)
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError('oversized input')
+    return json.loads(raw)
+
+
+def collect(args):
+    if args.action == 'claude':
+        data = stdin_json()['rate_limits']
+        key = 'seven_day' if args.weekly else 'five_hour'
+        window = data[key]
+        save('claude', 'weekly' if args.weekly else 'session', window['used_percentage'],
+             100, reset=window['resets_at'])
+    elif args.action == 'codex':
+        data = stdin_json() if args.stdin else codex_limits()
+        limits = (data.get('rateLimitsByLimitId') or {}).get('codex') or data['rateLimits']
+        window = limits.get('secondary' if args.weekly else 'primary')
+        if not window or args.weekly and window.get('windowDurationMins') != 10080:
+            raise ValueError('no matching window')
+        unit = 'weekly' if window.get('windowDurationMins') == 10080 else 'session'
+        save('chatgpt', unit, window['usedPercent'], 100, reset=window['resetsAt'])
+    elif args.action == 'gemini':
+        # A Gemini CLI AfterAgent hook counts turns, not provider-wide API calls.
+        save('gemini', 'requests', 1, args.limit)
+        print('{}')
+    elif args.action == 'tokens':
+        data = stdin_json()
+        if 'usageMetadata' in data:
+            count = data['usageMetadata']['totalTokenCount']
+        else:
+            usage = data['usage']
+            count = usage['total_tokens'] if 'total_tokens' in usage else (
+                quantity(usage['input_tokens']) + quantity(usage['output_tokens']))
+        save(args.provider, 'tokens', count, args.limit)
+    else:
+        save(args.provider, args.unit, args.amount, args.limit)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='action', required=True)
+    for name in ['claude', 'codex']:
+        cmd = sub.add_parser(name)
+        cmd.add_argument('--weekly', action='store_true')
+    cmd.add_argument('--stdin', action='store_true', help='read the app-server result as JSON')
+    cmd.add_argument('--watch', action='store_true', help='refresh Codex limits every 5 minutes')
+    for name in ['gemini', 'tokens', 'add']:
+        cmd = sub.add_parser(name)
+        if name != 'gemini':
+            cmd.add_argument('provider', choices=PROVIDERS)
+        cmd.add_argument('--limit', required=True, help='daily goal or monthly budget')
+    cmd.add_argument('amount')
+    cmd.add_argument('--unit', choices=['requests', 'tokens', 'cny', 'usd'], required=True)
+    args = parser.parse_args()
+    watch = args.action == 'codex' and args.watch
+    if watch and args.stdin:
+        parser.error('--stdin cannot be combined with --watch')
+    while True:
+        try:
+            collect(args)
+        except (ArithmeticError, OSError, ValueError, KeyError, TypeError, AttributeError):
+            print('RippleBar: no valid usage data. Check source, window and limit.', file=sys.stderr)
+            if not watch:
+                return 1
+        if not watch:
+            return 0
+        time.sleep(300)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

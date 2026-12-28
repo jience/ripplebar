@@ -110,6 +110,7 @@ pub struct App {
     pub area: Ptr,
     pub tools: Tools,
     monitor_timer: u32,
+    usage_timer: u32,
     cover: Covers,
     icon: Option<Art>,
     pub mode: Mode,
@@ -226,11 +227,42 @@ impl App {
     }
 
     pub fn panel(&mut self, panel: Option<Panel>) {
+        self.ui.ai_alert = None;
+        if matches!(panel, Some(Panel::Usage | Panel::Detail(_))) {
+            self.refresh_usage(false);
+        }
         self.ui.clock = ClockHover::default();
         self.ui.panel = panel;
         self.ui.reset();
         self.press = None;
         self.wake();
+    }
+    pub fn refresh_usage(&mut self, notify: bool) {
+        let u = &mut self.tools.usage;
+        let triggered = u.refresh();
+        self.ui.ai_summary = u.summary && u.visible().any(|i| u.valid(i).is_some());
+        if let Some(Panel::Detail(i)) = self.ui.panel {
+            if !u.services[i].enabled {
+                self.ui.panel = Some(Panel::Usage);
+            }
+        }
+        if self
+            .ui
+            .ai_alert
+            .is_some_and(|(i, _)| !u.alerts || u.valid(i).is_none_or(|r| r.percent() < u.threshold))
+        {
+            self.ui.ai_alert = None;
+        }
+        if let Some(i) = triggered.filter(|_| {
+            notify
+                && self.ui.allowed
+                && self.ui.panel.is_none()
+                && self.ui.drag.is_none()
+                && self.press.is_none()
+                && chat::global_banners()
+        }) {
+            self.ui.ai_alert = Some((i, now() + 5.));
+        }
     }
     pub fn coords(&self, x: f64, y: f64) -> (f64, f64) {
         (CX + (x - CX) / self.ui.prefs.scale, y / self.ui.prefs.scale)
@@ -453,6 +485,17 @@ impl App {
             self.cover.request("");
         }
         self.mode = mode;
+        let sample_usage = self.tools.usage.summary
+            || self.tools.usage.alerts
+            || matches!(self.ui.panel, Some(Panel::Usage | Panel::Detail(_)));
+        if sample_usage && self.usage_timer == 0 {
+            self.usage_timer = unsafe { g_timeout_add(5000, sample_usage_records, NIL) };
+        } else if !sample_usage && self.usage_timer != 0 {
+            unsafe {
+                g_source_remove(self.usage_timer);
+            }
+            self.usage_timer = 0;
+        }
         let monitoring = matches!(mode, Mode::Panel(Panel::Monitor) | Mode::Summary);
         if monitoring && self.monitor_timer == 0 {
             self.tools.monitor.sample(at);
@@ -522,6 +565,12 @@ impl App {
         if self.mode == Mode::Summary {
             return Some(Hit::Tool(Action::Select(Panel::Monitor)));
         }
+        if self.mode == Mode::AiSummary {
+            return Some(Hit::Tool(Action::Select(Panel::Usage)));
+        }
+        if let Mode::AiAlert(i) = self.mode {
+            return Some(Hit::Tool(Action::Select(Panel::Detail(i))));
+        }
         hit(
             self.mode,
             self.ui.track(now()),
@@ -579,7 +628,10 @@ impl App {
     }
     fn act(&mut self, p: Press, action: Hit) {
         if let Hit::Tool(action) = action {
-            if !matches!(self.mode, Mode::Panel(_) | Mode::Summary) {
+            if !matches!(
+                self.mode,
+                Mode::Panel(_) | Mode::Summary | Mode::AiSummary | Mode::AiAlert(_)
+            ) {
                 return;
             }
             match action {
@@ -645,6 +697,17 @@ impl App {
     }
 }
 
+unsafe extern "C" fn sample_usage_records(_: Ptr) -> i32 {
+    let mut keep = false;
+    with(|a| {
+        keep = a.usage_timer != 0;
+        if keep {
+            a.refresh_usage(true);
+            a.wake();
+        }
+    });
+    keep as i32
+}
 unsafe extern "C" fn sample_monitor(_: Ptr) -> i32 {
     let mut keep = false;
     with(|a| {
@@ -867,7 +930,7 @@ unsafe extern "C" fn command_line(application: Ptr, command: Ptr, data: Ptr) -> 
     };
     unsafe { g_strfreev(args) };
     let running = STATE.with_borrow(|s| s.is_some());
-    if matches!(request.as_str(), "files" | "monitor" | "close") {
+    if matches!(request.as_str(), "files" | "monitor" | "ai" | "close") {
         if !running {
             return 2;
         }
@@ -875,6 +938,7 @@ unsafe extern "C" fn command_line(application: Ptr, command: Ptr, data: Ptr) -> 
             a.panel(match request.as_str() {
                 "files" => Some(Panel::Files),
                 "monitor" => Some(Panel::Monitor),
+                "ai" => Some(Panel::Usage),
                 _ => None,
             })
         });
@@ -994,6 +1058,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
             area,
             tools: Tools::default(),
             monitor_timer: 0,
+            usage_timer: 0,
             conn,
             options,
             media: Media::default(),

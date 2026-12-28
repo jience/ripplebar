@@ -233,6 +233,8 @@ unsafe extern "C" {
     pub fn cairo_save(cr: Ptr);
     pub fn cairo_restore(cr: Ptr);
     pub fn cairo_translate(cr: Ptr, x: f64, y: f64);
+    pub fn cairo_rotate(cr: Ptr, angle: f64);
+    pub fn cairo_curve_to(cr: Ptr, x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64);
     pub fn cairo_scale(cr: Ptr, x: f64, y: f64);
     pub fn cairo_new_path(cr: Ptr);
     pub fn cairo_move_to(cr: Ptr, x: f64, y: f64);
@@ -273,6 +275,7 @@ unsafe extern "C" {
     pub fn pango_layout_set_font_description(layout: Ptr, desc: Ptr);
     pub fn pango_layout_set_text(layout: Ptr, s: Str, len: i32);
     pub fn pango_layout_set_width(layout: Ptr, w: i32);
+    pub fn pango_layout_set_alignment(layout: Ptr, alignment: i32);
     pub fn pango_layout_set_ellipsize(layout: Ptr, mode: i32);
     pub fn pango_layout_set_single_paragraph_mode(layout: Ptr, v: i32);
     pub fn pango_layout_get_pixel_size(layout: Ptr, w: *mut i32, h: *mut i32);

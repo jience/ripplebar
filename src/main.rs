@@ -3,6 +3,7 @@ mod art;
 mod bus;
 mod chat;
 mod draw;
+mod i18n;
 mod model;
 mod monitor;
 mod native;
@@ -10,6 +11,7 @@ mod native;
 mod tests;
 mod tools;
 mod transfer;
+mod usage;
 
 use std::{env, path::Path, process::ExitCode};
 
@@ -38,13 +40,14 @@ fn run() -> Result<(), String> {
     let mut motion = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--files" | "--monitor" | "--close" => {
+            "--files" | "--monitor" | "--ai" | "--close" => {
                 if opts.tool.is_some() {
                     return Err("Choose one panel".into());
                 }
                 opts.tool = Some(match arg.as_str() {
                     "--files" => c"files",
                     "--monitor" => c"monitor",
+                    "--ai" => c"ai",
                     _ => c"close",
                 });
             }
@@ -77,7 +80,7 @@ fn run() -> Result<(), String> {
             }
             "-h" | "--help" => {
                 println!(
-                    "RippleBar {}\n  island [--glow 0.6] [--offline]\n  island --settings | --files | --monitor | --close\n  island --demo | --end-demo\n  island --standalone-demo\n  island --chat-status (alias --wechat-status)\n  island --render DIRECTORY | --render-effects DIRECTORY",
+                    "RippleBar {}\n  island [--glow 0.6] [--offline]\n  island --settings | --files | --monitor | --ai | --close\n  island --demo | --end-demo\n  island --standalone-demo\n  island --chat-status (alias --wechat-status)\n  island --render DIRECTORY | --render-effects DIRECTORY",
                     env!("CARGO_PKG_VERSION")
                 );
                 return Ok(());

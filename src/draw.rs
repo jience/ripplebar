@@ -1,10 +1,12 @@
 use crate::art::{AMBER, Art, BLUE, Rgb};
 use crate::chat::Client;
+use crate::i18n::tr;
 use crate::model::*;
 use crate::tools::{Panel, Tools};
 mod effects;
 mod panels;
 pub mod preview;
+mod usage;
 use crate::native::*;
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::path::Path;
@@ -73,6 +75,19 @@ impl Canvas {
         }
     }
     fn text(&self, value: &str, x: f64, y: f64, max: f64, size: f64, bold: bool) {
+        self.label(value, (x, y, max), size, bold, 0);
+    }
+    fn centered(&self, value: &str, x: f64, y: f64, max: f64, size: f64, bold: bool) {
+        self.label(value, (x - max / 2., y, max), size, bold, 1);
+    }
+    fn label(
+        &self,
+        value: &str,
+        (x, y, max): (f64, f64, f64),
+        size: f64,
+        bold: bool,
+        alignment: i32,
+    ) {
         unsafe {
             let layout = pango_cairo_create_layout(self.0);
             let desc = pango_font_description_from_string(
@@ -82,6 +97,7 @@ impl Canvas {
             pango_layout_set_font_description(layout, desc);
             pango_font_description_free(desc);
             pango_layout_set_width(layout, (max * 1024.) as i32);
+            pango_layout_set_alignment(layout, alignment);
             pango_layout_set_ellipsize(layout, 3);
             pango_layout_set_single_paragraph_mode(layout, 1);
             pango_layout_set_text(layout, string(value).as_ptr(), -1);
@@ -183,12 +199,19 @@ impl Canvas {
         }
         let start = CX - 84.;
         self.color(WHITE, 1.);
-        self.text(title, start, 18., 155., 14., true);
+        self.text(
+            tr(title),
+            start,
+            18.,
+            if event.percent < 0 { 206. } else { 155. },
+            14.,
+            true,
+        );
         if event.percent < 0 {
             self.color(DIM, 1.);
             self.text(
                 if event.label.is_empty() {
-                    "系统默认设备"
+                    tr("系统默认设备")
                 } else {
                     &event.label
                 },
@@ -409,11 +432,13 @@ impl View<'_> {
                 c.color(WHITE, 0.93);
                 c.text(&n.body, left + 53., 44., 232., 14., false);
                 c.color(DIM, 1.);
-                c.text("刚刚", CX + 111., 21., 32., 12., false);
+                c.text(tr("刚刚"), CX + 111., 21., 36., 12., false);
             } else if let Some(event) = self.indicator {
                 c.indicator(event, self.glow * s.opacity);
             } else if let Mode::Panel(panel) = self.mode {
                 self.panel(&c, panel);
+            } else if matches!(self.mode, Mode::AiSummary | Mode::AiAlert(_)) {
+                self.usage_compact(&c);
             } else if self.mode == Mode::Summary {
                 self.summary(&c);
             } else if let Some(client) = self.chat_badge {
@@ -424,14 +449,7 @@ impl View<'_> {
                 c.glow(CX - 54., 19., 54., accent, self.glow * 0.6 * s.opacity);
                 c.picture(self.icon, CX - 67., 7., 26., Picture::Message);
                 c.color(WHITE, s.opacity);
-                c.text(
-                    &format!("{}提醒", client.name()),
-                    CX - 29.,
-                    19.,
-                    79.,
-                    14.,
-                    true,
-                );
+                c.text(client.name(), CX - 29., 19., 79., 14., true);
                 c.color(accent, s.opacity);
                 c.pill(CX + 56., 16., 7., 7.);
             } else if let Some(t) = self.track {
@@ -441,7 +459,7 @@ impl View<'_> {
                 c.color((0.13, 0.54, 0.88), 0.94);
                 cairo_paint_with_alpha(ctx, 0.94);
                 c.color(WHITE, 1.);
-                c.text("松开即可暂存", CX - 48., s.h / 2., 114., 15., true);
+                c.text(tr("松开即可暂存"), CX - 48., s.h / 2., 114., 15., true);
             }
             if reveal < 1. {
                 cairo_pop_group_to_source(ctx);
@@ -486,7 +504,11 @@ impl View<'_> {
         let x = ax + size + mix(12., 11.);
         let wave = CX + s.w / 2. - mix(39., 50.);
         c.text(
-            &t.title,
+            if t.title.trim().is_empty() {
+                tr("正在播放")
+            } else {
+                &t.title
+            },
             x,
             mix(19., 29.),
             (wave - x - 9.).max(8.),
@@ -504,7 +526,18 @@ impl View<'_> {
             return;
         }
         c.color(DIM, k);
-        c.text(&t.artist, x, 53., (wave - x - 4.).max(8.), 13., false);
+        c.text(
+            if t.artist.is_empty() {
+                tr("未知艺术家")
+            } else {
+                &t.artist
+            },
+            x,
+            53.,
+            (wave - x - 4.).max(8.),
+            13.,
+            false,
+        );
         let p = self.drag.unwrap_or_else(|| {
             if t.length > 0. {
                 t.elapsed(self.time) / t.length
@@ -596,6 +629,10 @@ pub fn thumbnail(art: Option<&Art>, demo: bool) -> String {
 
 /// Render with exactly the same Cairo code path as the GTK drawing area.
 pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
+    use crate::usage::{Record, Unit};
+    if let Ok(lang) = std::env::var("ISLAND_RENDER_LANGUAGE") {
+        crate::i18n::select(&lang);
+    }
     std::fs::create_dir_all(dir)?;
     let track = Track::demo();
     let notice = Notice::demo();
@@ -617,6 +654,12 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("files", Mode::Panel(Panel::Files)),
         ("files-full", Mode::Panel(Panel::Files)),
         ("monitor", Mode::Panel(Panel::Monitor)),
+        ("ai-empty", Mode::Panel(Panel::Usage)),
+        ("ai-rings", Mode::Panel(Panel::Usage)),
+        ("ai-list", Mode::Panel(Panel::Usage)),
+        ("ai-detail", Mode::Panel(Panel::Detail(3))),
+        ("ai-alert", Mode::AiAlert(3)),
+        ("ai-summary", Mode::AiSummary),
         ("summary", Mode::Summary),
         ("notification", Mode::Notice),
         ("wechat", Mode::Notice),
@@ -629,6 +672,37 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("headphones", Mode::Indicator),
         ("charging", Mode::Indicator),
     ] {
+        if name == "ai-rings" {
+            // Explicitly synthetic. Never include the user's records in gallery renders.
+            tools.usage.records = [
+                Some(Record {
+                    unit: Unit::Session,
+                    reset: 5040,
+                    ..Record::manual(68.)
+                }),
+                Some(Record {
+                    unit: Unit::Weekly,
+                    reset: 172800,
+                    ..Record::manual(42.)
+                }),
+                Some(Record {
+                    unit: Unit::Requests,
+                    used: 12.,
+                    limit: 50.,
+                    reset: 46000,
+                    ..Record::manual(24.)
+                }),
+                Some(Record {
+                    unit: Unit::Cny,
+                    used: 24.,
+                    limit: 30.,
+                    reset: 590000,
+                    history: [1.1, 1.8, 0.8, 2.1, 1.2, 1.4, 2.4].map(Some),
+                    updated: 0,
+                }),
+            ];
+        }
+        tools.usage.list = name == "ai-list";
         if name == "files-full" {
             tools.shelf.paths = ["旅行计划.pdf", "海边.png", "清单.xlsx", "相册.zip"]
                 .map(Into::into)

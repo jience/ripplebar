@@ -226,7 +226,7 @@ export class Clock {
         } else if (kind === 'summary') {
             const [cpu, ram] = value.split('|');
             left = text('CPU ' + cpu, '#80dbff');
-            right = text('内存 ' + ram, '#c3a2ff');
+            right = text((this._settings.translate?.('内存') ?? '内存') + ' ' + ram, '#c3a2ff');
         } else if (kind === 'files') {
             left = icon('folder-symbolic');
             right = text(value, '#87e1ff');

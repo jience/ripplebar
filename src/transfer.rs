@@ -128,7 +128,7 @@ unsafe extern "C" fn prepare(source: Ptr, x: f64, y: f64, _: Ptr) -> Ptr {
             return;
         };
         let Some(data) = uri_list(&shelf.paths[i]) else {
-            shelf.feedback = "文件已移动或不可用".into();
+            shelf.feedback = crate::i18n::tr("文件已移动或不可用").into();
             a.wake();
             return;
         };

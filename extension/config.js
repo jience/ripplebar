@@ -1,18 +1,28 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import {languages, resolveLanguage} from './i18n.js';
+
+export const providers = ['Claude', 'ChatGPT', 'Gemini', 'DeepSeek'];
 
 export const defaults = Object.freeze({
+    language: 'system', aiLayout: 'rings', aiSummary: false, aiAlerts: false, aiThreshold: 80,
+    ...Object.fromEntries(providers.flatMap(name => [
+        [name + 'Enabled', true], [name + 'Manual', false], [name + 'Percent', 0],
+    ])),
     layout: 'inline', effect: 'ripple', clockHover: true,
     connector: '', glow: 0.6, opacity: 1, scale: 1, radius: 28, hover: 150, leave: 400,
     animate: true, online: true, banners: true, privacy: false, tray: true, middle: true,
     levels: true, devices: true, summary: false, shortcut: true,
 });
 export const choices = {
+    language: languages,
+    aiLayout: {list: 'A · 列表', rings: 'B · 圆环'},
     layout: {inline: 'A · 单行融合', stacked: 'B · 双行融合'},
     effect: {ripple: '水波涟漪', aurora: '极光流动', sparks: '星尘迸发', jelly: '弹性果冻', none: '仅展开'},
 };
 const ranges = {glow: [0, 1], opacity: [0.65, 1], scale: [0.85, 1.2], radius: [8, 40],
-    hover: [0, 1000], leave: [0, 1500]};
+    hover: [0, 1000], leave: [0, 1500], aiThreshold: [1, 100],
+    ...Object.fromEntries(providers.map(name => [name + 'Percent', [0, 100]]))};
 
 function read(path) {
     const file = new GLib.KeyFile();
@@ -69,9 +79,11 @@ export function packet(settings, integrated = true) {
     const values = {
         inline: new GLib.Variant('b', integrated && settings.layout === 'inline'),
         effect: new GLib.Variant('s', settings.effect),
+        language: new GLib.Variant('s', resolveLanguage(settings.language)),
+        aiLayout: new GLib.Variant('s', settings.aiLayout),
     };
     for (const [key, value] of Object.entries(settings)) {
-        if (typeof value !== 'string')
+        if (typeof value === 'number' || typeof value === 'boolean')
             values[key] = new GLib.Variant(typeof value === 'number' ? 'd' : 'b', value);
     }
     return new GLib.Variant('(a{sv})', [values]);
