@@ -12,7 +12,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   draft:
-    name: Create a release draft
+    name: Publish an opted-in preview or create a draft
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -25,7 +25,7 @@ jobs:
           name: ripplebar-ubuntu-amd64
           path: dist
 
-      - name: Verify assets and create a draft for manual review
+      - name: Verify assets and choose the release channel
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,13 +33,14 @@ jobs:
           cd dist
           version="${GITHUB_REF_NAME#v}"
           package="island-notch_${version/-rc./\~rc.}_amd64.deb"
-          flags=()
+          flags=(--draft --generate-notes)
           if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ && -s "$GITHUB_REF_NAME.md" ]]; then
+            flags=(--prerelease --latest=false --notes-file "$GITHUB_REF_NAME.md")
+          fi
           sha256sum "$package" | diff -u SHA256SUMS -
           gh release create "$GITHUB_REF_NAME" "$package" SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "RippleBar $GITHUB_REF_NAME" \
-            --generate-notes \
-            "${flags[@]}" \
-            --draft
+            "${flags[@]}"

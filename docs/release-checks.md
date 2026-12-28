@@ -42,6 +42,10 @@ Record the GNOME version, display layout and results. Use either a user install 
 
 ## Release / 发布
 
+**Public preview opt-in.** A tag matching `vX.Y.Z-rc.N` publishes a pre-release after CI if the tagged commit includes a nonempty `.github/release-previews/<tag>.md`. Review that file before pushing. This path leaves the latest stable release unchanged. All other tags use the draft flow below.
+
+**预览版发布。** 推送 `vX.Y.Z-rc.N` 标签时，如果该提交包含非空的 `.github/release-previews/<标签>.md`，CI 通过后会按这份说明发布预览版，保留原有的最新稳定版。推送前请检查说明。其他标签仍按下方草稿流程处理。
+
 Keep this candidate separate from the final version. Use an annotated candidate tag for a preview. After live validation, refresh the Rust package and lockfile versions together, replace the candidate wording in the guides and changelog, rebuild and run CI on the final commit. Push the corresponding version tag only on the verified commit. The release workflow creates a draft with the DEB and SHA256SUMS. Review both files and the release notes before publishing.
 
 候选版和稳定版分别打标签。真机验收后同步更新 Cargo.toml、Cargo.lock、指南和更新日志，重新打包并验证最终提交。发布工作流会创建草稿，核对 DEB、校验文件和发行说明后再正式发布。
