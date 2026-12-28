@@ -39,8 +39,17 @@ jobs:
             flags=(--prerelease --latest=false --notes-file "$GITHUB_REF_NAME.md")
           fi
           sha256sum "$package" | diff -u SHA256SUMS -
+          # GitHub changes '~' to '.' in download names. Keep the Debian version intact.
+          asset="${package//\~/.}"
+          if [[ "$asset" != "$package" ]]; then
+            test ! -e "$asset"
+            mv -- "$package" "$asset"
+            package="$asset"
+            sha256sum "$package" > SHA256SUMS
+          fi
+          sha256sum --check SHA256SUMS
           gh release create "$GITHUB_REF_NAME" "$package" SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            --title "RippleBar $GITHUB_REF_NAME" \
+            --title "RippleBar $GITHUB_REF_NAME — A Dynamic Island for GNOME" \
             "${flags[@]}"
