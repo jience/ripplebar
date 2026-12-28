@@ -37,7 +37,7 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libgtk-4-1 gjs fonts-noto-cjk gir1.2-adw-1 xvfb xauth dbus-daemon
+          sudo apt-get install --no-install-recommends -y libgtk-4-1 gjs fonts-noto-cjk gir1.2-adw-1 xvfb xauth dbus-daemon python3-yaml gsettings-desktop-schemas
           rustup component add rustfmt clippy
 
       - name: Check Rust formatting and lints
@@ -59,6 +59,7 @@ jobs:
           gjs -m tests/preferences.js
           gjs -m tests/desktop.js
           python3 tests/usage.py
+          /usr/bin/python3 tests/release.py
           node --experimental-vm-modules tests/clock.mjs
           node --experimental-vm-modules tests/extension.mjs
 
@@ -71,15 +72,19 @@ jobs:
           dpkg-deb --info "${packages[0]}"
           sha256sum "${packages[0]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
-          # The approved stable release needs its own notes and exact package metadata.
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v1.2.0 ]]; then
-            notes="../.github/release-notes/v1.2.0.md"
-            [[ -f "$notes" && -s "$notes" && ! -L "$notes" ]]
-            [[ "${packages[0]}" == island-notch_1.2.0_amd64.deb ]]
-            [[ "$(dpkg-deb -f "${packages[0]}" Version)" == 1.2.0 ]]
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            notes="../.github/release-notes/$GITHUB_REF_NAME.md"
+            [[ "${packages[0]}" == "island-notch_${version}_amd64.deb" ]]
+            [[ "$(dpkg-deb -f "${packages[0]}" Package)" == island-notch ]]
+            [[ "$(dpkg-deb -f "${packages[0]}" Version)" == "$version" ]]
             [[ "$(dpkg-deb -f "${packages[0]}" Architecture)" == amd64 ]]
-            grep -Fq "${packages[0]}" "$notes"
-            cp "$notes" "$GITHUB_REF_NAME.md"
+            if [[ -e "$notes" || -L "$notes" ]]; then
+              [[ -f "$notes" && -s "$notes" && ! -L "$notes" ]]
+              grep -Fq "${packages[0]}" "$notes"
+              grep -Fq "$GITHUB_REF_NAME" "$notes"
+              cp "$notes" "$GITHUB_REF_NAME.md"
+            fi
           elif [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
             notes="../.github/release-previews/$GITHUB_REF_NAME.md"
             if [[ -f "$notes" && -s "$notes" && ! -L "$notes" ]]; then
@@ -88,7 +93,9 @@ jobs:
           fi
 
       - name: Check GTK and libadwaita startup
-        run: bash tests/gtk-smoke.sh
+        run: |
+          gjs -m tests/preview.js
+          bash tests/gtk-smoke.sh
 
       - name: Upload the package and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -97,6 +104,5 @@ jobs:
           path: |
             dist/island-notch_*_amd64.deb
             dist/SHA256SUMS
-            dist/v1.2.0.md
-            dist/v*-rc.*.md
+            dist/v*.md
           if-no-files-found: error
