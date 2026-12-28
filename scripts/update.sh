@@ -21,6 +21,7 @@ for file in strings.tsv i18n.js desktop.js clock.js config.js system.js banners.
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            metadata.json:c7f2e7d5383f66c607a59a0ba14dfe993c5d4229e2fe494d1df37b15995b50b5|\
             extension.js:1c9d849e5e82783ce19d4a089220b01c5c48efe655b4f009d36cafd5f240f4f7|\
             config.js:32538029c7eb9538cd932d23b55678e531ba92b96089336a030eda446b3ecf2f|\
             prefs.js:61da83494402fbce7dd8a725087cdf1b20f163df67f5ccc018be212b405d8335|\
@@ -64,11 +65,18 @@ for file in strings.tsv i18n.js desktop.js clock.js config.js system.js banners.
     echo "发现未知或已编辑的 $file，已保留现有安装。" >&2
     exit 1
 done
-if [[ -L "$dest/island-usage" || ( -e "$dest/island-usage" && ! -f "$dest/island-usage" ) ]] ||
-    { [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-usage" &&
-        [[ ! "$(sha256sum < "$dest/island-usage" | cut -d' ' -f1)" =~ ^(0379dd87506ea5b33eafa3519dc5e7a612ba567bf44a21dd259a4b3c2919b4c2|f10fc7289a248ae2daffa401d4acbf36b54c0be840b110d9b45647d38820373a)$ ]]; }; then
-    echo "发现未知或已编辑的 island-usage，已保留现有安装。" >&2
+if [[ -L "$dest/island-usage" || ( -e "$dest/island-usage" && ! -f "$dest/island-usage" ) ]]; then
+    echo "发现异常的 island-usage 路径，已保留现有安装。" >&2
     exit 1
+fi
+if [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-usage"; then
+    case "$(sha256sum < "$dest/island-usage" | cut -d' ' -f1)" in
+        0379dd87506ea5b33eafa3519dc5e7a612ba567bf44a21dd259a4b3c2919b4c2|\
+        f10fc7289a248ae2daffa401d4acbf36b54c0be840b110d9b45647d38820373a|\
+        71961e5fc48a1c109038468b90e504899bc3996b5ea4f74115faea35f5822134) ;;
+        *) echo "发现未知或已编辑的 island-usage，已保留现有安装。" >&2
+           exit 1 ;;
+    esac
 fi
 cargo build --locked --offline --release
 stage=$(mktemp -d "$dest/.update.XXXXXXXX")

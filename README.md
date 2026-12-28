@@ -84,6 +84,10 @@ Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **More → A
 
 Turn on **Automatic updates** for the services you use. Track Claude Code and Codex limits, daily Gemini CLI turns and your DeepSeek API balance. Manual values and imported records stay available. [Connect a service](docs/guide.md#ai-usage)
 
+<p align="center">
+  <img src="docs/assets/daily/ai-auto.png" width="560" alt="AI usage overview with sample Claude context, Codex limits, Gemini turns and DeepSeek balance">
+</p>
+
 ### Hide message details while sharing your screen
 
 | Details visible | Details hidden |
@@ -114,10 +118,10 @@ Enable **提醒 → 微信和钉钉托盘提醒** (WeChat and DingTalk tray aler
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the [v1.1.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.1.0/island-notch_1.1.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.1.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
+**Ubuntu 24.04 on amd64?** Download the [v1.2.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.2.0/island-notch_1.2.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.2.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.1.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.2.0_amd64.deb
 ```
 
 Log out and back into Wayland, then [enable the extension](#enable-ripplebar).
@@ -163,7 +167,7 @@ To try the ripple effect with a sample track after a DEB install, run `island --
 
 ## Make the clock yours
 
-RippleBar 1.1 defaults to **Adaptive**. Hover over the GNOME clock to see your player's artwork fill the island. A gradient appears when artwork is unavailable. Existing installations can switch under **Settings → Appearance → Theme**.
+RippleBar 1.2 defaults to **Adaptive**. Hover over the GNOME clock to see your player's artwork fill the island. A gradient appears when artwork is unavailable. Existing installations can switch under **Settings → Appearance → Theme**.
 
 | Listen during a focus session | Put a record on |
 | :--- | :--- |

@@ -72,11 +72,11 @@ jobs:
           sha256sum "${packages[0]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           # The approved stable release needs its own notes and exact package metadata.
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v1.1.0 ]]; then
-            notes="../.github/release-notes/v1.1.0.md"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v1.2.0 ]]; then
+            notes="../.github/release-notes/v1.2.0.md"
             [[ -f "$notes" && -s "$notes" && ! -L "$notes" ]]
-            [[ "${packages[0]}" == island-notch_1.1.0_amd64.deb ]]
-            [[ "$(dpkg-deb -f "${packages[0]}" Version)" == 1.1.0 ]]
+            [[ "${packages[0]}" == island-notch_1.2.0_amd64.deb ]]
+            [[ "$(dpkg-deb -f "${packages[0]}" Version)" == 1.2.0 ]]
             [[ "$(dpkg-deb -f "${packages[0]}" Architecture)" == amd64 ]]
             grep -Fq "${packages[0]}" "$notes"
             cp "$notes" "$GITHUB_REF_NAME.md"
@@ -97,6 +97,6 @@ jobs:
           path: |
             dist/island-notch_*_amd64.deb
             dist/SHA256SUMS
-            dist/v1.1.0.md
+            dist/v1.2.0.md
             dist/v*-rc.*.md
           if-no-files-found: error

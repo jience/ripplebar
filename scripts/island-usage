@@ -141,7 +141,7 @@ def codex_limits():
         signal.signal(signal.SIGTERM, timeout)
         signal.alarm(20)
         try:
-            rpc('initialize', {'clientInfo': {'name': 'ripplebar', 'version': '1.1'}}, 1)
+            rpc('initialize', {'clientInfo': {'name': 'ripplebar', 'version': '1.2.0'}}, 1)
             rpc('initialized', {})
             return rpc('account/rateLimits/read', None, 2)
         finally:

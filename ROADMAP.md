@@ -4,14 +4,15 @@ These are proposed priorities, with no promised release dates. See the [changelo
 
 以下是计划方向，不代表发布日期承诺。已发布功能见[更新日志](CHANGELOG.md)。
 
-## 1.1.0 · Desktop validation · 桌面验证
+## 1.2.0 · Desktop validation · 桌面验证
 
-The current priorities are testing Adaptive and Vinyl on real desktops, including keyboard navigation, multi-monitor alignment and notification handling. See the [live release checks](docs/release-checks.md).
+Current priorities include checking automatic AI updates with real accounts and testing Adaptive and Vinyl on multi-monitor desktops. See the [live release checks](docs/release-checks.md).
 
-当前重点是在真实桌面上验证自适应与黑胶主题，覆盖键盘操作、多屏定位和通知交互。详见[真机验收清单](docs/release-checks.md)。
+当前重点是用真实账号验证 AI 自动获取，并在多屏桌面上测试自适应与黑胶主题。详见[真机验收清单](docs/release-checks.md)。
 
 | Goal · 目标 | What success looks like · 验收方式 |
 | --- | --- |
+| AI usage · AI 用量 | Compare limits, turns and balances with their sources. Verify hook removal, failed sync and recovery. 对照来源核验额度、轮次和余额，检查钩子移除、同步失败与恢复。 |
 | English interface · 英文界面 | Switch the player, shelf, monitor and preferences between English and Simplified Chinese without clipping. 切换中英文时，播放器、文件暂存、监控和设置面板文字完整可读。 |
 | Reliable display changes · 多屏稳定性 | Check clock alignment after hotplug, mixed scaling and changing the primary display. 验证热插拔、混合缩放和切换主屏后的时钟对齐。 |
 | Clearer chat hints · 消息提醒 | Keep urgent system actions accessible and avoid a second hint for the same notification. 紧急操作仍可用，同一条消息不重复提醒。 |

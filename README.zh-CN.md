@@ -84,6 +84,10 @@
 
 为需要的服务开启 **自动获取**，查看 Claude Code 和 Codex 额度、Gemini CLI 每日对话轮次、DeepSeek API 余额。原有的手动值和导入记录都会保留。[接入用量来源](docs/guide.zh-CN.md#ai-用量)
 
+<p align="center">
+  <img src="docs/assets/daily/ai-auto.png" width="560" alt="AI 用量概览，示例展示 Claude 上下文占用、Codex 额度、Gemini 轮次与 DeepSeek 余额">
+</p>
+
 ### 共享屏幕时隐藏消息详情
 
 | 平时 · 显示通知详情 | 共享屏幕 · 隐藏通知详情 |
@@ -114,10 +118,10 @@
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.1.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.1.0/island-notch_1.1.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.1.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.2.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.2.0/island-notch_1.2.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.2.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.1.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.2.0_amd64.deb
 ```
 
 安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。
@@ -163,7 +167,7 @@ gnome-extensions prefs island@local
 
 ## 选一种喜欢的展开方式
 
-RippleBar 1.1 默认使用 **自适应** 主题。悬停时钟后，当前专辑封面会铺满播放器。没有封面时显示渐变背景。旧版用户可在 **设置 → 外观 → 主题** 中切换。
+RippleBar 1.2 默认使用 **自适应** 主题。悬停时钟后，当前专辑封面会铺满播放器。没有封面时显示渐变背景。旧版用户可在 **设置 → 外观 → 主题** 中切换。
 
 | 一边听歌一边专注 | 想要复古的播放器 |
 | :--- | :--- |

@@ -2,7 +2,14 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.1.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.2.0...main)
+
+## [1.2.0](https://github.com/jience/ripplebar/releases/tag/v1.2.0) · 2026-12-28
+
+- **Automatic updates · 自动获取** — Turn on each service separately in Settings → AI. Existing manual values and imports are preserved. 在「设置 → AI」中按服务开启自动获取，保留原有手动值和导入记录。
+- **Claude Code and Codex · 额度** — Use the Claude Code status line and the signed-in Codex CLI. Context usage has a separate label. ChatGPT shows Codex limits only. 通过 Claude Code 状态行和已登录的 Codex CLI 获取额度，上下文占用单独标注。ChatGPT 栏仅显示 Codex 额度。
+- **Gemini and DeepSeek · 轮次与余额** — Track local Gemini CLI turns against a daily goal and check the DeepSeek API balance in CNY or USD. 统计本机 Gemini CLI 每日对话轮次，查看 DeepSeek API 人民币或美元余额。
+- **Privacy · 隐私** — Online queries pause during screen lock and privacy-protected screen sharing. DeepSeek keys can be stored in the system keyring. 锁屏和启用隐私保护的屏幕共享期间暂停联网轮询，DeepSeek 密钥可存入系统密钥环。
 
 ## [1.1.0](https://github.com/jience/ripplebar/releases/tag/v1.1.0) · 2026-12-28
 

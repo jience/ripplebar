@@ -17,7 +17,7 @@ RippleBar 面向 Ubuntu 24.04、GNOME Shell 46 和 Wayland。Rust 程序通过 G
 **系统安装**适用于已有 amd64 安装包的用户。源码不附带安装包，可按下文的构建步骤生成。若文件保存在其他位置，请替换下面的路径。
 
 ```bash
-sudo apt install ./dist/island-notch_1.1.0_amd64.deb
+sudo apt install ./dist/island-notch_1.2.0_amd64.deb
 ```
 
 首次安装后，GNOME 如果尚未识别新扩展，请注销并重新登录 Wayland 会话。启用后扩展会随登录启动，无需另加启动项。
@@ -31,7 +31,7 @@ gnome-extensions info island@local
 
 ## 从旧版本升级
 
-如果旧版通过 `scripts/install.sh` 安装，请在 v1.1.0 项目根目录执行 `bash scripts/update.sh`。脚本会先备份旧版，再更新用户级主程序和扩展，保留个人配置。升级后请保存工作，注销并重新登录一次。通过 apt 安装的用户请使用新版 DEB 包升级。
+如果旧版通过 `scripts/install.sh` 安装，请在 v1.2.0 项目根目录执行 `bash scripts/update.sh`。脚本会先备份旧版，再更新用户级主程序和扩展，保留个人配置。升级后请保存工作，注销并重新登录一次。通过 apt 安装的用户请使用新版 DEB 包升级。
 
 ## 时钟融合和悬停动效
 
