@@ -1,0 +1,295 @@
+use super::*;
+
+impl App {
+    pub(crate) fn tool_action(&mut self, action: Action) {
+        let Mode::Panel(p) = self.mode else {
+            return;
+        };
+        let h = &mut self.tools.hub;
+        let s = &mut self.tools.shelf;
+        match (p, action) {
+            (_, Action::Close) => self.panel(None),
+            (_, Action::Select(tab)) => self.panel(Some(tab)),
+            (Panel::Files, Action::Button(9)) => s.show_preview(None),
+            (Panel::Files, Action::CopyPath) => {
+                let paths = s
+                    .selected
+                    .iter()
+                    .map(|p| p.to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if !paths.is_empty() {
+                    bus::desktop(self.conn, "copy-path", &paths);
+                    s.feedback = tr("已复制").into();
+                }
+            }
+            (Panel::Files, _) => {
+                s.change(action);
+                if matches!(action, Action::Pin | Action::Remove(_)) {
+                    persist_pins(&self.tools);
+                }
+                self.refresh_content(Some(p));
+            }
+            (Panel::Detail(_), Action::History) => {
+                h.view_days = if h.view_days == 7 { 30 } else { 7 }
+            }
+            (Panel::Focus, Action::Button(n)) => {
+                h.focus.action(n, usage::now());
+                self.focus_changed();
+            }
+            (Panel::Music, Action::Button(n)) => {
+                h.flash.clear();
+                bus::media_option(self, n);
+            }
+            (Panel::Clipboard, Action::Button(0)) => {
+                h.editing = !h.editing;
+                h.query.clear();
+                h.clips.page = 0;
+                if h.editing {
+                    self.keyboard();
+                }
+            }
+            (Panel::Clipboard, Action::Button(1)) => {
+                h.clips.clear();
+                h.images.clear();
+                bus::desktop(self.conn, "clear-clips", "");
+            }
+            (Panel::Inbox, Action::Button(0) | Action::Row(_)) => {
+                self.panel(None);
+                bus::desktop(self.conn, "calendar", "");
+            }
+            (Panel::Inbox, Action::Button(1)) => h.inbox.clear(),
+            (Panel::Agenda, Action::Button(0)) => {
+                h.deadline = if h.deadline == 0 {
+                    usage::now() + 900
+                } else {
+                    0
+                }
+            }
+            (Panel::Agenda, Action::Button(1)) => {
+                self.panel(None);
+                bus::desktop(self.conn, "calendar", "");
+            }
+            (Panel::Transfers, Action::Button(0)) => bus::desktop(self.conn, "downloads", ""),
+            (Panel::Transfers, Action::Button(1)) => {
+                h.transfers.entries.retain(|e| e.progress != Some(1.));
+                h.page(p, 0);
+            }
+            (Panel::Devices, Action::Button(n @ 0..=1)) => bus::desktop(
+                self.conn,
+                if n == 0 {
+                    "bluetooth"
+                } else {
+                    "sound-settings"
+                },
+                "",
+            ),
+            (_, Action::Button(n @ 2..=3)) => h.page(p, if n == 2 { -1 } else { 1 }),
+            (_, Action::Star(i) | Action::Row(i)) => {
+                let Some(row) = h.row(p, i).cloned() else {
+                    return;
+                };
+                let star = matches!(action, Action::Star(_));
+                match p {
+                    Panel::Devices => bus::desktop(
+                        self.conn,
+                        if star { "disconnect" } else { "output" },
+                        &row.id,
+                    ),
+                    Panel::Agenda => {
+                        bus::desktop(self.conn, if star { "todo" } else { "join" }, &row.id)
+                    }
+                    Panel::Clipboard if star => {
+                        if let Some(r) = h.clips.entries.iter_mut().find(|e| e.id == row.id) {
+                            r.starred = !r.starred;
+                        }
+                        bus::desktop(self.conn, "star-clip", &row.id);
+                    }
+                    Panel::Clipboard => {
+                        bus::desktop(self.conn, "paste", &row.id);
+                        self.panel(None);
+                    }
+                    Panel::Transfers => bus::desktop(self.conn, "folder", &row.id),
+                    Panel::Music if star => {
+                        if let Some(t) = self.ui.players.get(&row.id) {
+                            let key = song_id(t);
+                            if h.favorites.contains(&key) {
+                                h.favorites.retain(|s| s != &key);
+                            } else {
+                                h.favorites.insert(0, key);
+                                h.favorites.truncate(100);
+                            }
+                            let _ = hub::save("favorites", &h.favorites.join("\n"));
+                            self.refresh_content(Some(p));
+                        }
+                    }
+                    Panel::Music => {
+                        let chosen = self.ui.players.chosen.as_deref() == Some(&row.id);
+                        self.ui.players.chosen = (!chosen).then(|| row.id.clone());
+                        h.flash = if chosen {
+                            tr("自动选择").into()
+                        } else {
+                            row.sub
+                        };
+                        if !chosen
+                            && self
+                                .ui
+                                .players
+                                .get(&row.id)
+                                .is_some_and(|t| t.paused && t.can_pause)
+                        {
+                            bus::control(self, row.id, "", 0., Hit::Toggle);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    fn key(&mut self, key: u32, state: u32) {
+        let Some(p) = self.ui.panel else {
+            return;
+        };
+        let h = &mut self.tools.hub;
+        if h.editing && p == Panel::Clipboard {
+            match key {
+                0xff1b | 0xff0d => h.editing = false,
+                0xff08 => {
+                    h.query.pop();
+                }
+                _ => {
+                    if let Some(ch) = char::from_u32(unsafe { gdk_keyval_to_unicode(key) })
+                        .filter(|c| !c.is_control() && h.query.len() < 80)
+                    {
+                        h.query.push(ch);
+                    }
+                }
+            }
+            h.clips.page = 0;
+            self.wake();
+            return;
+        }
+        let i = h.cursor;
+        let index = self.tools.shelf.page * 4 + i;
+        let count = match p {
+            Panel::Files | Panel::Focus => 4,
+            Panel::Usage => self.tools.usage.visible().count().max(1),
+            _ => 3,
+        };
+        match key {
+            0xff1b if self.tools.shelf.preview.is_some() => self.tools.shelf.show_preview(None),
+            0xff1b => self.panel(None),
+            0xff09 | 0xfe20 | 0xff51 | 0xff53 => {
+                let next = h.next(
+                    p,
+                    if key == 0xff51 || key == 0xfe20 || state & 1 != 0 {
+                        -1
+                    } else {
+                        1
+                    },
+                );
+                self.panel(Some(next));
+            }
+            0xff52 | 0xff54 => h.cursor = (i + if key == 0xff52 { count - 1 } else { 1 }) % count,
+            0xff55 | 0xff56 => {
+                if p == Panel::Files {
+                    self.tool_action(if key == 0xff55 {
+                        Action::Prev
+                    } else {
+                        Action::Next
+                    });
+                } else {
+                    h.page(p, if key == 0xff55 { -1 } else { 1 });
+                }
+            }
+            0xffff if p == Panel::Files => self.tool_action(Action::Remove(index)),
+            0x63 if p == Panel::Files && state & 4 != 0 => self.tool_action(Action::CopyPath),
+            0x7a if p == Panel::Files && state & 4 != 0 => self.tool_action(Action::Undo),
+            0x20 if p == Panel::Files && index < self.tools.shelf.paths.len() => {
+                let selected = if self.tools.shelf.preview.is_some() {
+                    None
+                } else {
+                    Some(index)
+                };
+                self.tools.shelf.show_preview(selected);
+            }
+            0x20 if p == Panel::Music => self.clock_action("toggle"),
+            0x6e | 0x70 if p == Panel::Music => {
+                if let Some(t) = self.ui.track(now()) {
+                    let cmd = if key == 0x6e && t.can_next {
+                        Some(Hit::Next)
+                    } else if key == 0x70 && t.can_prev {
+                        Some(Hit::Previous)
+                    } else {
+                        None
+                    };
+                    if let Some(cmd) = cmd {
+                        let owner = t.owner.clone();
+                        bus::control(self, owner, "", 0., cmd);
+                    }
+                }
+            }
+            0x2b | 0x2d if p == Panel::Music => {
+                bus::media_option(self, if key == 0x2b { 3 } else { 2 })
+            }
+            0x73 if matches!(p, Panel::Music | Panel::Clipboard) => {
+                self.tool_action(Action::Star(i))
+            }
+            0x66 if p == Panel::Clipboard && state & 4 != 0 => self.tool_action(Action::Button(0)),
+            0xff0d | 0xff8d => {
+                let action = match p {
+                    Panel::Files => Action::Tile(index),
+                    Panel::Focus => Action::Button(i),
+                    Panel::Usage => self
+                        .tools
+                        .usage
+                        .visible()
+                        .nth(i)
+                        .map(|idx| Action::Select(Panel::Detail(idx)))
+                        .unwrap_or(Action::Settings),
+                    Panel::Detail(_) => Action::Select(Panel::Usage),
+                    _ => Action::Row(i),
+                };
+                self.tool_action(action);
+            }
+            _ => {}
+        }
+        self.describe();
+        self.wake();
+    }
+}
+unsafe extern "C" fn key(_: Ptr, key: u32, _: u32, state: u32, _: Ptr) -> i32 {
+    let mut handled = false;
+    with(|a| {
+        if a.tools.hub.keyboard && a.ui.allowed && matches!(a.mode, Mode::Panel(_)) {
+            a.key(key, state);
+            handled = true;
+        }
+    });
+    handled as i32
+}
+unsafe extern "C" fn scroll(_: Ptr, dx: f64, dy: f64, _: Ptr) -> i32 {
+    with(|a| {
+        if !a.ui.allowed {
+            return;
+        }
+        let dir = if dx + dy > 0. { 1 } else { -1 };
+        match a.mode {
+            Mode::Panel(p) => a.panel(Some(a.tools.hub.next(p, dir))),
+            Mode::Expanded | Mode::Compact => bus::media_option(a, if dir > 0 { 2 } else { 3 }),
+            _ => {}
+        }
+    });
+    1
+}
+pub(crate) unsafe fn install(area: Ptr) {
+    unsafe {
+        let keys = gtk_event_controller_key_new();
+        connect(keys, c"key-pressed", key as *const (), NIL);
+        gtk_widget_add_controller(area, keys);
+        let wheel = gtk_event_controller_scroll_new(1 | 2 | 4);
+        connect(wheel, c"scroll", scroll as *const (), NIL);
+        gtk_widget_add_controller(area, wheel);
+    }
+}

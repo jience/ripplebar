@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 cargo build --locked --offline --release
 arch=$(dpkg --print-architecture)
 version=$(target/release/island --help | awk 'NR==1 { print $2 }')
+# Debian compares a tilde before the corresponding final version.
+version=${version/-rc./\~rc.}
 mkdir -p dist
 stage=$(mktemp -d target/package.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
@@ -12,7 +14,7 @@ ext="$stage/usr/share/gnome-shell/extensions/island@local"
 install -d "$stage/DEBIAN" "$stage/usr/bin" "$ext" "$stage/usr/share/doc/island-notch"
 install -m 755 target/release/island "$stage/usr/bin/island"
 install -m 755 scripts/island-usage "$stage/usr/bin/"
-install -m 644 extension/{extension.js,banners.js,system.js,config.js,prefs.js,clock.js,metadata.json,i18n.js,strings.tsv} "$ext/"
+install -m 644 extension/{extension.js,desktop.js,banners.js,system.js,config.js,prefs.js,clock.js,metadata.json,i18n.js,strings.tsv} "$ext/"
 docs="$stage/usr/share/doc/island-notch"
 install -m 644 config.ini "$docs/"
 # Ship the two offline manuals without bundling the GitHub animation gallery.

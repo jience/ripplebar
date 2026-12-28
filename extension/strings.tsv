@@ -38,6 +38,7 @@ B · 双行融合	B · Stacked	B · 雙行	B · 2 行	B · 두 줄
 文件暂存与系统监控	File shelf and system monitor	檔案暫存與系統監控	ファイルとシステムモニター	파일 보관 및 시스템 모니터
 右键点击灵动岛，或按 Super + Shift + I 打开面板。暂存只记录文件位置，结束程序时清空。	Right-click the island or press Super + Shift + I. The shelf holds file paths until you quit.	右鍵點擊或按 Super + Shift + I 開啟面板。暫存只記錄檔案位置，結束時清空。	右クリックまたは Super + Shift + I で開きます。ファイルの場所のみを終了まで保持します。	오른쪽 클릭 또는 Super + Shift + I로 엽니다. 종료할 때까지 파일 경로만 보관합니다.
 启用 Super + Shift + I	Enable Super + Shift + I	啟用 Super + Shift + I	Super + Shift + I を有効化	Super + Shift + I 사용
+启用面板快捷键	Enable panel shortcut	啟用面板快速鍵	ショートカットを有効にする	패널 단축키 사용
 快捷键发生冲突时可用 island --files 打开。	If the shortcut conflicts, run island --files.	快捷鍵衝突時可執行 island --files。	競合する場合は island --files を実行してください。	단축키 충돌 시 island --files를 실행하세요.
 音乐播放	Playback	音樂播放	音楽再生	음악 재생
 时钟和音乐悬停延迟（毫秒）	Clock and music hover delay (ms)	時鐘和音樂懸停延遲（毫秒）	ホバー待ち時間（ms）	마우스 올림 지연 (ms)
@@ -78,6 +79,7 @@ B · 圆环	B · Rings	B · 圓環	B · リング	B · 원형
 系统监控	Monitor	系統監控	モニター	모니터
 设置	Settings	設定	設定	설정
 拖入文件或文件夹	Drop files or folders here	拖入檔案或資料夾	ファイルやフォルダーをドロップ	파일이나 폴더 놓기
+拖动文件靠近时钟时展开	Open the shelf when dragging near the clock	拖曳檔案靠近時鐘時展開	時計にファイルをドラッグして開く	시계로 파일을 끌어 열기
 拖到其他窗口即可复制，原文件保留	Drag to another window to copy	拖至其他視窗即可複製，保留原檔	他のウィンドウにドラッグしてコピー	다른 창으로 끌어 복사
 松开即可暂存	Drop to save	放開即可暫存	ドロップで保管	놓아서 보관
 已达 40 项上限	Limit of 40 items	已達 40 項上限	上限は40件	최대 40개
@@ -131,4 +133,95 @@ API 月预算	API budget	API 月預算	月間予算	월 예산
 今天	Today	今天	今日	오늘
 分钟前	min ago	分鐘前	分前	분 전
 已超出	Over by	已超出	超過	초과
+专注计时	Focus timer	專注計時	集中タイマー	집중 타이머
+专注	Focus	專注	集中	집중
+休息	Break	休息	休憩	휴식
+开始	Start	開始	開始	시작
+暂停	Pause	暫停	一時停止	일시 정지
+继续	Resume	繼續	再開	계속
+结束	End	結束	終了	종료
+今日专注	Focus today	今日專注	本日の集中	오늘 집중
+专注完成	Focus complete	專注完成	集中終了	집중 완료
+休息结束	Break complete	休息結束	休憩終了	휴식 완료
+专注分钟数	Focus minutes	專注分鐘數	集中時間（分）	집중 시간 (분)
+休息分钟数	Break minutes	休息分鐘數	休憩時間（分）	휴식 시간 (분)
+专注期间启用系统免打扰	Use Do Not Disturb while focusing	專注時啟用勿擾	集中時は通知をオフ	집중 중 방해 금지
+结束提示音	Play a completion sound	結束提示音	完了音	완료 소리
+最近提醒	Recent alerts	最近提醒	最近の通知	최근 알림
+通知回看	Recent notification history	通知回顧	通知履歴	알림 기록
+通知中心	Alerts	通知中心	通知一覧	알림 센터
+托盘提示时长（秒）	Tray alert duration (s)	系統匣提示秒數	トレイ通知（秒）	트레이 알림 (초)
+共享屏幕时隐藏详情	Hide details while sharing	共享螢幕時隱藏詳情	共有中は内容を隠す	화면 공유 중 세부 정보 숨기기
+交给系统显示的应用 ID（逗号分隔）	Apps to leave to GNOME (comma-separated IDs)	交由系統顯示的應用程式 ID（逗號分隔）	GNOME に任せるアプリ ID（カンマ区切り）	GNOME이 표시할 앱 ID (쉼표로 구분)
+剪贴板	Clipboard	剪貼簿	クリップボード	클립보드
+仅在内存保留，锁屏时清空	Kept in memory and cleared on lock	僅保留在記憶體，鎖定時清空	メモリ内のみ。ロック時に消去	메모리에만 저장하고 잠금 시 삭제
+保留分钟数	Keep for (minutes)	保留分鐘數	保持時間（分）	보관 시간 (분)
+记录复制的文本和 PNG 图片	Keep copied text and PNG images	保留複製的文字和 PNG 圖片	テキストと PNG を記録	복사한 텍스트 및 PNG 이미지 저장
+排除的应用 ID（逗号分隔）	Exclude apps (comma-separated IDs)	排除的應用程式 ID（逗號分隔）	除外アプリ ID（カンマ区切り）	제외할 앱 ID (쉼표로 구분)
+图片	Image	圖片	画像	이미지
+搜索	Search	搜尋	検索	검색
+已复制	Copied	已複製	コピー済み	복사됨
+固定	Pin	釘選	固定	고정
+取消固定	Unpin	取消釘選	固定解除	고정 해제
+预览	Preview	預覽	プレビュー	미리 보기
+复制路径	Copy path	複製路徑	パスをコピー	경로 복사
+撤销	Undo	復原	元に戻す	실행 취소
+日程	Agenda	行程	予定	일정
+日历	Calendar	行事曆	カレンダー	달력
+现在	Now	現在	現在	지금
+取消提醒	Cancel	取消提醒	取消	취소
+提醒时间到了	Reminder due	提醒時間到了	リマインダー	알림 시간
+读取本地日历	Read a local calendar	讀取本機行事曆	ローカル予定表を読む	로컬 일정 읽기
+日历文件（.ics 绝对路径）	Calendar file (absolute .ics path)	行事曆檔案（.ics 絕對路徑）	カレンダー（.ics 絶対パス）	일정 파일 (.ics 절대 경로)
+提前提醒（分钟）	Remind before (minutes)	提前提醒（分鐘）	何分前に通知	사전 알림 (분)
+音频设备	Audio devices	音訊裝置	音声デバイス	오디오 장치
+蓝牙	Bluetooth	藍牙	Bluetooth	블루투스
+声音	Sound	聲音	サウンド	소리
+没有可用的设备	No devices available	沒有可用的裝置	デバイスがありません	사용 가능한 장치 없음
+蓝牙设备和电量提醒	Bluetooth devices and battery alerts	藍牙裝置與電量提醒	Bluetooth 機器と電池通知	블루투스 장치 및 배터리 알림
+传输	Transfers	傳輸	転送	전송
+传输完成	Transfer complete	傳輸完成	転送完了	전송 완료
+显示下载和传输进度	Show download and transfer progress	顯示下載與傳輸進度	ダウンロードと転送の進捗	다운로드 및 전송 진행률
+下载目录	Downloads	下載目錄	ダウンロード	다운로드
+清除完成	Clear done	清除已完成	完了を消去	완료 지우기
+自动暂存新截图	Collect new screenshots	自動暫存新截圖	スクリーンショットを収集	새 스크린샷 보관
+截图目录（绝对路径）	Screenshot folder (absolute path)	截圖目錄（絕對路徑）	保存先（絶対パス）	스크린샷 폴더 (절대 경로)
+旋转封面	Rotate cover art	旋轉封面	カバーを回転	표지 회전
+显示本地 LRC 歌词	Show local LRC lyrics	顯示本機 LRC 歌詞	ローカル LRC 歌詞	로컬 LRC 가사
+等待播放器	Waiting for a player	等待播放器	再生待ち	플레이어 대기 중
+顺序	In order	順序	曲順	순서대로
+随机	Shuffle	隨機	シャッフル	무작위
+循环	Repeat	循環	リピート	반복
+单曲循环	Track	單曲循環	1 曲	한 곡
+列表循环	Playlist	清單循環	全曲	전체
+自动选择	Automatic	自動選擇	自動	자동 선택
+极夜黑	Midnight Black	極夜黑	ミッドナイト	미드나이트
+流光玻璃	Liquid Glass	流光玻璃	ガラス	글래스
+动态氛围光	Dynamic Aura	動態氛圍光	オーラ	오라
+主题	Theme	主題	テーマ	테마
+动画速度（%）	Animation speed (%)	動畫速度（%）	アニメ速度（%）	애니메이션 속도 (%)
+轻量动画	Reduced motion	輕量動畫	動きを減らす	동작 줄이기
+功能	Features	功能	機能	기능
+关于	About	關於	情報	정보
+桌面集成	Desktop integration	桌面整合	デスクトップ連携	데스크톱 통합
+默认面板	Default panel	預設面板	既定パネル	기본 패널
+面板快捷键	Panel shortcut	面板快速鍵	ショートカット	패널 단축키
+上次打开的面板	Last panel	上次開啟的面板	前回のパネル	최근 패널
+空闲显示	Idle display	閒置顯示	待機時の表示	대기 화면
+自动	Automatic	自動	自動	자동
+完全隐藏	Hide	完全隱藏	非表示	숨김
+轮播已启用的摘要	Rotate active summaries	輪播已啟用的摘要	概要を順番に表示	활성 요약 순환
+导航顺序	Navigation order	導覽順序	ナビの順序	탐색 순서
+按数字升序排列，0 表示隐藏	Lowest number first. Set to 0 to hide.	依數字遞增排序，0 表示隱藏	小さい数字から表示。0 で非表示	오름차순 정렬, 0은 숨김
+连接用量来源	Connect a usage source	連接用量來源	使用量を連携	사용량 연결
+隐藏未配置的服务	Hide unconfigured services	隱藏未設定的服務	未設定のサービスを隠す	미설정 서비스 숨김
+概览显示剩余比例	Show remaining percentages in overview	概覽顯示剩餘比例	概要に残量を表示	개요에 남은 비율 표시
+独立阈值（0 跟随全局）	Alert threshold (0 uses default)	獨立門檻（0 跟隨全域）	個別のしきい値（0 は既定）	개별 기준 (0은 기본값)
+显示顺序	Display order	顯示順序	表示順序	표시 순서
+近 30 天	Last 30 days	近 30 天	過去30日間	최근 30일
+计量周期已结束	Usage period ended	用量週期已結束	集計期間終了	사용 기간 종료
+请在设置中开启剪贴板	Enable clipboard history in Settings	請在設定中開啟剪貼簿	設定で履歴を有効にしてください	설정에서 클립보드 기록 켜기
+请在设置中开启通知回看	Enable recent alerts in Settings	請在設定中開啟通知回顧	設定で通知履歴を有効にしてください	설정에서 알림 기록 켜기
+请在设置中开启日程	Choose a calendar in Settings	請在設定中選擇行事曆	設定でカレンダーを選択してください	설정에서 일정 선택
+请在设置中开启传输	Enable transfers in Settings	請在設定中開啟傳輸	設定で転送を有効にしてください	설정에서 전송 켜기
 无历史记录	No history	無歷史紀錄	履歴なし	기록 없음

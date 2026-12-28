@@ -3,7 +3,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import {choices, defaults, loadConfig, providers, saveConfig} from '../extension/config.js';
+import {choices, defaults, loadConfig, providers, modules, saveConfig} from '../extension/config.js';
 import {translator} from '../extension/i18n.js';
 
 function check(ok, message) {
@@ -60,10 +60,10 @@ try {
             })})},
         },
         Adw: Object.fromEntries(['PreferencesGroup', 'PreferencesPage', 'SwitchRow', 'SpinRow',
-            'ComboRow', 'Toast'].map(key => [key, Widget])),
+            'ComboRow', 'EntryRow', 'Toast'].map(key => [key, Widget])),
         Gtk: {Button: Widget, Align: {}, StringList: {new: labels => labels}},
         Gdk: {Display: {get_default: () => ({get_monitors: () => ({get_n_items: () => 0})})}},
-        GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, defaults, providers, translator,
+        GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, defaults, providers, modules, translator,
         loadConfig: () => loadConfig(path), saveConfig: changes => saveConfig(changes, path),
     };
     const Preferences = new Function(...Object.keys(variables), body.replace(/^import .+;$/gm, '')
@@ -72,7 +72,8 @@ try {
     window.visible = true;
     new Preferences().fillPreferencesWindow(window);
     const [appearance, controls, alerts, ai] = window.children;
-    check(window.children.length === 4 && ai.title === 'AI', 'existing preferences window');
+    check(window.children.length === 6 && ai.title === 'AI' && window.children[4].title==='功能' &&
+        window.children[5].title==='关于', 'existing preferences window with features and about');
     const language = appearance.children[0].children[0];
     language.selected = 2;
     check(appearance.title === 'Appearance' && controls.title === 'Interaction' && alerts.title === 'Alerts', 'translated tabs');

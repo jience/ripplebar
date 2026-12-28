@@ -57,7 +57,7 @@ def save(provider, unit, amount, limit, *, reset=None):
                     total = quantity(quantity(fields[2]) + amount)
                 for field in fields[6:]:
                     stamp, value = field.split('=')
-                    if day - 6 <= int(stamp) <= day:
+                    if day - 29 <= int(stamp) <= day:
                         history[int(stamp)] = quantity(value)
         # Quota snapshots are not increments. The chart tracks the daily high.
         previous = history.get(day, Decimal(0))

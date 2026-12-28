@@ -13,6 +13,7 @@ use std::{
     ffi::CStr,
     sync::mpsc::{self, Receiver, Sender},
 };
+mod desktop;
 
 thread_local! {
     static STATE:RefCell<Option<App>> = const {RefCell::new(None)};
@@ -89,6 +90,7 @@ unsafe extern "C" fn cover_ready(_: Ptr) -> i32 {
         while let Ok((url, bytes)) = a.cover.results.try_recv() {
             if url == a.cover.url {
                 a.cover.image = bytes.as_deref().and_then(Art::decode);
+                a.tools.hub.style.cover_at = now();
                 a.cover.waiting = false;
                 a.wake();
             }
@@ -129,7 +131,12 @@ pub struct App {
 
 impl App {
     pub fn clock_hover(&mut self, inside: bool, dx: f64) {
-        self.ui.clock_hover(inside, dx, now(), self.animate);
+        self.ui.clock_hover(
+            inside,
+            dx,
+            now(),
+            self.animate && !self.tools.hub.style.lite,
+        );
         self.wake();
     }
     pub fn clock_action(&mut self, action: &str) {
@@ -158,10 +165,11 @@ impl App {
             "tools" => self.panel(if self.ui.panel.is_some() {
                 None
             } else {
-                Some(Panel::Files)
+                Some(self.tools.hub.default_panel())
             }),
             "files" => self.panel(Some(Panel::Files)),
             "monitor" => self.panel(Some(Panel::Monitor)),
+            "focus" => self.panel(Some(Panel::Focus)),
             "open" => {
                 if let Some(client) = self.ui.chat_badge {
                     self.chat.dismiss(client, now());
@@ -195,7 +203,12 @@ impl App {
                     Some(Client::DingTalk) => ("dingtalk", String::new()),
                     None => ("", String::new()),
                 },
-                Mode::Hidden | Mode::Summary if !self.tools.shelf.paths.is_empty() => {
+                Mode::Live(Panel::Focus) => {
+                    ("focus", crate::hub::clock(self.tools.hub.focus.seconds))
+                }
+                Mode::Hidden | Mode::Summary
+                    if !self.tools.shelf.paths.is_empty() && self.tools.hub.idle != "hidden" =>
+                {
                     ("files", self.tools.shelf.paths.len().to_string())
                 }
                 Mode::Summary => {
@@ -227,6 +240,7 @@ impl App {
     }
 
     pub fn panel(&mut self, panel: Option<Panel>) {
+        self.navigate(panel);
         self.ui.ai_alert = None;
         if matches!(panel, Some(Panel::Usage | Panel::Detail(_))) {
             self.refresh_usage(false);
@@ -249,7 +263,7 @@ impl App {
         if self
             .ui
             .ai_alert
-            .is_some_and(|(i, _)| !u.alerts || u.valid(i).is_none_or(|r| r.percent() < u.threshold))
+            .is_some_and(|(i, _)| !u.alerts || u.valid(i).is_none_or(|r| r.percent() < u.limit(i)))
         {
             self.ui.ai_alert = None;
         }
@@ -262,6 +276,21 @@ impl App {
                 && chat::global_banners()
         }) {
             self.ui.ai_alert = Some((i, now() + 5.));
+        }
+        if notify && u.alerts && self.ui.allowed {
+            if let Some(i) = u
+                .reset_events
+                .iter()
+                .position(|v| *v)
+                .filter(|_| chat::global_banners())
+            {
+                self.tools.hub.hint(
+                    crate::usage::NAMES[i],
+                    crate::i18n::tr("计量周期已结束"),
+                    Panel::Usage,
+                    now(),
+                );
+            }
         }
     }
     pub fn coords(&self, x: f64, y: f64) -> (f64, f64) {
@@ -337,7 +366,11 @@ impl App {
         {
             return;
         }
-        if self.press.is_some() {
+        if self.press.is_some()
+            || (self.pointer.is_some()
+                && self.chat.presenting()
+                && self.ui.notice.as_ref().and_then(Notice::client).is_some())
+        {
             self.chat_timer = unsafe { g_timeout_add(250, refresh_chat, NIL) };
             return;
         }
@@ -376,6 +409,11 @@ impl App {
                     self.ui.indicator = None;
                     self.indicator_ack = None;
                     self.ui.notice = Some(Notice::chat(client));
+                    self.tools.hub.record(
+                        client.name(),
+                        crate::i18n::tr("有未读提醒，点击打开"),
+                        crate::usage::now(),
+                    );
                     client
                 }
                 Hint::Badge(client) => {
@@ -416,6 +454,11 @@ impl App {
         self.wake();
     }
     pub fn sync(&mut self, serial: u32, allowed: bool, notice: Option<Notice>) {
+        if !allowed {
+            self.finish_keyboard();
+            self.ui.ai_alert = None;
+            self.tools.hub.toast = None;
+        }
         if allowed && self.ui.allowed && notice.is_none() && self.chat_client().is_some() {
             return;
         }
@@ -463,14 +506,13 @@ impl App {
 
     fn frame(&mut self) -> bool {
         let at = now();
+        self.prepare_desktop(at);
         let (mode, keep) = self.ui.update(at, self.animate);
         if let Some(track) = self.ui.track(at) {
             self.cover.request(&track.art);
-            if self
-                .last_track
-                .as_ref()
-                .is_none_or(|last| last.sampled != track.sampled || last.owner != track.owner)
-            {
+            if self.last_track.as_ref().is_none_or(|last| {
+                last.sampled != track.sampled || last.owner != track.owner || last.id != track.id
+            }) {
                 self.last_track = Some(track.clone());
             }
             if self.press.as_ref().is_some_and(|p| {
@@ -485,9 +527,10 @@ impl App {
             self.cover.request("");
         }
         self.mode = mode;
-        let sample_usage = self.tools.usage.summary
-            || self.tools.usage.alerts
-            || matches!(self.ui.panel, Some(Panel::Usage | Panel::Detail(_)));
+        let sample_usage = self.ui.allowed
+            && (self.tools.usage.summary
+                || self.tools.usage.alerts
+                || matches!(self.ui.panel, Some(Panel::Usage | Panel::Detail(_))));
         if sample_usage && self.usage_timer == 0 {
             self.usage_timer = unsafe { g_timeout_add(5000, sample_usage_records, NIL) };
         } else if !sample_usage && self.usage_timer != 0 {
@@ -512,6 +555,7 @@ impl App {
         unsafe {
             gtk_widget_queue_draw(self.area);
         }
+        let keep = keep || self.extra_motion(at);
         self.ticking = keep;
         keep
     }
@@ -529,6 +573,14 @@ impl App {
         };
         if self.mask == size {
             return;
+        }
+        if self.tools.hub.style.theme == crate::hub::Theme::Glass || self.mask == (-1, -1) {
+            let text = if self.tools.hub.style.theme == crate::hub::Theme::Glass {
+                format!("{},{}", size.0, size.1)
+            } else {
+                String::new()
+            };
+            bus::desktop(self.conn, "glass", &text);
         }
         let surface = unsafe { gtk_native_get_surface(self.window) };
         if surface.is_null() {
@@ -571,6 +623,12 @@ impl App {
         if let Mode::AiAlert(i) = self.mode {
             return Some(Hit::Tool(Action::Select(Panel::Detail(i))));
         }
+        if let Mode::Live(p) | Mode::Toast(p) = self.mode {
+            return Some(Hit::Tool(Action::Select(p)));
+        }
+        if self.mode == Mode::Expanded && y < 73. && x > CX + 109. {
+            return Some(Hit::Tool(Action::Select(Panel::Music)));
+        }
         hit(
             self.mode,
             self.ui.track(now()),
@@ -608,7 +666,11 @@ impl App {
             time: now(),
             animate: self.animate && self.ui.prefs.animate,
             drag: self.ui.drag,
-            glow: self.options.glow,
+            glow: if self.tools.hub.style.theme == crate::hub::Theme::Black {
+                0.
+            } else {
+                self.options.glow
+            },
             hot,
         }
         .draw(cr);
@@ -630,7 +692,13 @@ impl App {
         if let Hit::Tool(action) = action {
             if !matches!(
                 self.mode,
-                Mode::Panel(_) | Mode::Summary | Mode::AiSummary | Mode::AiAlert(_)
+                Mode::Panel(_)
+                    | Mode::Summary
+                    | Mode::AiSummary
+                    | Mode::AiAlert(_)
+                    | Mode::Live(_)
+                    | Mode::Toast(_)
+                    | Mode::Expanded
             ) {
                 return;
             }
@@ -639,7 +707,7 @@ impl App {
                 Action::Close => self.panel(None),
                 Action::Settings => bus::send(self.conn, c"Preferences", 0),
                 _ => {
-                    self.tools.shelf.change(action);
+                    self.tool_action(action);
                     self.wake();
                 }
             }
@@ -749,6 +817,9 @@ unsafe extern "C" fn paint(_: Ptr, cr: Ptr, _: i32, _: i32, _: Ptr) {
 unsafe extern "C" fn motion(_: Ptr, x: f64, y: f64, _: Ptr) {
     with(|a| {
         let (x, y) = a.coords(x, y);
+        if a.pointer.is_none() && a.ui.notice.is_some() {
+            bus::desktop(a.conn, "hover", "on");
+        }
         a.pointer = Some((x, y));
         a.ui.pointer(true, now());
         let cursor = if a.hit(x, y).is_some() {
@@ -763,6 +834,9 @@ unsafe extern "C" fn motion(_: Ptr, x: f64, y: f64, _: Ptr) {
 unsafe extern "C" fn leave(_: Ptr, _: Ptr) {
     with(|a| {
         a.pointer = None;
+        if a.ui.notice.is_some() {
+            bus::desktop(a.conn, "hover", "off");
+        }
         a.ui.pointer(false, now());
         a.wake();
     });
@@ -780,6 +854,7 @@ unsafe extern "C" fn begin(_: Ptr, x: f64, y: f64, _: Ptr) {
             owner: track.map(|t| t.owner.clone()).unwrap_or_default(),
             track_id: track.map(|t| t.id.clone()).unwrap_or_default(),
         });
+        a.tools.hub.style.clicked = Some((x, y, now()));
         if let Hit::Seek(f) = hit {
             a.ui.drag = Some(f);
         }
@@ -854,7 +929,7 @@ unsafe extern "C" fn demo_notice(_: Ptr, _: i32, _: f64, _: f64, _: Ptr) {
             a.panel(if a.ui.panel.is_some() {
                 None
             } else {
-                Some(Panel::Files)
+                Some(a.tools.hub.default_panel())
             });
             return;
         }
@@ -930,18 +1005,11 @@ unsafe extern "C" fn command_line(application: Ptr, command: Ptr, data: Ptr) -> 
     };
     unsafe { g_strfreev(args) };
     let running = STATE.with_borrow(|s| s.is_some());
-    if matches!(request.as_str(), "files" | "monitor" | "ai" | "close") {
+    if Panel::parse(&request).is_some() || request == "close" {
         if !running {
             return 2;
         }
-        with(|a| {
-            a.panel(match request.as_str() {
-                "files" => Some(Panel::Files),
-                "monitor" => Some(Panel::Monitor),
-                "ai" => Some(Panel::Usage),
-                _ => None,
-            })
-        });
+        with(|a| a.panel(Panel::parse(&request)));
         return 0;
     }
     if request == "wechat-status" {
@@ -1014,6 +1082,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
         connect(mouse, c"motion", motion as *const (), NIL);
         connect(mouse, c"leave", leave as *const (), NIL);
         gtk_widget_add_controller(area, mouse);
+        desktop::install(area);
         crate::transfer::install(area);
         let gesture = gtk_gesture_drag_new();
         connect(gesture, c"drag-begin", begin as *const (), NIL);
@@ -1081,6 +1150,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
         with(|a| {
             // GTK may have installed its initial decoration mask during map.
             a.mask = (-1, -1);
+            a.start_desktop();
             a.wake();
         });
         g_unix_signal_add(2, stop, application);

@@ -14,6 +14,7 @@ cat > "$work/src/movie.rs" <<'RS'
 mod art;
 mod chat;
 mod draw;
+mod hub;
 mod i18n;
 mod model;
 mod monitor;

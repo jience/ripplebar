@@ -1,3 +1,4 @@
+use crate::hub::Hub;
 use crate::i18n::tr;
 use crate::model::CX;
 use crate::monitor::Monitor;
@@ -12,6 +13,13 @@ pub enum Panel {
     Monitor,
     Usage,
     Detail(usize),
+    Focus,
+    Clipboard,
+    Inbox,
+    Devices,
+    Agenda,
+    Transfers,
+    Music,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +31,15 @@ pub enum Action {
     Clear,
     Prev,
     Next,
+    Button(usize),
+    Row(usize),
+    Star(usize),
+    Tile(usize),
+    Undo,
+    Pin,
+    Preview,
+    CopyPath,
+    History,
 }
 #[derive(Default)]
 pub struct Shelf {
@@ -30,9 +47,45 @@ pub struct Shelf {
     pub page: usize,
     pub feedback: String,
     pub dragging: bool,
+    pub selected: Vec<PathBuf>,
+    pub pinned: Vec<PathBuf>,
+    pub undo: Vec<PathBuf>,
+    pub preview: Option<usize>,
+    pub preview_lines: Vec<String>,
 }
 
 impl Shelf {
+    pub fn show_preview(&mut self, index: Option<usize>) {
+        self.preview = index;
+        self.preview_lines.clear();
+        let Some(path) = index.and_then(|i| self.paths.get(i)) else {
+            return;
+        };
+        let suffix = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_lowercase();
+        if !matches!(
+            suffix.as_str(),
+            "txt" | "md" | "csv" | "log" | "json" | "toml" | "rs" | "ini"
+        ) || !path.symlink_metadata().is_ok_and(|m| m.is_file())
+        {
+            return;
+        }
+        use std::io::Read;
+        let Ok(file) = std::fs::File::open(path) else {
+            return;
+        };
+        let mut bytes = Vec::new();
+        if file.take(8192).read_to_end(&mut bytes).is_ok() && !bytes.contains(&0) {
+            self.preview_lines = String::from_utf8_lossy(&bytes)
+                .lines()
+                .take(6)
+                .map(|s| s.chars().filter(|ch| !ch.is_control()).take(90).collect())
+                .collect();
+        }
+    }
     pub fn pages(&self) -> usize {
         self.paths.len().div_ceil(PAGE).max(1)
     }
@@ -67,16 +120,56 @@ impl Shelf {
     }
     pub fn change(&mut self, action: Action) {
         self.feedback.clear();
+        self.show_preview(None);
         match action {
             Action::Remove(i) if i < self.paths.len() => {
-                self.paths.remove(i);
+                self.undo = vec![self.paths.remove(i)];
+                self.pinned.retain(|p| self.paths.contains(p));
             }
-            Action::Clear => self.paths.clear(),
+            Action::Clear => {
+                self.undo = self
+                    .paths
+                    .iter()
+                    .filter(|p| !self.pinned.contains(p))
+                    .cloned()
+                    .collect();
+                self.paths.retain(|p| self.pinned.contains(p));
+            }
+            Action::Undo => {
+                let paths = std::mem::take(&mut self.undo);
+                self.add(paths);
+            }
+            Action::Tile(i) if i < self.paths.len() => {
+                let path = &self.paths[i];
+                if self.selected.contains(path) {
+                    self.selected.retain(|p| p != path);
+                } else {
+                    self.selected.push(path.clone());
+                }
+            }
+            Action::Pin => {
+                let unpin = self.selected.iter().all(|p| self.pinned.contains(p));
+                for path in &self.selected {
+                    if unpin {
+                        self.pinned.retain(|p| p != path);
+                    } else if !self.pinned.contains(path) {
+                        self.pinned.push(path.clone());
+                    }
+                }
+            }
+            Action::Preview => {
+                let index = self
+                    .selected
+                    .last()
+                    .and_then(|path| self.paths.iter().position(|p| p == path));
+                self.show_preview(index);
+            }
             Action::Prev => self.page = self.page.saturating_sub(1),
             Action::Next => self.page += 1,
             _ => (),
         }
         self.page = self.page.min(self.pages() - 1);
+        self.selected.retain(|p| self.paths.contains(p));
     }
     pub fn tile(&self, x: f64, y: f64) -> Option<usize> {
         if !(54. ..131.).contains(&y) || x < CX - 167. {
@@ -98,6 +191,7 @@ impl Shelf {
 
 #[derive(Default)]
 pub struct Tools {
+    pub hub: Hub,
     pub shelf: Shelf,
     pub monitor: Monitor,
     pub usage: crate::usage::Usage,
@@ -113,20 +207,25 @@ impl Tools {
                     .contains(&x)
                     .then_some(Action::Select(Panel::Usage));
             }
-            if (78. ..161.).contains(&x) {
-                return Some(Action::Select(Panel::Files));
+            if (78. ..348.).contains(&x) {
+                return self
+                    .hub
+                    .tabs
+                    .get(((x - 78.) / 27.) as usize)
+                    .map(|&p| Action::Select(p));
             }
-            if (161. ..245.).contains(&x) {
-                return Some(Action::Select(Panel::Monitor));
-            }
-            if (245. ..331.).contains(&x) {
-                return Some(Action::Select(Panel::Usage));
-            }
-            if (333. ..406.).contains(&x) {
+            if (350. ..406.).contains(&x) {
                 return Some(Action::Settings);
             }
         }
+        if matches!(panel, Panel::Detail(_)) && (144. ..210.).contains(&y) {
+            return Some(Action::History);
+        }
         if panel == Panel::Usage {
+            if self.usage.records.iter().all(Option::is_none) {
+                return ((170. ..205.).contains(&y) && (CX - 70. ..CX + 70.).contains(&x))
+                    .then_some(Action::Settings);
+            }
             return self.usage.visible().enumerate().find_map(|(slot, i)| {
                 let (left, top, w, h) = self.usage.rect(slot);
                 ((left..left + w).contains(&x) && (top..top + h).contains(&y))
@@ -134,10 +233,22 @@ impl Tools {
             });
         }
         if panel != Panel::Files {
-            return None;
+            return self.hub.hit(panel, x, y);
+        }
+        if self.shelf.preview.is_some() {
+            return Some(Action::Button(9));
         }
         if let Some(i) = self.shelf.remove_hit(x, y) {
             return Some(Action::Remove(i));
+        }
+        if let Some(i) = self.shelf.tile(x, y) {
+            return Some(Action::Tile(i));
+        }
+        if (174. ..214.).contains(&y) && (82. ..430.).contains(&x) {
+            return Some(
+                [Action::Pin, Action::Preview, Action::CopyPath, Action::Undo]
+                    [((x - 82.) / 87.) as usize],
+            );
         }
         if (137. ..168.).contains(&y) {
             if (CX - 56. ..CX + 6.).contains(&x) && !self.shelf.paths.is_empty() {

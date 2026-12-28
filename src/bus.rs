@@ -188,6 +188,13 @@ fn decode(props: &Value, owner: String, old: Option<&Track>, at: f64) -> Track {
         t.length = m.seconds(c"mpris:length").unwrap_or(0.).max(0.);
     }
     if props.flag(c"CanControl") {
+        if props.lookup(c"Volume").is_some() {
+            t.volume = Some(props.number(c"Volume", 1.));
+        }
+        if props.lookup(c"Shuffle").is_some() {
+            t.shuffle = Some(props.flag(c"Shuffle"));
+        }
+        t.repeat = props.field(c"LoopStatus");
         t.can_pause = props.flag(if t.playing { c"CanPause" } else { c"CanPlay" });
         t.can_next = props.flag(c"CanGoNext");
         t.can_prev = props.flag(c"CanGoPrevious");
@@ -250,7 +257,7 @@ fn call(
 
 #[derive(Default)]
 pub struct Media {
-    peers: BTreeMap<String, String>,
+    pub peers: BTreeMap<String, String>,
     requests: BTreeMap<String, u64>,
     generation: u64,
 }
@@ -283,6 +290,7 @@ pub fn start(conn: Ptr) {
             (null(), PROPS, c"PropertiesChanged", PATH, PLAYER.as_ptr()),
             (null(), PLAYER, c"Seeked", PATH, null()),
             (SHELL.as_ptr(), BRIDGE, c"State", OBJECT, null()),
+            (SHELL.as_ptr(), BRIDGE, c"Desktop", OBJECT, null()),
             (SHELL.as_ptr(), BRIDGE, c"Configure", OBJECT, null()),
             (SHELL.as_ptr(), BRIDGE, c"ToggleTools", OBJECT, null()),
             (SHELL.as_ptr(), BRIDGE, c"ClockHover", OBJECT, null()),
@@ -493,6 +501,15 @@ unsafe extern "C" fn tray_signal(
     _: Ptr,
 ) {
     let v = std::mem::ManuallyDrop::new(Value(args));
+    if unsafe { text(member) } == "Update" && v.kind() == "(sa{sv})" {
+        let props = v.child(1);
+        if props.lookup(c"progress-visible").is_some() || props.lookup(c"progress").is_some() {
+            let id = v.child(0).str();
+            let visible =
+                props.lookup(c"progress-visible").is_none() || props.flag(c"progress-visible");
+            app::with(|a| a.launcher_progress(&id, visible, props.number(c"progress", -1.)));
+        }
+    }
     let Some(event) = tray_event(&unsafe { text(member) }, &v) else {
         return;
     };
@@ -616,23 +633,41 @@ unsafe extern "C" fn signal_received(
             a.clock_hover(inside, dx);
         }
         ("ClockAction", "(s)") => a.clock_action(&v.child(0).str()),
+        ("Desktop", "(sss)") => {
+            a.desktop_event(&v.child(0).str(), &v.child(1).str(), &v.child(2).str())
+        }
         ("ToggleTools", "()") => {
             a.panel(if a.ui.panel.is_some() {
                 None
             } else {
-                Some(crate::tools::Panel::Files)
+                Some(a.tools.hub.default_panel())
             });
         }
         ("Configure", "(a{sv})") => {
             let dict = v.child(0);
             crate::i18n::select(&dict.field(c"language"));
+            a.chat.hidden = [dict.flag(c"hideWechat"), dict.flag(c"hideDing")];
+            for client in chat::CLIENTS {
+                if a.chat.hidden[client as usize] {
+                    a.chat.dismiss(client, now());
+                }
+            }
+            a.refresh_chat();
+            let opts = |s: &str| dict.field(&string(s));
+            let flag = |s: &str| dict.flag(&string(s));
+            let number = |s: &str, d: f64| dict.number(&string(s), d);
+            a.configure_hub(opts, flag, number);
             let u = &mut a.tools.usage;
+            u.system_summary = dict.flag(c"summary");
             u.summary = dict.flag(c"aiSummary");
+            u.summary |= matches!(opts("idle").as_str(), "mix" | "ai");
             let notify = u.alerts;
             u.alerts = dict.flag(c"aiAlerts");
             u.threshold = dict.number(c"aiThreshold", 80.).clamp(1., 100.);
             u.list = dict.field(c"aiLayout") == "list";
             for (i, name) in crate::usage::NAMES.iter().enumerate() {
+                u.limits[i] = number(&format!("{name}Threshold"), 0.).clamp(0., 100.);
+                u.order[i] = number(&format!("{name}Order"), (i + 1) as f64).clamp(1., 4.) as u8;
                 let key = |suffix: &str| string(&format!("{name}{suffix}"));
                 let enabled = key("Enabled");
                 u.services[i].enabled = dict.lookup(&enabled).is_none() || dict.flag(&enabled);
@@ -693,6 +728,12 @@ pub fn send(conn: Ptr, event: &CStr, serial: u32) {
     }
 }
 pub fn compact(conn: Ptr, kind: &str, value: &str) {
+    pair(conn, c"Compact", kind, value)
+}
+pub fn desktop(conn: Ptr, kind: &str, value: &str) {
+    pair(conn, c"DesktopAction", kind, value)
+}
+fn pair(conn: Ptr, event: &CStr, kind: &str, value: &str) {
     if conn.is_null() {
         return;
     }
@@ -707,7 +748,7 @@ pub fn compact(conn: Ptr, kind: &str, value: &str) {
             SHELL.as_ptr(),
             OBJECT.as_ptr(),
             BRIDGE.as_ptr(),
-            c"Compact".as_ptr(),
+            event.as_ptr(),
             args,
             NIL,
         );
@@ -750,6 +791,65 @@ pub fn control(a: &mut App, owner: String, id: &str, length: f64, command: Hit) 
                 if a.media.peers.values().any(|o| o == &owner) {
                     refresh(a, owner);
                 }
+            })
+        },
+    );
+}
+
+pub fn media_option(a: &mut App, button: usize) {
+    let Some(track) = a.ui.track(now()) else {
+        return;
+    };
+    let owner = track.owner.clone();
+    if !a.media.peers.values().any(|id| id == &owner) {
+        return;
+    }
+    let (property, value) = unsafe {
+        match button {
+            0 if track.shuffle.is_some() => (
+                c"Shuffle",
+                g_variant_new(c"b".as_ptr(), i32::from(!track.shuffle.unwrap())),
+            ),
+            1 if !track.repeat.is_empty() => (
+                c"LoopStatus",
+                g_variant_new(
+                    c"s".as_ptr(),
+                    match track.repeat.as_str() {
+                        "None" => c"Track",
+                        "Track" => c"Playlist",
+                        _ => c"None",
+                    }
+                    .as_ptr(),
+                ),
+            ),
+            2 | 3 if track.volume.is_some() => (
+                c"Volume",
+                g_variant_new(
+                    c"d".as_ptr(),
+                    (track.volume.unwrap() + if button == 2 { -0.05 } else { 0.05 }).clamp(0., 1.),
+                ),
+            ),
+            _ => return,
+        }
+    };
+    let args =
+        unsafe { g_variant_new(c"(ssv)".as_ptr(), PLAYER.as_ptr(), property.as_ptr(), value) };
+    call(
+        a.conn,
+        &string(&owner),
+        PATH,
+        PROPS,
+        c"Set",
+        args,
+        move |res| {
+            app::with(|a| {
+                if res.is_none() {
+                    a.tools.hub.flash = crate::i18n::tr("不可用").into();
+                }
+                if a.media.peers.values().any(|id| id == &owner) {
+                    refresh(a, owner);
+                }
+                a.wake();
             })
         },
     );

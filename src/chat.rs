@@ -190,11 +190,16 @@ pub enum Hint {
 
 #[derive(Default)]
 pub struct Inbox {
+    pub hidden: [bool; 2],
+    pub duration: Option<f64>,
     pub owners: BTreeMap<String, Option<Client>>,
     watches: [Watch; 2],
     full: Option<(Client, f64)>,
 }
 impl Inbox {
+    pub fn presenting(&self) -> bool {
+        self.full.is_some()
+    }
     pub fn watch(&self, client: Client) -> &Watch {
         &self.watches[client as usize]
     }
@@ -203,6 +208,9 @@ impl Inbox {
     }
 
     pub fn event(&mut self, client: Client, event: Event, at: f64) -> bool {
+        if self.hidden[client as usize] && event != Event::Clear {
+            return false;
+        }
         let w = self.watch_mut(client);
         if event == Event::Clear {
             w.event(event, at);
@@ -215,7 +223,7 @@ impl Inbox {
             return false;
         }
         if self.full.is_some_and(|(c, _)| c == client) {
-            self.full = Some((client, at + FULL_HINT_SECS));
+            self.full = Some((client, at + self.duration.unwrap_or(FULL_HINT_SECS)));
         } else {
             // Give the native notification a chance to arrive first.
             self.watch_mut(client).due = Some(at + 0.75);
@@ -254,7 +262,7 @@ impl Inbox {
         }
         if let Some((client, until)) = self.full.take() {
             // Preserve a different client's fresh alert if a banner interrupts it.
-            if until > now + FULL_HINT_SECS - 3. {
+            if until > now + self.duration.unwrap_or(FULL_HINT_SECS) - 3. {
                 self.watch_mut(client).due = Some(now);
             }
         }
@@ -276,7 +284,7 @@ impl Inbox {
         }
         if let Some((client, until)) = self.full {
             let next = due.map_or(until, |(_, at)| {
-                until.min(at.max(until - FULL_HINT_SECS + 4.))
+                until.min(at.max(until - self.duration.unwrap_or(FULL_HINT_SECS) + 4.))
             });
             if now < next {
                 return (Some(Hint::Full(client)), Some(delay(next)));
@@ -290,7 +298,7 @@ impl Inbox {
                 w.due = None;
                 w.badge = false;
                 w.shown += 1;
-                self.full = Some((client, now + FULL_HINT_SECS));
+                self.full = Some((client, now + self.duration.unwrap_or(FULL_HINT_SECS)));
                 return self.advance(now);
             }
         }

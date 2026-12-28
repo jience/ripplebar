@@ -125,14 +125,42 @@ impl Canvas {
 impl View<'_> {
     pub(super) fn usage_overview(&self, c: &Canvas) {
         let u = &self.tools.usage;
+        if u.records.iter().all(Option::is_none) && u.visible().next().is_some() {
+            let n = u.visible().count() as f64;
+            for (slot, i) in u.visible().enumerate() {
+                c.mark(CX + (slot as f64 - (n - 1.) / 2.) * 49., 82., 28., i);
+            }
+            c.color(WHITE, 1.);
+            c.centered(tr("连接用量来源"), CX, 124., 330., 16., true);
+            c.color(DIM, 1.);
+            c.centered(
+                tr("在设置中填写用量，或导入本地记录"),
+                CX,
+                149.,
+                360.,
+                12.,
+                false,
+            );
+            c.color(PALETTE[2], 0.22);
+            c.pill(CX - 68., 171., 136., 32.);
+            c.color(WHITE, 1.);
+            c.centered(tr("设置"), CX, 186., 132., 13., true);
+            return;
+        }
         if u.visible().next().is_none() {
             c.color(DIM, 1.);
             c.centered(tr("在设置的 AI 页中启用服务"), CX, 126., 350., 14., false);
         }
         for (slot, i) in u.visible().enumerate() {
             let (x, y, w, h) = u.rect(slot);
-            let highlight = self.hot == Some(Hit::Tool(Action::Select(Panel::Detail(i))));
-            let rec = u.valid(i);
+            let highlight = self.hot == Some(Hit::Tool(Action::Select(Panel::Detail(i))))
+                || self.tools.hub.keyboard && self.tools.hub.cursor == slot;
+            let rec = u.valid(i).map(|mut r| {
+                if self.tools.hub.remaining {
+                    r.used = (r.limit - r.used).max(0.);
+                }
+                r
+            });
             let label = rec.map_or_else(
                 || {
                     tr(if u.records[i].is_some() {
@@ -142,7 +170,13 @@ impl View<'_> {
                     })
                     .to_owned()
                 },
-                |r| r.caption(i),
+                |r| {
+                    if self.tools.hub.remaining {
+                        tr("剩余").to_owned()
+                    } else {
+                        r.caption(i)
+                    }
+                },
             );
             let color = if rec.is_some() { PALETTE[i] } else { DIM };
             if u.list {
@@ -158,6 +192,9 @@ impl View<'_> {
                 let caption = match rec {
                     Some(r) if matches!(r.unit, Unit::Weekly | Unit::Session) => {
                         format!("{} · {}", label, r.countdown(u.at))
+                    }
+                    Some(r) if self.tools.hub.remaining => {
+                        format!("{} · {}", label, r.amount(r.used))
                     }
                     Some(r) if r.unit != Unit::Manual => r.numbers(),
                     _ => label,
@@ -251,13 +288,22 @@ impl View<'_> {
         c.round(80., 147., 352., 61., 14.);
         c.fill();
         c.color(DIM, 1.);
-        c.text(tr("近 7 天"), 95., 166., 124., 11.8, false);
-        let peak = r.history.iter().flatten().copied().fold(0., f64::max);
-        if r.history.iter().all(Option::is_none) {
+        let days = self.tools.hub.view_days;
+        let history = &r.history[30 - days..];
+        c.text(
+            &format!("{} ⇄", tr(if days == 7 { "近 7 天" } else { "近 30 天" })),
+            95.,
+            166.,
+            124.,
+            11.8,
+            false,
+        );
+        let peak = history.iter().flatten().copied().fold(0., f64::max);
+        if history.iter().all(Option::is_none) {
             c.text(tr("无历史记录"), 95., 187., 315., 12., false);
             return;
         }
-        let total = r.history.iter().flatten().sum();
+        let total = history.iter().flatten().sum();
         let legend = match r.unit {
             Unit::Session | Unit::Weekly => format!("{} {:.0}%", tr("峰值"), peak),
             Unit::Requests => format!("{} {}", r.amount(total), tr("次请求")),
@@ -265,26 +311,29 @@ impl View<'_> {
         };
         c.color(WHITE, 1.);
         c.text(&legend, 95., 187., 128., 13., true);
-        for (j, point) in r.history.iter().enumerate() {
-            let x = 231. + 27. * j as f64;
+        for (j, point) in history.iter().enumerate() {
+            let x = 231. + 189. / days as f64 * j as f64;
             let h = point.map_or(2., |n| (28. * n / peak.max(0.000001)).max(2.));
             c.color(
                 PALETTE[i],
                 if point.is_none() {
                     0.15
-                } else if j == 6 {
+                } else if j == days - 1 {
                     1.
                 } else {
                     0.55
                 },
             );
-            c.round(x, 184. - h, 16., h, 3.);
+            c.round(x, 184. - h, if days == 7 { 16. } else { 4. }, h, 3.);
             c.fill();
             c.color(DIM, 1.);
-            let day = if j == 6 {
+            if days > 7 && j != days - 1 && j % 7 != 0 {
+                continue;
+            }
+            let day = if j == days - 1 {
                 tr("今天").into()
             } else {
-                format!("−{}d", 6 - j)
+                format!("−{}d", days - 1 - j)
             };
             c.centered(&day, x + 8., 195., 29., 9., false);
         }
@@ -321,7 +370,13 @@ impl View<'_> {
             for i in u.visible() {
                 c.mark(x, 20., 20., i);
                 c.color(WHITE, 1.);
-                c.text(&percentage(u.valid(i)), x + 14., 20., 50., 12., true);
+                let shown = u.valid(i).map(|mut r| {
+                    if self.tools.hub.remaining {
+                        r.used = (r.limit - r.used).max(0.);
+                    }
+                    r
+                });
+                c.text(&percentage(shown), x + 14., 20., 50., 12., true);
                 x += 74.;
             }
         }

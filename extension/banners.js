@@ -75,7 +75,15 @@ export class Banners {
                 this._send(false);
             }
         });
-        if (this.settings?.privacy) {
+        const source = note.source?.app?.get_id?.() ?? note.source?.title ?? '';
+        const appId = source.toLowerCase().replace(/\.desktop$/, '');
+        if (appId && this.settings?.blockApps?.split(',').some(id =>
+            id.trim().toLowerCase().replace(/\.desktop$/, '') === appId)) {
+            this.restore();
+            this._send(false);
+            return;
+        }
+        if (this.settings?.privacy || this.sharing) {
             const t = this.settings.translate ?? (s => s);
             this._send(true, plain(note.source?.app?.get_name?.()) || t('通知'),
                 t('收到一条新通知'), iconName({source: note.source}));
@@ -89,6 +97,13 @@ export class Banners {
             this._send(false);
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    hover(active) {
+        if (this._note && this._bin && this._tray._notification === this._note) {
+            this._held = active;
+            this._tray._updateNotificationTimeout?.(active ? 0 : 2000);
+        }
     }
 
     reply(member, serial) {
@@ -118,6 +133,9 @@ export class Banners {
     }
 
     restore() {
+        if (this._held)
+            this.hover(false);
+        this._held = false;
         if (this._timeout)
             GLib.source_remove(this._timeout);
         this._timeout = 0;

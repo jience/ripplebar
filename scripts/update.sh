@@ -13,14 +13,21 @@ if [[ -L "$dest" || ! -f "$dest/.island-user-install" || ! -x "$dest/island" || 
 fi
 # Stage imports before the entry point. Only replace known released modules.
 changed=()
-for file in strings.tsv i18n.js clock.js config.js system.js banners.js prefs.js metadata.json extension.js; do
-    if [[ "$file" =~ ^((system|config|prefs|clock|i18n)\.js|strings\.tsv)$ && ! -e "$dest/$file" && ! -L "$dest/$file" ]]; then
+for file in strings.tsv i18n.js desktop.js clock.js config.js system.js banners.js prefs.js metadata.json extension.js; do
+    if [[ "$file" =~ ^((system|config|prefs|clock|i18n|desktop)\.js|strings\.tsv)$ && ! -e "$dest/$file" && ! -L "$dest/$file" ]]; then
         changed+=("$file")
         continue
     fi
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            banners.js:1da7e9858c19450d1479e192ffbe53aeb40f69ba25e6f1798236ae841f8d837b|\
+            clock.js:4aca3031e3618e4064a6b459c74195fc01b0185c31352071c514ab5d11041968|\
+            config.js:35f5e8fbae3a589837d02674d4126eb05c37d234baa161da19c5a596678aad72|\
+            extension.js:7d2b321a2afb24647003061d28ab69fadc87c5569d938e8f0d5468fd4c025127|\
+            metadata.json:bb93f3d3a34c6fa2a6ff83879e9ce2cadfe2fa5beb521d1f4ce3380fe6261726|\
+            prefs.js:0afde5ebc7ee1eee81301958a7eecc91d00290da3399699279d574682069a0cf|\
+            strings.tsv:b9be268c54c436d77fb045b9ab9a34f90ad1b4bd27a5c223dfefdad7983b9410|\
             config.js:b155edff9ecc327d86f90536b426805cd0b112ec15259aa82f85b0307ac5a2d9|\
             prefs.js:31c5d2e2f4d59af9167238bb0a53b032f7062eb8a85e90e4205d4400d90a2bbb|\
             clock.js:d898250d5747fa77859a4b75c3656e9e3187d70a6b033f42f04ee5a5c05acc64|\
@@ -46,7 +53,8 @@ for file in strings.tsv i18n.js clock.js config.js system.js banners.js prefs.js
     exit 1
 done
 if [[ -L "$dest/island-usage" || ( -e "$dest/island-usage" && ! -f "$dest/island-usage" ) ]] ||
-    { [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-usage"; }; then
+    { [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-usage" &&
+        [[ "$(sha256sum < "$dest/island-usage" | cut -d' ' -f1)" != 0379dd87506ea5b33eafa3519dc5e7a612ba567bf44a21dd259a4b3c2919b4c2 ]]; }; then
     echo "发现未知或已编辑的 island-usage，已保留现有安装。" >&2
     exit 1
 fi
@@ -54,10 +62,10 @@ cargo build --locked --offline --release
 stage=$(mktemp -d "$dest/.update.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 install -m 755 target/release/island "$stage/island"
-if (( ${#changed[@]} )) || ! cmp -s "$dest/island" "$stage/island" || [[ ! -x "$dest/island-usage" ]]; then
+if (( ${#changed[@]} )) || ! cmp -s "$dest/island" "$stage/island" || [[ ! -x "$dest/island-usage" ]] || ! cmp -s "$dest/island-usage" scripts/island-usage; then
     backup=$(mktemp -d "$PWD/target/island-backup.XXXXXXXX")
     cp -p "$dest"/{island,extension.js,banners.js,metadata.json} "$backup/"
-    for file in system.js config.js prefs.js clock.js i18n.js strings.tsv island-usage; do
+    for file in system.js desktop.js config.js prefs.js clock.js i18n.js strings.tsv island-usage; do
         if [[ -e "$dest/$file" ]]; then cp -p "$dest/$file" "$backup/"; fi
     done
     echo "旧版已备份到 $backup"

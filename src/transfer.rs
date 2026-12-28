@@ -62,6 +62,9 @@ unsafe extern "C" fn drop_files(_: Ptr, value: Ptr, _: f64, _: f64, _: Ptr) -> i
         let paths = unsafe { local_paths(g_value_get_boxed(value)) };
         a.tools.shelf.dragging = false;
         accepted = a.tools.shelf.add(paths);
+        if accepted {
+            a.tools.hub.style.added = app::now();
+        }
         a.panel(Some(Panel::Files));
     });
     accepted as i32
@@ -97,6 +100,9 @@ unsafe extern "C" fn enter(_: Ptr, _: f64, _: f64, _: Ptr) -> u32 {
     app::with(|a| {
         if a.ui.allowed && a.ui.notice.is_none() && a.ui.indicator.is_none() {
             a.tools.shelf.dragging = true;
+            if a.ui.panel != Some(Panel::Files) {
+                a.panel(Some(Panel::Files));
+            }
             a.wake();
             result = COPY;
         }
@@ -127,7 +133,17 @@ unsafe extern "C" fn prepare(source: Ptr, x: f64, y: f64, _: Ptr) -> Ptr {
         let Some(i) = shelf.tile(x, y) else {
             return;
         };
-        let Some(data) = uri_list(&shelf.paths[i]) else {
+        let paths = if shelf.selected.contains(&shelf.paths[i]) {
+            &shelf.selected[..]
+        } else {
+            &shelf.paths[i..=i]
+        };
+        let Some(data) = paths
+            .iter()
+            .map(|p| uri_list(p))
+            .collect::<Option<Vec<_>>>()
+            .map(|v| v.concat())
+        else {
             shelf.feedback = crate::i18n::tr("文件已移动或不可用").into();
             a.wake();
             return;

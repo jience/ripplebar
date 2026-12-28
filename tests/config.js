@@ -25,6 +25,7 @@ try {
     saveConfig({summary: true, radius: 34, connector: 'DP-2', layout: 'stacked', effect: 'jelly'}, path);
     const config = loadConfig(path);
     check(config.connector === 'DP-2' && config.summary && !config.online, 'merge');
+    check(config.idle==='monitor','old summary migrates to idle selector');
     const raw = new TextDecoder().decode(GLib.file_get_contents(path)[1]);
     check(raw.includes('custom=hello') && raw.includes('# keep'), 'keep unrelated settings');
     const wire = packet(config);
@@ -41,6 +42,10 @@ try {
         languages.aiThreshold.unpack()===100 && languages.ChatGPTEnabled.unpack(),'usage configuration');
     saveConfig({language:'invalid',aiLayout:'unknown'},path);
     check(loadConfig(path).language==='system' && loadConfig(path).aiLayout==='rings','invalid settings');
+    saveConfig({idle:'hidden',filesRank:0,monitorRank:2,home:'last',clipboard:false,ChatGPTThreshold:72},path);
+    const updated=packet(loadConfig(path)).deepUnpack()[0];
+    check(!updated.summary.unpack() && !updated.aiSummary.unpack() && updated.filesRank.unpack()===0 &&
+        updated.home.unpack()==='last' && updated.ChatGPTThreshold.unpack()===72,'explicit idle choice, visibility and thresholds');
     const screens = [{index: 0}, {index: 1}];
     const primary = screens[1];
     check(selectMonitor(screens, primary, '', () => 0) === primary, 'primary');

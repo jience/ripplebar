@@ -1,0 +1,511 @@
+use super::*;
+use crate::{
+    hub::{self, Theme},
+    tools::Action,
+};
+
+const AQUA: Rgb = (0.36, 0.87, 0.96);
+const MINT: Rgb = (0.36, 0.91, 0.69);
+const LILAC: Rgb = (0.72, 0.63, 1.);
+fn tint(p: Panel) -> Rgb {
+    match p {
+        Panel::Files | Panel::Clipboard => AQUA,
+        Panel::Focus | Panel::Music => AMBER,
+        Panel::Devices | Panel::Transfers => MINT,
+        Panel::Inbox => (0.41, 0.71, 1.),
+        _ => LILAC,
+    }
+}
+impl Canvas {
+    fn stroke(&self, pts: &[(f64, f64)]) {
+        unsafe {
+            cairo_new_path(self.0);
+            for &(x, y) in pts {
+                cairo_line_to(self.0, x, y);
+            }
+            cairo_stroke(self.0);
+        }
+    }
+    fn ring(&self, x: f64, y: f64, r: f64, f: f64, w: f64) {
+        if f <= 0. {
+            return;
+        }
+        unsafe {
+            cairo_new_path(self.0);
+            cairo_set_line_cap(self.0, 1);
+            cairo_set_line_width(self.0, w);
+            cairo_arc(self.0, x, y, r, -FRAC_PI_2, PI * (f.min(1.) * 2. - 0.5));
+            cairo_stroke(self.0);
+        }
+    }
+    fn symbol(&self, p: Panel, x: f64, y: f64) {
+        let cr = self.0;
+        unsafe {
+            cairo_save(cr);
+            cairo_translate(cr, x, y);
+            cairo_set_line_cap(cr, 1);
+            cairo_set_line_width(cr, 1.45);
+            match p {
+                Panel::Files => {
+                    self.stroke(&[
+                        (-7., 5.),
+                        (-7., -5.),
+                        (-2., -5.),
+                        (0., -3.),
+                        (7., -3.),
+                        (7., 5.),
+                        (-7., 5.),
+                    ]);
+                    self.stroke(&[(-6., -1.), (6., -1.)]);
+                }
+                Panel::Clipboard => {
+                    self.round(-5.5, -5.5, 11., 13., 2.);
+                    cairo_stroke(cr);
+                    self.pill(-3., -7., 6., 3.);
+                    self.pill(-3., -0.5, 6., 1.3);
+                    self.pill(-3., 2.5, 4., 1.3);
+                }
+                Panel::Focus => {
+                    self.ring(0., 1., 5.9, 1., 1.45);
+                    self.stroke(&[(-2., -7.), (2., -7.)]);
+                    self.stroke(&[(0., 1.), (2., -2.)]);
+                }
+                Panel::Monitor => self.stroke(&[
+                    (-7., 1.),
+                    (-4., 1.),
+                    (-1.5, -6.),
+                    (1.6, 6.),
+                    (4., -1.),
+                    (7., -1.),
+                ]),
+                Panel::Inbox => {
+                    self.round(-7., -5.5, 14., 10., 3.);
+                    cairo_stroke(cr);
+                    self.stroke(&[(-4., 5.), (-4., 7.), (-1., 5.)]);
+                    self.pill(-4., -1., 8., 1.3);
+                }
+                Panel::Music => {
+                    self.stroke(&[(-3., 4.), (-3., -5.), (6., -7.), (6., 2.)]);
+                    self.pill(-7., 2., 4.8, 4.3);
+                    self.pill(2., 0., 4.8, 4.3);
+                }
+                Panel::Agenda => {
+                    self.round(-6.5, -5., 13., 12., 2.);
+                    cairo_stroke(cr);
+                    self.stroke(&[(-6., -1.), (6., -1.)]);
+                    for i in [-4., 4.] {
+                        self.pill(i - 0.8, -7., 1.6, 4.);
+                    }
+                    self.pill(-3.5, 1.5, 3., 3.);
+                }
+                Panel::Usage | Panel::Detail(_) => {
+                    for i in 0..3 {
+                        let d = 4.6 + i as f64 * 1.5;
+                        self.ring(0., 0., d, 0.25, 1.75);
+                        cairo_rotate(cr, 2. * PI / 3.);
+                    }
+                    self.pill(-1.5, -1.5, 3., 3.);
+                }
+                Panel::Devices => {
+                    cairo_arc(cr, 0., 0., 6.1, PI, 2. * PI);
+                    cairo_stroke(cr);
+                    self.pill(-7., -1., 3.8, 7.);
+                    self.pill(3.2, -1., 3.8, 7.);
+                }
+                Panel::Transfers => {
+                    self.stroke(&[(0., -7.), (0., 3.)]);
+                    self.stroke(&[(-4., -1.), (0., 3.), (4., -1.)]);
+                    self.stroke(&[(-6., 4.), (-6., 6.), (6., 6.), (6., 4.)]);
+                }
+            }
+            cairo_restore(cr);
+        }
+    }
+}
+impl View<'_> {
+    pub(super) fn material(&self, c: &Canvas) {
+        let h = &self.tools.hub;
+        let color = match self.mode {
+            Mode::Panel(p) | Mode::Live(p) | Mode::Toast(p) => tint(p),
+            Mode::Notice | Mode::ChatBadge => self.icon.map_or(BLUE, |a| a.color),
+            Mode::Expanded | Mode::Compact => self.cover.map_or(AMBER, |a| a.color),
+            _ => return,
+        };
+        if h.style.theme == Theme::Black {
+            return;
+        }
+        c.glow(CX - 132., 14., 141., color, self.glow * 0.22);
+        if h.style.theme == Theme::Glass {
+            c.glow(CX + 93., 0., 244., LILAC, 0.14);
+            c.color(WHITE, 0.17);
+            c.pill(
+                CX - self.shape.w / 2. + 23.,
+                self.shape.h - 1.,
+                self.shape.w - 46.,
+                1.,
+            );
+        }
+    }
+    pub(super) fn feedback(&self, c: &Canvas) {
+        let style = &self.tools.hub.style;
+        if !self.animate || style.lite {
+            return;
+        }
+        if let Some((x, y, at)) = style.clicked {
+            let u = (self.time - at) / 0.23;
+            if (0. ..1.).contains(&u) {
+                c.color(WHITE, 0.38 * (1. - u));
+                c.ring(x, y, 3. + 19. * u, 1., 1.8);
+            }
+        }
+        if self.mode == Mode::ChatBadge {
+            c.glow(
+                CX + 60.,
+                19.,
+                26.,
+                MINT,
+                0.26 + 0.14 * (self.time * 3.).cos(),
+            );
+        }
+        if self.mode == Mode::Panel(Panel::Files) && style.added > 0. {
+            let t = (self.time - style.added) / 0.38;
+            if (0. ..1.).contains(&t) {
+                c.glow(CX, 126. - 54. * t, 150. - 35. * t, AQUA, 0.32 * (1. - t));
+            }
+        }
+    }
+    pub(super) fn navigation(&self, c: &Canvas, panel: Panel) {
+        for (i, &tab) in self.tools.hub.tabs.iter().enumerate() {
+            let x = 91.5 + i as f64 * 27.;
+            let selected = tab == panel;
+            let hot = self.hot == Some(Hit::Tool(Action::Select(tab)));
+            if selected || hot {
+                c.color(
+                    if selected { tint(tab) } else { WHITE },
+                    if selected { 0.21 } else { 0.12 },
+                );
+                c.pill(x - 12.5, 8., 25., 26.);
+            }
+            c.color(
+                if selected { tint(tab) } else { WHITE },
+                if selected || hot { 1. } else { 0.70 },
+            );
+            c.symbol(tab, x, 21.);
+        }
+        c.color(WHITE, 0.16);
+        c.pill(350., 12., 1., 18.);
+        for (x, action, label) in [(372., Action::Settings, "⚙"), (416., Action::Close, "×")] {
+            let hot = self.hot == Some(Hit::Tool(action));
+            c.color(WHITE, if hot { 0.19 } else { 0.075 });
+            c.pill(x - 14., 7., 28., 28.);
+            c.color(WHITE, 0.87);
+            c.centered(label, x, 20., 28., 18., false);
+        }
+    }
+    pub(super) fn actions(&self, c: &Canvas, p: Panel) {
+        let h = &self.tools.hub;
+        let s = &self.tools.shelf;
+        for (i, mut label) in h.labels(p).into_iter().enumerate() {
+            let mut enabled = true;
+            let a = if p == Panel::Files {
+                enabled = if i == 3 {
+                    !s.undo.is_empty()
+                } else {
+                    !s.selected.is_empty()
+                };
+                if i == 0 && enabled && s.selected.iter().all(|f| s.pinned.contains(f)) {
+                    label = tr("取消固定");
+                }
+                [Action::Pin, Action::Preview, Action::CopyPath, Action::Undo][i]
+            } else {
+                if p == Panel::Agenda && i == 0 && h.deadline > 0 {
+                    label = tr("取消提醒");
+                }
+                if p == Panel::Music {
+                    enabled = self.track.is_some_and(|t| match i {
+                        0 => t.shuffle.is_some(),
+                        1 => !t.repeat.is_empty(),
+                        _ => t.volume.is_some(),
+                    });
+                    if let Some(t) = self.track {
+                        if i == 0 && t.shuffle == Some(true) {
+                            label = tr("顺序");
+                        }
+                        if i == 1 {
+                            label = match t.repeat.as_str() {
+                                "Track" => tr("单曲循环"),
+                                "Playlist" => tr("列表循环"),
+                                _ => tr("循环"),
+                            };
+                        }
+                    }
+                } else if i > 1 && p != Panel::Focus {
+                    enabled = h.feed(p).is_some_and(|f| {
+                        if i == 2 {
+                            f.page != 0
+                        } else {
+                            h.rows(p).len() > 3 * (f.page + 1)
+                        }
+                    });
+                }
+                Action::Button(i)
+            };
+            let active = self.hot == Some(Hit::Tool(a))
+                || (h.keyboard && p == Panel::Focus && h.cursor == i);
+            let x = 82. + 87. * i as f64;
+            unsafe {
+                cairo_save(c.0);
+            }
+            if self.animate && !h.style.lite {
+                if let Some((px, py, at)) = h.style.clicked {
+                    let t = (self.time - at) / 0.16;
+                    if (x..x + 87.).contains(&px) && py > 174. && (0. ..1.).contains(&t) {
+                        let k = 1. - 0.09 * (t * PI).sin();
+                        unsafe {
+                            cairo_translate(c.0, x + 43.5, 194.);
+                            cairo_scale(c.0, k, k);
+                            cairo_translate(c.0, -x - 43.5, -194.);
+                        }
+                    }
+                }
+            }
+            let primary = i == 0 && enabled;
+            c.color(
+                if primary { tint(p) } else { WHITE },
+                if active {
+                    0.26
+                } else if primary {
+                    0.16
+                } else {
+                    0.075
+                },
+            );
+            c.pill(x + 2., 179., 83., 30.);
+            c.color(
+                if primary { tint(p) } else { WHITE },
+                if enabled { 1. } else { 0.38 },
+            );
+            c.centered(
+                label,
+                x + 43.5,
+                193.5,
+                78.,
+                if matches!(label, "‹" | "›") {
+                    18.
+                } else {
+                    11.6
+                },
+                primary,
+            );
+            unsafe {
+                cairo_restore(c.0);
+            }
+        }
+    }
+    pub(super) fn workspace(&self, c: &Canvas, p: Panel) {
+        let h = &self.tools.hub;
+        let f = &h.focus;
+        let color = tint(p);
+        if p == Panel::Focus {
+            let color = if f.on_break { MINT } else { AMBER };
+            c.glow(146., 105., 130., color, 0.14 * self.glow);
+            c.color(color, 0.18);
+            c.ring(151., 107., 50., 1., 6.);
+            c.color(color, 1.);
+            c.ring(
+                151.,
+                107.,
+                50.,
+                f.seconds as f64 / f.duration().max(1) as f64,
+                6.,
+            );
+            c.color(WHITE, 1.);
+            c.centered(&hub::clock(f.seconds), 151., 106., 93., 21., true);
+            c.color(color, 1.);
+            c.text(
+                if f.on_break {
+                    tr("休息")
+                } else {
+                    tr("专注计时")
+                },
+                235.,
+                73.,
+                189.,
+                15.,
+                true,
+            );
+            c.color(WHITE, 1.);
+            c.text(
+                &format!("{} min", f.total / 60),
+                234.,
+                108.,
+                182.,
+                24.,
+                true,
+            );
+            c.color(DIM, 1.);
+            c.text(tr("今日专注"), 235., 140., 182., 12., false);
+        } else {
+            let title = if p == Panel::Clipboard && h.editing {
+                format!("⌕  {}│", h.query)
+            } else {
+                p.title().into()
+            };
+            c.color(color, 1.);
+            c.text(&title, 89., 54., 181., 13., true);
+            let note = match p {
+                Panel::Agenda if h.deadline > 0 => hub::clock(h.deadline.saturating_sub(h.at)),
+                Panel::Music if !h.flash.is_empty() => h.flash.clone(),
+                Panel::Music => self
+                    .track
+                    .and_then(|t| t.volume)
+                    .map_or(String::new(), |v| {
+                        format!("{} {:.0}%", tr("音量"), v * 100.)
+                    }),
+                _ => h.feed(p).map_or(String::new(), |f| {
+                    format!("{} / {}", f.page + 1, h.rows(p).len().div_ceil(3).max(1))
+                }),
+            };
+            c.color(DIM, 1.);
+            c.label(&note, (261., 54., 160.), 11., false, 2);
+            if h.rows(p).is_empty() {
+                let msg = match p {
+                    Panel::Clipboard if !h.clip_enabled => tr("请在设置中开启剪贴板"),
+                    Panel::Inbox if !h.history_enabled => tr("请在设置中开启通知回看"),
+                    Panel::Devices => tr("没有可用的设备"),
+                    Panel::Agenda if !h.calendar => tr("请在设置中开启日程"),
+                    Panel::Transfers if !h.progress => tr("请在设置中开启传输"),
+                    Panel::Music => tr("等待播放器"),
+                    _ => tr("暂无数据"),
+                };
+                c.color(DIM, 1.);
+                c.centered(msg, CX, 118., 333., 13., false);
+            }
+            for i in 0..3 {
+                let Some(row) = h.row(p, i) else {
+                    break;
+                };
+                let y = 70. + 34. * i as f64;
+                let hot =
+                    self.hot == Some(Hit::Tool(Action::Row(i))) || h.keyboard && h.cursor == i;
+                c.color(WHITE, if hot { 0.155 } else { 0.066 });
+                c.round(83., y, 346., 31., 9.);
+                c.fill();
+                let pic = if p == Panel::Clipboard {
+                    h.images.get(&row.id)
+                } else {
+                    None
+                };
+                if let Some(pic) = pic {
+                    c.picture(Some(pic), 89., y + 2., 27., Picture::Music);
+                }
+                let x = if pic.is_some() { 123. } else { 94. };
+                c.color(WHITE, 1.);
+                let title = if row.count > 1 {
+                    format!("{}  ×{}", row.title, row.count)
+                } else {
+                    row.title.clone()
+                };
+                c.text(&title, x, y + 15., 289. - x, 12.3, true);
+                let sub = match p {
+                    Panel::Agenda => {
+                        if row.at > h.at {
+                            format!("{} min", (row.at - h.at).div_ceil(60))
+                        } else {
+                            tr("现在").into()
+                        }
+                    }
+                    Panel::Clipboard => format!("{}m", h.at.saturating_sub(row.at) / 60),
+                    Panel::Transfers => row
+                        .progress
+                        .map_or(row.sub.clone(), |v| format!("{:.0}%", v * 100.)),
+                    _ => row.sub.clone(),
+                };
+                c.color(DIM, 1.);
+                c.label(&sub, (291., y + 15., 104.), 10.8, false, 2);
+                let side = match p {
+                    Panel::Clipboard | Panel::Music => {
+                        if row.starred {
+                            "★"
+                        } else {
+                            "☆"
+                        }
+                    }
+                    Panel::Devices if row.id.starts_with("bt:") => "×",
+                    Panel::Agenda if row.id.starts_with("todo:") => "✓",
+                    _ => "›",
+                };
+                c.color(color, 1.);
+                c.centered(side, 412., y + 14., 23., 16., true);
+                if let Some(v) = row.progress {
+                    c.pill(92., y + 28., 321. * v, 2.);
+                }
+            }
+        }
+        self.actions(c, p);
+    }
+    pub(super) fn live(&self, c: &Canvas, p: Panel) {
+        let h = &self.tools.hub;
+        let is_toast = matches!(self.mode, Mode::Toast(_));
+        let x = if is_toast { 119. } else { 145. };
+        c.color(tint(p), 1.);
+        if is_toast && matches!(p, Panel::Transfers | Panel::Focus | Panel::Agenda) {
+            let t = h
+                .toast
+                .as_ref()
+                .map_or(1., |v| (4. - (v.3 - self.time)) / 0.25);
+            let t = if self.animate && !h.style.lite {
+                t.clamp(0., 1.)
+            } else {
+                1.
+            };
+            c.ring(x, 34., 13., t, 2.);
+            if t > 0.5 {
+                c.stroke(&[(x - 6., 34.), (x - 1., 39.), (x + 7., 29.)]);
+            }
+        } else {
+            c.symbol(p, x, if is_toast { 34. } else { 20. });
+        }
+        if let Some((title, body, _, _)) = h.toast.as_ref().filter(|_| is_toast) {
+            c.color(WHITE, 1.);
+            c.text(title, x + 24., 20., 260., 14., true);
+            c.color(DIM, 1.);
+            c.text(body, x + 24., 44., 260., 12., false);
+            return;
+        }
+        let (title, value) = match p {
+            Panel::Focus => (
+                if h.focus.on_break {
+                    tr("休息")
+                } else {
+                    tr("专注计时")
+                },
+                hub::clock(h.focus.seconds),
+            ),
+            Panel::Agenda => h
+                .agenda
+                .entries
+                .iter()
+                .find(|e| e.at >= h.at)
+                .map_or((p.title(), String::new()), |r| {
+                    (&*r.title, format!("{} min", (r.at - h.at).div_ceil(60)))
+                }),
+            _ => h
+                .transfers
+                .entries
+                .iter()
+                .find(|e| e.progress != Some(1.))
+                .map_or((p.title(), String::new()), |r| {
+                    (
+                        &*r.title,
+                        r.progress
+                            .map_or(r.sub.clone(), |v| format!("{:.0}%", v * 100.)),
+                    )
+                }),
+        };
+        c.color(WHITE, 1.);
+        c.text(title, x + 19., 20., 141., 13., true);
+        c.color(tint(p), 1.);
+        c.label(&value, (303., 20., 70.), 12., true, 2);
+    }
+}

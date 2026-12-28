@@ -4,7 +4,7 @@ import Gtk from 'gi://Gtk';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
-import {choices, defaults, loadConfig, saveConfig, providers} from './config.js';
+import {choices, defaults, loadConfig, saveConfig, providers, modules} from './config.js';
 import {translator} from './i18n.js';
 
 export default class IslandPreferences extends ExtensionPreferences {
@@ -86,6 +86,13 @@ export default class IslandPreferences extends ExtensionPreferences {
         };
 
         const style = page('外观', 'preferences-desktop-appearance-symbolic');
+        const entry = (g, key, title) => {
+            const row = new Adw.EntryRow({text: initial[key], show_apply_button: true});
+            localize(() => { row.title = t(title); });
+            row.connect('apply', () => commit(key, row.text.trim()));
+            bindings.push(() => { row.text = defaults[key]; });
+            g.add(row);
+        };
         const choose = (g, key, title) => {
             const keys = Object.keys(choices[key]);
             const row = new Adw.ComboRow();
@@ -105,6 +112,8 @@ export default class IslandPreferences extends ExtensionPreferences {
         choose(fusion, 'layout', '收起布局');
         toggle(fusion, 'clockHover', '悬停时间唤出', '有音乐时展开播放器，空闲时打开系统监控。左键仍打开日历。');
         choose(fusion, 'effect', '唤出动效');
+        choose(fusion, 'theme', '主题');
+        choose(fusion, 'idle', '空闲显示');
         const placement = group(style, '显示位置', '连接的屏幕发生变化时自动重新定位。选定的显示器断开后回到主屏。');
         const monitors = Gdk.Display.get_default().get_monitors();
         const ids = [''];
@@ -133,7 +142,6 @@ export default class IslandPreferences extends ExtensionPreferences {
         display.connect('notify::selected', () => commit('connector', ids[display.selected]));
         bindings.push(() => { display.selected = 0; });
         placement.add(display);
-        toggle(placement, 'summary', '空闲时显示系统摘要', '关闭后，空闲时完全隐藏。点击摘要打开系统监控。');
 
         const visual = group(style, '灵动岛外观', '调整后自动保存，可打开灵动岛面板查看效果。');
         spin(visual, 'scale', '整体尺寸（%）', 85, 120, 5, 100);
@@ -141,12 +149,18 @@ export default class IslandPreferences extends ExtensionPreferences {
         spin(visual, 'opacity', '背景不透明度（%）', 65, 100, 5, 100);
         spin(visual, 'glow', '氛围光强度（%）', 0, 100, 5, 100);
         toggle(visual, 'animate', '弹簧动画与动态音波', '同时遵循系统的动画设置。');
+        spin(visual, 'motionSpeed', '动画速度（%）', 50, 200, 10, 100);
+        toggle(visual, 'lightMotion', '轻量动画');
 
         const controls = page('交互', 'input-mouse-symbolic');
         const tools = group(controls, '文件暂存与系统监控',
             '右键点击灵动岛，或按 Super + Shift + I 打开面板。暂存只记录文件位置，结束程序时清空。');
-        toggle(tools, 'shortcut', '启用 Super + Shift + I', '快捷键发生冲突时可用 island --files 打开。');
+        toggle(tools, 'shortcut', '启用面板快捷键', '快捷键发生冲突时可用 island --files 打开。');
         const music = group(controls, '音乐播放');
+        choose(tools, 'shortcutKey', '面板快捷键');
+        choose(tools, 'home', '默认面板');
+        toggle(music, 'spinCover', '旋转封面');
+        toggle(music, 'lyrics', '显示本地 LRC 歌词');
         spin(music, 'hover', '时钟和音乐悬停延迟（毫秒）', 0, 1000, 50);
         spin(music, 'leave', '移出收起延迟（毫秒）', 0, 1500, 50);
         toggle(music, 'middle', '鼠标中键播放或暂停');
@@ -156,6 +170,11 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(notify, 'banners', '在灵动岛中显示通知', '关闭后由 GNOME 显示系统横幅。');
         toggle(notify, 'privacy', '隐藏通知详情', '仅在灵动岛中显示应用名称与通用提醒。');
         toggle(notify, 'tray', '微信和钉钉托盘提醒', '在没有系统横幅时提示图标闪烁和未读角标。');
+        toggle(notify, 'history', '通知回看', '仅在内存保留，锁屏时清空');
+        spin(notify, 'historyMinutes', '保留分钟数', 1, 120, 1);
+        spin(notify, 'noticeSeconds', '托盘提示时长（秒）', 2, 30, 1);
+        toggle(notify, 'sharePrivacy', '共享屏幕时隐藏详情');
+        entry(notify, 'blockApps', '交给系统显示的应用 ID（逗号分隔）');
         const devices = group(modules, '设备提示');
         toggle(devices, 'levels', '音量和屏幕亮度');
         toggle(devices, 'devices', '耳机切换与电池状态');
@@ -163,12 +182,18 @@ export default class IslandPreferences extends ExtensionPreferences {
         const ai = page('AI', 'view-grid-symbolic');
         const overview = group(ai, 'AI 用量', '从本地用量记录读取。没有记录时可手动填写，不需要在此保存密钥。');
         choose(overview, 'aiLayout', '概览布局');
-        toggle(overview, 'aiSummary', '空闲时显示 AI 摘要', '有数据时优先于系统摘要，点击查看详情。');
         toggle(overview, 'aiAlerts', '用量提醒', '跨过阈值时提醒，低于阈值后重新启用。');
         spin(overview, 'aiThreshold', '提醒阈值（%）', 1, 100, 1);
+        toggle(overview, 'aiHideEmpty', '隐藏未配置的服务');
+        toggle(overview, 'aiRemaining', '概览显示剩余比例');
+        const hints = {
+            ChatGPT: '从已登录的 Codex CLI 联网查询额度，仅统计 Codex 用量。',
+            Claude: 'Claude Code · statusLine → island-usage claude',
+            Gemini: 'Gemini CLI · AfterAgent → island-usage gemini --limit 50',
+            DeepSeek: 'API JSON → island-usage tokens deepseek --limit 100000',
+        };
         for (const name of providers) {
-            const provider = group(ai, name, name === 'ChatGPT'
-                ? '从已登录的 Codex CLI 联网查询额度，仅统计 Codex 用量。' : '');
+            const provider = group(ai, name, hints[name]);
             toggle(provider, name + 'Enabled', '在概览中显示');
             const manual = toggle(provider, name + 'Manual', '手动填写', '关闭后读取本地记录，手动值不会自动重置。');
             const percent = spin(provider, name + 'Percent', '已用比例（%）', 0, 100, 1);
@@ -213,7 +238,33 @@ export default class IslandPreferences extends ExtensionPreferences {
                 });
                 provider.add(refresh);
             }
+            spin(provider, name + 'Threshold', '独立阈值（0 跟随全局）', 0, 100, 1);
+            spin(provider, name + 'Order', '显示顺序', 1, 4, 1);
         }
+        const features = page('功能', 'applications-utilities-symbolic');
+        const timer = group(features, '专注计时');
+        spin(timer, 'workMinutes', '专注分钟数', 1, 180, 1);
+        spin(timer, 'breakMinutes', '休息分钟数', 1, 60, 1);
+        toggle(timer, 'focusQuiet', '专注期间启用系统免打扰');
+        toggle(timer, 'focusSound', '结束提示音');
+        const clipboard = group(features, '剪贴板', '仅在内存保留，锁屏时清空');
+        toggle(clipboard, 'clipboard', '记录复制的文本和 PNG 图片');
+        spin(clipboard, 'clipMinutes', '保留分钟数', 1, 240, 1);
+        entry(clipboard, 'clipExclude', '排除的应用 ID（逗号分隔）');
+        const desktop = group(features, '桌面集成');
+        toggle(desktop, 'dragWake', '拖动文件靠近时钟时展开');
+        toggle(desktop, 'screenshots', '自动暂存新截图');
+        entry(desktop, 'screenshotDir', '截图目录（绝对路径）');
+        toggle(desktop, 'progress', '显示下载和传输进度');
+        toggle(desktop, 'bluetooth', '蓝牙设备和电量提醒');
+        toggle(desktop, 'calendar', '读取本地日历');
+        entry(desktop, 'calendarFile', '日历文件（.ics 绝对路径）');
+        spin(desktop, 'eventMinutes', '提前提醒（分钟）', 1, 60, 1);
+        const order = group(features, '导航顺序', '按数字升序排列，0 表示隐藏');
+        for (const [key, title] of Object.entries(modules))
+            spin(order, key + 'Rank', title, 0, 10, 1);
+        const about = page('关于', 'help-about-symbolic');
+        group(about, 'RippleBar', 'Ubuntu 24.04 · GNOME 46 · Wayland · Rust + GTK 4');
         const reset = new Gtk.Button({halign: Gtk.Align.CENTER});
         localize(() => { reset.label = t('恢复默认设置'); });
         reset.connect('clicked', () => {

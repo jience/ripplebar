@@ -11,6 +11,9 @@ pub const BUTTON_Y: f64 = 134.;
 
 #[derive(Clone, Debug, Default)]
 pub struct Track {
+    pub volume: Option<f64>,
+    pub shuffle: Option<bool>,
+    pub repeat: String,
     pub owner: String,
     pub id: String,
     pub title: String,
@@ -70,6 +73,7 @@ impl Track {
 #[derive(Default)]
 pub struct Players {
     entries: BTreeMap<String, (Track, u64, f64)>,
+    pub chosen: Option<String>,
     order: u64,
 }
 
@@ -94,12 +98,23 @@ impl Players {
             .insert(track.owner.clone(), (track, order, deadline));
     }
     pub fn remove(&mut self, owner: &str) {
+        if self.chosen.as_deref() == Some(owner) {
+            self.chosen = None;
+        }
         self.entries.remove(owner);
     }
     pub fn get(&self, owner: &str) -> Option<&Track> {
         Some(&self.entries.get(owner)?.0)
     }
     pub fn current(&self, now: f64) -> Option<&Track> {
+        if let Some(t) = self
+            .chosen
+            .as_deref()
+            .and_then(|s| self.get(s))
+            .filter(|t| t.playing || t.paused)
+        {
+            return Some(t);
+        }
         self.entries
             .values()
             .filter(|(t, _, until)| t.playing || t.paused && *until > now)
@@ -208,6 +223,8 @@ pub enum Mode {
     Summary,
     AiSummary,
     AiAlert(usize),
+    Live(crate::tools::Panel),
+    Toast(crate::tools::Panel),
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -284,10 +301,10 @@ impl Shape {
             Mode::Notice => (328., 66.),
             Mode::ChatBadge => (170., 40.),
             Mode::Indicator => (296., 60.),
-            Mode::Panel(crate::tools::Panel::Usage | crate::tools::Panel::Detail(_)) => {
-                (392., 226.)
-            }
-            Mode::Panel(_) => (378., 177.),
+            Mode::Panel(crate::tools::Panel::Monitor) => (392., 177.),
+            Mode::Panel(_) => (392., 226.),
+            Mode::Live(_) => (280., 42.),
+            Mode::Toast(_) => (342., 68.),
             Mode::Summary => (302., 40.),
             Mode::AiSummary => (320., 42.),
             Mode::AiAlert(_) => (344., 72.),
@@ -323,6 +340,7 @@ impl Shape {
 
 pub struct Motion {
     pub shape: Shape,
+    pub speed: f64,
     velocity: [f64; 5],
     last: f64,
 }
@@ -330,6 +348,7 @@ impl Default for Motion {
     fn default() -> Self {
         Self {
             shape: Shape::for_mode(Mode::Hidden),
+            speed: 1.,
             velocity: [0.; 5],
             last: 0.,
         }
@@ -341,7 +360,7 @@ impl Motion {
     }
     fn step(&mut self, mode: Mode, now: f64, animate: bool, effect: Effect) -> bool {
         let goal = Shape::for_mode(mode);
-        let dt = (now - self.last).clamp(0., 1. / 24.);
+        let dt = (now - self.last).clamp(0., 1. / 24.) * self.speed;
         self.last = now;
         if !animate {
             self.shape = goal;
@@ -472,6 +491,8 @@ impl Default for Preferences {
 }
 #[derive(Default)]
 pub struct Ui {
+    pub live: Option<crate::tools::Panel>,
+    pub toast: Option<crate::tools::Panel>,
     pub ai_summary: bool,
     pub ai_alert: Option<(usize, f64)>,
     pub clock: ClockHover,
@@ -517,7 +538,13 @@ impl Ui {
     pub fn inline_mode(&self, mode: Mode) -> bool {
         self.prefs.inline
             && !self.clock.open
-            && matches!(mode, Mode::Compact | Mode::ChatBadge | Mode::Summary)
+            && matches!(
+                mode,
+                Mode::Compact
+                    | Mode::ChatBadge
+                    | Mode::Summary
+                    | Mode::Live(crate::tools::Panel::Focus)
+            )
     }
     pub fn middle_click(&self, mode: Mode, now: f64) -> Option<&Track> {
         if !self.prefs.middle
@@ -609,11 +636,15 @@ impl Ui {
             Mode::Panel(panel)
         } else if let Some((i, _)) = self.ai_alert {
             Mode::AiAlert(i)
+        } else if let Some(p) = self.toast {
+            Mode::Toast(p)
         } else if self.clock.open {
             if self.track(now).is_some() {
                 Mode::Expanded
             } else if self.chat_badge.is_some() {
                 Mode::ChatBadge
+            } else if let Some(p) = self.live {
+                Mode::Panel(p)
             } else if self.ai_summary {
                 Mode::Panel(crate::tools::Panel::Usage)
             } else {
@@ -622,6 +653,8 @@ impl Ui {
         } else if self.track(now).is_none() {
             if self.chat_badge.is_some() {
                 Mode::ChatBadge
+            } else if let Some(p) = self.live {
+                Mode::Live(p)
             } else if self.ai_summary {
                 Mode::AiSummary
             } else if self.prefs.idle_monitor {
@@ -665,7 +698,7 @@ impl Ui {
                         if t.playing {
                             (animate && !inline) || self.expanded || self.clock.open
                         } else {
-                            self.demo.is_none()
+                            self.demo.is_none() && self.players.chosen.as_deref() != Some(&t.owner)
                         }
                     })));
         (mode, active)

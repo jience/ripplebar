@@ -1,7 +1,7 @@
 {
   "uuid": "island@local",
   "name": "RippleBar",
-  "description": "Hover over the clock for music controls and system activity. Press Super + Shift + I to open the file shelf.",
+  "description": "A clock companion with media controls, file shelf, focus timer, desktop events and AI usage. Press Super + Shift + I to open the tools.",
   "shell-version": ["46"],
-  "version": 5
+  "version": 6
 }

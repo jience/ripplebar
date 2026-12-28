@@ -33,7 +33,7 @@ pub struct Record {
     pub limit: f64,
     pub reset: u64,
     pub updated: u64,
-    pub history: [Option<f64>; 7],
+    pub history: [Option<f64>; 30],
 }
 impl Record {
     pub fn manual(value: f64) -> Self {
@@ -43,7 +43,7 @@ impl Record {
             limit: 100.,
             reset: 0,
             updated: 0,
-            history: [None; 7],
+            history: [None; 30],
         }
     }
     pub fn expired(self, at: u64) -> bool {
@@ -126,14 +126,14 @@ impl Record {
         {
             return None;
         }
-        let mut history = [None; 7];
+        let mut history = [None; 30];
         for p in fields {
             let (day, value) = p.split_once('=')?;
             let day = day.parse::<u64>().ok()?;
             let age = (at / 86400).checked_sub(day)?;
             let value = number(value)?;
-            if age < 7 {
-                history[6 - age as usize] = Some(value);
+            if age < 30 {
+                history[29 - age as usize] = Some(value);
             }
         }
         Some(Self {
@@ -178,6 +178,11 @@ impl Default for Service {
 }
 #[derive(Default)]
 pub struct Usage {
+    pub system_summary: bool,
+    pub limits: [f64; 4],
+    pub order: [u8; 4],
+    pub hide_empty: bool,
+    pub reset_events: [bool; 4],
     pub services: [Service; 4],
     pub records: [Option<Record>; 4],
     pub list: bool,
@@ -201,7 +206,20 @@ impl Usage {
         }
     }
     pub fn visible(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..4).filter(|&i| self.services[i].enabled)
+        let mut order = [0, 1, 2, 3];
+        order.sort_by_key(|&i| self.order[i]);
+        let configured = self.records.iter().any(Option::is_some);
+        order.into_iter().filter(move |&i| {
+            self.services[i].enabled
+                && (!self.hide_empty || !configured || self.records[i].is_some())
+        })
+    }
+    pub fn limit(&self, i: usize) -> f64 {
+        if self.limits[i] > 0. {
+            self.limits[i]
+        } else {
+            self.threshold
+        }
     }
     pub fn valid(&self, i: usize) -> Option<Record> {
         self.records[i].filter(|r| !r.expired(self.at))
@@ -215,6 +233,7 @@ impl Usage {
         self.read(root.as_deref(), now())
     }
     fn read(&mut self, root: Option<&Path>, at: u64) -> Option<usize> {
+        let last = self.at;
         self.at = at;
         let mut alert = None;
         for (i, name) in NAMES.iter().enumerate() {
@@ -227,7 +246,9 @@ impl Usage {
             } else {
                 root.and_then(|path| load(path, name, at))
             };
-            let high = self.valid(i).is_some_and(|r| r.percent() >= self.threshold);
+            self.reset_events[i] =
+                service.enabled && previous.is_some_and(|r| !r.expired(last) && r.expired(at));
+            let high = self.valid(i).is_some_and(|r| r.percent() >= self.limit(i));
             if self.alerts && high && (!self.above[i] || previous.is_some_and(|r| r.expired(at))) {
                 alert = Some(i);
             }
@@ -245,7 +266,7 @@ mod tests {
         let r = Record::parse("v1 cny 24 30 880000 864000 8=5.5 10=2", 864000).unwrap();
         assert_eq!(r.percent(), 80.);
         assert_eq!(
-            r.history,
+            r.history[23..],
             [None, None, None, None, Some(5.5), None, Some(2.)]
         );
         assert!(r.expired(880000));
@@ -259,6 +280,27 @@ mod tests {
             assert!(Record::parse(bad, 100).is_none());
         }
     }
+    #[test]
+    fn monthly_history_honours_limits_and_keeps_service_ids() {
+        let r = Record::parse("v1 cny 9 30 4000000 3456000 10=5 11=4 40=1", 3456000).unwrap();
+        assert_eq!(r.history[0], Some(4.));
+        assert_eq!(r.history[29], Some(1.));
+        assert_eq!(r.history.iter().flatten().count(), 2);
+        let mut usage = Usage {
+            hide_empty: true,
+            alerts: true,
+            threshold: 90.,
+            order: [2, 3, 1, 4],
+            limits: [60., 0., 0., 0.],
+            ..Usage::default()
+        };
+        usage.services[0].manual = Some(70.);
+        usage.services[2].manual = Some(85.);
+        assert_eq!(usage.read(None, 100), Some(0));
+        assert_eq!(usage.visible().collect::<Vec<_>>(), [2, 0]);
+        assert_eq!(usage.read(None, 101), None);
+    }
+
     #[test]
     fn alerts_only_on_crossing_and_respect_hidden_services() {
         let mut u = Usage {

@@ -115,7 +115,7 @@ export class Clock {
         if (button !== 1 || !wing)
             return Clutter.EVENT_PROPAGATE;
         const mediaAction = overSlot(this._left) ? 'raise' : 'toggle';
-        const action = {wechat: 'open', dingtalk: 'open', files: 'files', summary: 'monitor',
+        const action = {wechat: 'open', dingtalk: 'open', files: 'files', summary: 'monitor', focus: 'focus',
             music: mediaAction, paused: mediaAction}[this._kind || this._heldKind];
         return action ? command(action) : Clutter.EVENT_PROPAGATE;
     }
@@ -125,7 +125,7 @@ export class Clock {
     _flash(x) {
         this._endFlash();
         const color = colors[this._settings.effect];
-        if (!color || !this._settings.animate || !St.Settings.get().enable_animations)
+        if (!color || this._settings.lightMotion || !this._settings.animate || !St.Settings.get().enable_animations)
             return;
         const [mx, my] = this._menu.get_transformed_position();
         const [width, height] = this._menu.get_transformed_size();
@@ -206,7 +206,7 @@ export class Clock {
         // the unread indicator appears or the seconds change.
         for (const slot of [this._left, this._right]) {
             slot.get_child()?.destroy();
-            slot.width = kind === 'summary' ? 72 : 26;
+            slot.width = kind === 'summary' ? 72 : kind === 'focus' ? 54 : 26;
             slot.visible = this._inline;
         }
         if (!this._kind)
@@ -223,6 +223,9 @@ export class Clock {
                 left = icon('audio-x-generic-symbolic');
             }
             right = this._wave(kind === 'music');
+        } else if (kind === 'focus') {
+            left = icon('alarm-symbolic');
+            right = text(value, '#ffac71');
         } else if (kind === 'summary') {
             const [cpu, ram] = value.split('|');
             left = text('CPU ' + cpu, '#80dbff');

@@ -3,6 +3,7 @@ mod art;
 mod bus;
 mod chat;
 mod draw;
+mod hub;
 mod i18n;
 mod model;
 mod monitor;
@@ -40,7 +41,8 @@ fn run() -> Result<(), String> {
     let mut motion = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--files" | "--monitor" | "--ai" | "--close" => {
+            "--files" | "--monitor" | "--ai" | "--focus" | "--clipboard" | "--inbox"
+            | "--agenda" | "--transfers" | "--devices" | "--music" | "--close" => {
                 if opts.tool.is_some() {
                     return Err("Choose one panel".into());
                 }
@@ -48,6 +50,13 @@ fn run() -> Result<(), String> {
                     "--files" => c"files",
                     "--monitor" => c"monitor",
                     "--ai" => c"ai",
+                    "--focus" => c"focus",
+                    "--clipboard" => c"clipboard",
+                    "--inbox" => c"inbox",
+                    "--agenda" => c"agenda",
+                    "--devices" => c"devices",
+                    "--transfers" => c"transfers",
+                    "--music" => c"music",
                     _ => c"close",
                 });
             }
@@ -82,6 +91,9 @@ fn run() -> Result<(), String> {
                 println!(
                     "RippleBar {}\n  island [--glow 0.6] [--offline]\n  island --settings | --files | --monitor | --ai | --close\n  island --demo | --end-demo\n  island --standalone-demo\n  island --chat-status (alias --wechat-status)\n  island --render DIRECTORY | --render-effects DIRECTORY",
                     env!("CARGO_PKG_VERSION")
+                );
+                println!(
+                    "  island --focus | --clipboard | --inbox | --agenda | --devices | --transfers | --music"
                 );
                 return Ok(());
             }

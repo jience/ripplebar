@@ -2,6 +2,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
+import {Desktop} from './desktop.js';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Urgency} from 'resource:///org/gnome/shell/ui/messageTray.js';
@@ -30,10 +32,32 @@ export default class Island extends Extension {
                 if (this._owner)
                     this._bus.emit_signal(this._owner, PATH, IFACE, name, payload);
             });
-        this._banners = new Banners(Main.messageTray, Urgency.CRITICAL, global.stage,
-            state => this._bus.emit_signal(this._owner, PATH, IFACE, 'State', state));
+        this._banners = new Banners(Main.messageTray, Urgency.CRITICAL, global.stage, state => {
+            if (!this._owner)
+                return;
+            const [, allowed, title, body] = state.deepUnpack();
+            if (allowed && title && this._settings.history && !this._banners.sharing)
+                this._sendDesktop('notice', title, body);
+            this._bus.emit_signal(this._owner, PATH, IFACE, 'State', state);
+        });
         this._previous = global.display.focus_window;
         this._bus = Gio.DBus.session;
+        this._sharing = new Map();
+        this._keyboard = false;
+        const controller = global.backend.get_remote_access_controller?.();
+        if (controller) {
+            this._connect(controller, 'new-handle', (_, handle) => {
+                const id = handle.connect('stopped', () => {
+                    handle.disconnect(id);
+                    this._sharing.delete(handle);
+                    this._privacy();
+                    this._sync();
+                });
+                this._sharing.set(handle, id);
+                this._privacy();
+                this._sync();
+            });
+        }
         this._overview = Main.overview.visible;
         this._clock = new Clock((name, payload) => {
             if (this._owner)
@@ -73,7 +97,7 @@ export default class Island extends Extension {
             this._unwatch = watchConfig(settings => this._applyConfig(settings));
             this._connect(global.display, 'accelerator-activated', (_, action) => {
                 if (action === this._shortcut && this._owner && this._allowed())
-                    this._bus.emit_signal(this._owner, PATH, IFACE, 'ToggleTools', new GLib.Variant('()', []));
+                    this._sendDesktop('keys');
             });
             const manager = Main.osdWindowManager;
             this._injections.overrideMethod(manager, 'show', original => (...params) => {
@@ -85,6 +109,27 @@ export default class Island extends Extension {
             });
             this._events.watchAudio(getMixerControl());
             this._events.watchBattery();
+            // The compositor owns the Wayland drag selection. Inspect types only,
+            // and sample the pointer only while a local file drag is active.
+            this._connect(global.display.get_selection(), 'owner-changed', (selection, type, owner) => {
+                if (type !== Meta.SelectionType.SELECTION_DND)
+                    return;
+                this._stopDrag();
+                if (!owner || !this._settings.dragWake ||
+                    !selection.get_mimetypes(type)?.includes('text/uri-list'))
+                    return;
+                this._dragTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 65, () => {
+                    const [x, y] = global.get_pointer();
+                    const m = this._monitor();
+                    if (m && this._allowed() && Math.abs(x - (this._clock.center() ?? m.x + m.width / 2)) < 142 &&
+                        y >= m.y && y < m.y + Main.layoutManager.panelBox.height + 12) {
+                        this._sendDesktop('files');
+                        this._dragTimer = 0;
+                        return GLib.SOURCE_REMOVE;
+                    }
+                    return GLib.SOURCE_CONTINUE;
+                });
+            });
             launcher.setenv('GDK_BACKEND', 'wayland', true);
             this._client = Meta.WaylandClient.new(global.context, launcher);
             this._process = this._client.spawnv(global.display, args);
@@ -107,23 +152,123 @@ export default class Island extends Extension {
         this._signals.push([object, object.connect(signal, fn)]);
     }
 
+    _sendDesktop(kind, id = '', data = '') {
+        if (this._owner)
+            this._bus.emit_signal(this._owner, PATH, IFACE, 'Desktop',
+                new GLib.Variant('(sss)', [kind, id, data]));
+    }
+
+    _stopDrag() {
+        if (this._dragTimer)
+            GLib.source_remove(this._dragTimer);
+        this._dragTimer = 0;
+    }
+
+    _glass(size) {
+        const [w, h] = size.split(',').map(Number);
+        const actor = this._window?.get_compositor_private();
+        const parent = actor?.get_parent();
+        if (!parent || !this._allowed() || this._settings.theme !== 'glass' ||
+            !(w >= 120 && w <= 512 && h > 40 && h <= 286)) {
+            this._blur?.destroy();
+            this._blur = null;
+            return;
+        }
+        if (!this._blur) {
+            const backdrop = new St.Widget({reactive: false});
+            backdrop.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.BACKGROUND, radius: 24, brightness: 0.74}));
+            parent.insert_child_below(backdrop, actor);
+            this._blur = backdrop;
+        }
+        const rect = this._window.get_frame_rect();
+        const inset = Math.ceil(this._settings.radius * this._settings.scale);
+        this._blur.set_position(rect.x + Math.round((rect.width - w) / 2) + inset, rect.y);
+        this._blur.set_size(Math.max(1, w - 2 * inset), Math.max(1, h - 2));
+    }
+
+    _privacy() {
+        const sharing = this._sharing.size > 0 && this._settings.sharePrivacy;
+        this._banners.sharing = sharing;
+        if (!this._desktop)
+            return;
+        const locked = Main.sessionMode.isLocked || Main.sessionMode.isGreeter;
+        const paused = sharing || locked;
+        if (this._desktop.paused !== paused) {
+            this._desktop.pause(paused);
+            this._sendDesktop('sharing', sharing ? '1' : '0');
+        }
+        if (locked)
+            this._sendDesktop('lock');
+    }
+
+    _startDesktop() {
+        const clipboard = St.Clipboard.get_default();
+        const appId = () => {
+            const win = global.display.focus_window;
+            return win ? Shell.WindowTracker.get_default().get_window_app(win)?.get_id() ??
+                win.get_gtk_application_id() ?? win.get_wm_class() : '';
+        };
+        this._desktop = new Desktop((...args) => this._sendDesktop(...args), () => this._allowed(), {
+            selection: global.display.get_selection?.(), selectionType: St.ClipboardType.CLIPBOARD,
+            clipboard, appId, mixer: getMixerControl(), calendar: () => Main.panel.statusArea.dateMenu.menu.open(),
+            canAlert: () => new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'}).get_boolean('show-banners'),
+            open: uri => Gio.AppInfo.launch_default_for_uri_async(uri, global.create_app_launch_context(0, -1),
+                null, (_, result) => {
+                    try {
+                        Gio.AppInfo.launch_default_for_uri_finish(result);
+                    } catch {
+                        console.warn('RippleBar: unable to open item');
+                    }
+                }),
+        });
+    }
+
+    _action(kind, arg) {
+        if (kind === 'glass') {
+            this._glassSize = arg;
+            this._glass(arg);
+        } else if (kind === 'keys') {
+            this._keyboard = arg === 'on' && this._allowed();
+            if (this._keyboard)
+                this._window.focus(global.get_current_time());
+            else
+                this._focus();
+        } else if (kind === 'hover') {
+            this._banners.hover(arg === 'on');
+        } else if (kind === 'calendar' && this._allowed()) {
+            Main.panel.statusArea.dateMenu.menu.open();
+        } else if ((kind === 'bluetooth' || kind === 'sound-settings') && this._allowed()) {
+            Gio.Subprocess.new(['gnome-control-center', kind === 'bluetooth' ? kind : 'sound'],
+                Gio.SubprocessFlags.NONE);
+        } else if (kind === 'sound' && this._allowed()) {
+            global.display.get_sound_player()?.play_from_theme('complete', 'RippleBar', null);
+        } else {
+            this._desktop?.command(kind, arg);
+        }
+    }
+
     _applyConfig(settings) {
         settings = {...settings, translate: translator(settings.language)};
         this._settings = settings;
         this._banners.settings = settings;
         this._events.devices = settings.devices;
+        if (this._shortcut && this._shortcutKey !== settings.shortcutKey)
+            this._releaseShortcut();
         if (settings.shortcut && !this._shortcut) {
-            this._shortcut = global.display.grab_accelerator('<Super><Shift>i', Meta.KeyBindingFlags.NONE);
+            this._shortcutKey = settings.shortcutKey;
+            this._shortcut = global.display.grab_accelerator(settings.shortcutKey, Meta.KeyBindingFlags.NONE);
             if (this._shortcut)
                 Main.wm.allowKeybinding(Meta.external_binding_name_for_action(this._shortcut), Shell.ActionMode.NORMAL);
             else
-                console.warn('Island: Super+Shift+I is unavailable');
+                console.warn('Island: panel shortcut unavailable');
         } else if (!settings.shortcut) {
             this._releaseShortcut();
         }
         if (this._owner) {
             this._clock.configure(this._monitor()?.index === Main.layoutManager.primaryIndex, settings);
             this._bus.emit_signal(this._owner, PATH, IFACE, 'Configure', packet(settings, this._clock.enabled));
+            this._desktop?.configure(settings);
+            this._privacy();
             this._position();
         }
     }
@@ -188,6 +333,10 @@ export default class Island extends Extension {
                                 this._clock.update(...args.deepUnpack());
                                 return;
                             }
+                            if (member === 'DesktopAction' && args.get_type_string() === '(ss)') {
+                                this._action(...args.deepUnpack());
+                                return;
+                            }
                             if (!args.is_of_type(new GLib.VariantType('(u)')))
                                 return;
                             const [serial] = args.deepUnpack();
@@ -198,6 +347,7 @@ export default class Island extends Extension {
                             else
                                 this._banners.reply(member, serial);
                         });
+                    this._startDesktop();
                     this._applyConfig(this._settings);
                 } catch (e) {
                     console.warn('Island handshake: ' + e.message);
@@ -215,6 +365,8 @@ export default class Island extends Extension {
             const top = m.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0;
             if (rect.x !== x || rect.y !== m.y + top)
                 win.move_frame(true, x, m.y + top);
+            if (this._blur)
+                this._glass(this._glassSize);
         }
         if (sync)
             this._sync();
@@ -225,9 +377,13 @@ export default class Island extends Extension {
         if (!win)
             return;
         if (win !== this._window) {
+            if (this._keyboard) {
+                this._keyboard = false;
+                this._sendDesktop('blur');
+            }
             if (!this._process || !this._client.owns_window(win))
                 this._previous = win;
-        } else if (this._previous?.get_compositor_private() &&
+        } else if (!this._keyboard && this._previous?.get_compositor_private() &&
                    this._previous.showing_on_its_workspace()) {
             this._previous.focus(global.get_current_time());
         }
@@ -242,8 +398,10 @@ export default class Island extends Extension {
     _sync() {
         if (!this._owner)
             return;
+        this._privacy();
         const allowed = this._allowed();
         if (!allowed || Main.messageTray.visible) {
+            this._glass('');
             this._clock.cancel();
             this._events.cancel(true);
         }
@@ -251,6 +409,11 @@ export default class Island extends Extension {
     }
 
     _detach() {
+        this._desktop?.destroy();
+        this._glass('');
+        this._stopDrag();
+        this._desktop = null;
+        this._keyboard = false;
         this._clock.configure(false, this._settings);
         this._events.cancel(true);
         this._banners.restore();
@@ -266,6 +429,10 @@ export default class Island extends Extension {
     }
 
     disable() {
+        this._stopDrag();
+        for (const [handle, id] of this._sharing)
+            handle.disconnect(id);
+        this._sharing.clear();
         this._unwatch?.();
         this._unwatch = null;
         this._releaseShortcut();

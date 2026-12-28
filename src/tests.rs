@@ -141,6 +141,8 @@ fn settings_apply_to_geometry_idle_and_hover() {
 #[test]
 fn usage_tabs_details_and_preemption() {
     let mut t = crate::tools::Tools::default();
+    assert_eq!(t.hit(Panel::Usage, CX, 186.), Some(Action::Settings));
+    t.usage.records[0] = Some(crate::usage::Record::manual(68.));
     assert_eq!(
         t.hit(Panel::Files, 285., 20.),
         Some(Action::Select(Panel::Usage))

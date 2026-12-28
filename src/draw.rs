@@ -7,6 +7,7 @@ mod effects;
 mod panels;
 pub mod preview;
 mod usage;
+mod workspace;
 use crate::native::*;
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::path::Path;
@@ -405,9 +406,18 @@ impl View<'_> {
                 cairo_line_to(ctx, CX - s.half_width(y), y);
             }
             cairo_close_path(ctx);
-            c.color((0., 0., 0.), s.opacity * self.opacity);
+            let glass = self.tools.hub.style.theme == crate::hub::Theme::Glass;
+            c.color(
+                if glass {
+                    (0.075, 0.075, 0.105)
+                } else {
+                    (0., 0., 0.)
+                },
+                s.opacity * self.opacity * if glass { 0.85 } else { 1. },
+            );
             cairo_fill_preserve(ctx);
             cairo_clip(ctx);
+            self.material(&c);
             if let Some(pulse) = self.pulse {
                 effects::paint(&c, pulse, self.time, s);
             }
@@ -416,6 +426,12 @@ impl View<'_> {
                 .map_or(1., |p| ((self.time - p.start - 0.03) / 0.23).clamp(0., 1.));
             if reveal < 1. {
                 cairo_push_group(ctx);
+                if !self.tools.hub.style.lite {
+                    let offset = self
+                        .pulse
+                        .map_or(0., |p| p.x * 0.20 * (1. - reveal).powi(2));
+                    cairo_translate(ctx, offset, 0.);
+                }
             }
             if let Some(n) = self.notice {
                 let color = self.icon.map_or(BLUE, |i| i.color);
@@ -441,6 +457,8 @@ impl View<'_> {
                 self.usage_compact(&c);
             } else if self.mode == Mode::Summary {
                 self.summary(&c);
+            } else if let Mode::Live(p) | Mode::Toast(p) = self.mode {
+                self.live(&c, p);
             } else if let Some(client) = self.chat_badge {
                 let accent = match client {
                     Client::Wechat => (0.18, 0.91, 0.54),
@@ -461,6 +479,7 @@ impl View<'_> {
                 c.color(WHITE, 1.);
                 c.text(tr("松开即可暂存"), CX - 48., s.h / 2., 114., 15., true);
             }
+            self.feedback(&c);
             if reveal < 1. {
                 cairo_pop_group_to_source(ctx);
                 cairo_paint_with_alpha(ctx, reveal * reveal * (3. - 2. * reveal));
@@ -489,6 +508,25 @@ impl View<'_> {
             self.glow * 0.86 * s.opacity,
         );
         c.glow(CX + s.w / 2. - 35., 38., 147., cool, self.glow * 0.48 * k);
+        let style = &self.tools.hub.style;
+        let motion = self.animate && !style.lite;
+        let reveal = if motion && style.cover_at > 0. {
+            ((self.time - style.cover_at) * style.speed / 0.24).clamp(0., 1.)
+        } else {
+            1.
+        };
+        unsafe {
+            cairo_save(c.0);
+            cairo_translate(c.0, ax + size / 2., ay + size / 2.);
+            if motion && style.spinning && t.playing {
+                cairo_new_path(c.0);
+                cairo_arc(c.0, 0., 0., size / 2., 0., 2. * PI);
+                cairo_clip(c.0);
+                cairo_rotate(c.0, self.time * 0.27);
+            }
+            cairo_scale(c.0, 0.82 + reveal * 0.18, 0.82 + reveal * 0.18);
+            cairo_translate(c.0, -ax - size / 2., -ay - size / 2.);
+        }
         c.picture(
             self.cover,
             ax,
@@ -500,21 +538,45 @@ impl View<'_> {
                 Picture::Music
             },
         );
+        unsafe {
+            cairo_restore(c.0);
+        }
         c.color(WHITE, s.opacity);
         let x = ax + size + mix(12., 11.);
         let wave = CX + s.w / 2. - mix(39., 50.);
-        c.text(
-            if t.title.trim().is_empty() {
-                tr("正在播放")
-            } else {
-                &t.title
-            },
-            x,
-            mix(19., 29.),
-            (wave - x - 9.).max(8.),
-            mix(14., 18.),
-            true,
-        );
+        let title = if t.title.trim().is_empty() {
+            tr("正在播放")
+        } else {
+            &t.title
+        };
+        let width = (wave - x - 9.).max(8.);
+        let size = mix(14., 18.);
+        let y = mix(19., 29.);
+        if motion && t.playing && k > 0.95 && title.chars().count() > 9 {
+            unsafe {
+                let l = pango_cairo_create_layout(c.0);
+                let desc = pango_font_description_from_string(c"Sans Bold".as_ptr());
+                pango_font_description_set_absolute_size(desc, size * 1024.);
+                pango_layout_set_font_description(l, desc);
+                pango_font_description_free(desc);
+                pango_layout_set_single_paragraph_mode(l, 1);
+                pango_layout_set_text(l, string(title).as_ptr(), -1);
+                let (mut w, mut height) = (0, 0);
+                pango_layout_get_pixel_size(l, &mut w, &mut height);
+                let over = (w as f64 - width).max(0.);
+                let travel = ((self.time - style.cover_at) * 26.).rem_euclid(2. * over + 80.);
+                let offset = (over + 40. - (travel - over - 40.).abs() - 20.).clamp(0., over);
+                cairo_save(c.0);
+                c.round(x, y - 16., width, 32., 0.);
+                cairo_clip(c.0);
+                cairo_move_to(c.0, x - offset, y - height as f64 / 2.);
+                pango_cairo_show_layout(c.0, l);
+                cairo_restore(c.0);
+                g_object_unref(l);
+            }
+        } else {
+            c.text(title, x, y, width, size, true);
+        }
         c.color(accent, 1.);
         c.waveform(
             wave,
@@ -527,7 +589,9 @@ impl View<'_> {
         }
         c.color(DIM, k);
         c.text(
-            if t.artist.is_empty() {
+            if let Some(lyric) = self.tools.hub.lyric(t.elapsed(self.time)) {
+                lyric
+            } else if t.artist.is_empty() {
                 tr("未知艺术家")
             } else {
                 &t.artist
@@ -637,10 +701,48 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
     let track = Track::demo();
     let notice = Notice::demo();
     let mut tools = Tools::default();
-    let start = std::time::Instant::now();
-    for _ in 0..8 {
-        tools.monitor.sample(start.elapsed().as_secs_f64());
-        std::thread::sleep(std::time::Duration::from_millis(25));
+    use crate::hub::Entry;
+    tools.hub.at = 10_000;
+    tools.hub.focus.running = true;
+    tools.hub.focus.seconds = 1094;
+    tools.hub.focus.total = 4320;
+    tools.hub.clips.entries = vec![
+        Entry::new("1", "RippleBar · GNOME", "", 9900),
+        Entry::new("2", "https://github.com/jience/ripplebar", "", 9800),
+        Entry::new("3", "Trip.pdf", "", 9600),
+    ];
+    tools.hub.devices.entries = vec![
+        Entry::new("sink:1", "Studio Headphones", "✓", 0),
+        Entry::new("bt:1", "Travel Buds", "82%", 0),
+        Entry::new("sink:2", "HDMI-2", "", 0),
+    ];
+    tools.hub.inbox.entries = vec![
+        Entry::new("", "RippleBar", tr("专注完成"), 9900),
+        Entry::new("", tr("微信"), tr("收到一条新通知"), 9700),
+        Entry::new("", tr("钉钉"), tr("收到一条新通知"), 9500),
+    ];
+    tools.hub.agenda.entries = vec![
+        Entry::new("evt:1", "10:30  Design review", "", 10300),
+        Entry::new("todo:1", "□  Trip.pdf", "", 12000),
+    ];
+    tools.hub.transfers.entries = vec![
+        Entry {
+            progress: Some(0.68),
+            ..Entry::new("1", "Ubuntu.iso", "", 9990)
+        },
+        Entry::new("2", "Trip.zip", "12 MB/s", 9990),
+    ];
+    tools.hub.media.entries = vec![Entry::new("demo", &track.title, "MPRIS", 0)];
+    for percent in [
+        14., 18., 19., 23., 20., 17., 25., 22., 27., 30., 51., 62., 45., 31., 26., 18., 20., 18.,
+        20., 24., 20., 20., 23., 29., 34., 51., 68., 76., 52., 58., 42., 39., 41., 35., 21., 28.,
+        23., 19., 26., 32.,
+    ] {
+        tools.monitor.history.push_back(crate::monitor::Sample {
+            cpu: Some(percent / 100.),
+            memory: Some((6.4, 16.)),
+            rates: Some((3.2 * 1048576., 680. * 1024.)),
+        });
     }
     let hint = Notice::chat(Client::Wechat);
     let ding = Notice::chat(Client::DingTalk);
@@ -655,6 +757,14 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("files-full", Mode::Panel(Panel::Files)),
         ("monitor", Mode::Panel(Panel::Monitor)),
         ("ai-empty", Mode::Panel(Panel::Usage)),
+        ("focus", Mode::Panel(Panel::Focus)),
+        ("clipboard", Mode::Panel(Panel::Clipboard)),
+        ("inbox", Mode::Panel(Panel::Inbox)),
+        ("devices", Mode::Panel(Panel::Devices)),
+        ("agenda", Mode::Panel(Panel::Agenda)),
+        ("transfers", Mode::Panel(Panel::Transfers)),
+        ("music-panel", Mode::Panel(Panel::Music)),
+        ("focus-summary", Mode::Live(Panel::Focus)),
         ("ai-rings", Mode::Panel(Panel::Usage)),
         ("ai-list", Mode::Panel(Panel::Usage)),
         ("ai-detail", Mode::Panel(Panel::Detail(3))),
@@ -697,7 +807,11 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                     used: 24.,
                     limit: 30.,
                     reset: 590000,
-                    history: [1.1, 1.8, 0.8, 2.1, 1.2, 1.4, 2.4].map(Some),
+                    history: std::array::from_fn(|i| {
+                        [1.1, 1.8, 0.8, 2.1, 1.2, 1.4, 2.4]
+                            .get(i.wrapping_sub(23))
+                            .copied()
+                    }),
                     updated: 0,
                 }),
             ];

@@ -23,54 +23,72 @@ impl View<'_> {
             if panel == Panel::Files { CYAN } else { LILAC },
             self.glow * 0.25,
         );
-        for (x, tab, label) in [
-            (79., Panel::Files, "文件暂存"),
-            (162., Panel::Monitor, "系统监控"),
-            (247., Panel::Usage, "AI 用量"),
-        ] {
-            let selected = panel == tab;
-            c.color(
-                WHITE,
-                if selected {
-                    0.16
-                } else if self.hot == Some(Hit::Tool(Action::Select(tab))) {
-                    0.09
-                } else {
-                    0.
-                },
-            );
-            c.pill(x, 8., 80., 27.);
-            c.color(if selected { WHITE } else { DIM }, 1.);
-            c.centered(tr(label), x + 40., 21., 78., 12.6, selected);
+        self.navigation(c, panel);
+        let style = &self.tools.hub.style;
+        let elapsed = (self.time - style.changed) * style.speed;
+        unsafe {
+            cairo_save(c.0);
         }
-        for (x, w, action, label) in [
-            (336., 66., Action::Settings, "设置"),
-            (408., 26., Action::Close, "×"),
-        ] {
-            let hot = self.hot == Some(Hit::Tool(action));
-            c.color(WHITE, if hot { 0.2 } else { 0.075 });
-            c.pill(x, 8., w, 26.);
-            c.color(if hot { WHITE } else { DIM }, 1.);
-            c.centered(
-                tr(label),
-                x + w / 2.,
-                20.,
-                w,
-                if label == "设置" { 12. } else { 18. },
-                false,
-            );
+        if self.animate && !style.lite && (0. ..0.23).contains(&elapsed) {
+            unsafe {
+                cairo_translate(
+                    c.0,
+                    style.direction * 35. * (1. - elapsed / 0.23).powi(3),
+                    0.,
+                );
+            }
         }
         match panel {
             Panel::Files => self.files(c),
             Panel::Monitor => self.monitor(c),
             Panel::Usage => self.usage_overview(c),
-            Panel::Detail(_) => unreachable!(),
+            _ => self.workspace(c, panel),
+        }
+        unsafe {
+            cairo_restore(c.0);
+        }
+        if let Some(Hit::Tool(Action::Select(p))) = self.hot {
+            if p != panel && !matches!(p, Panel::Detail(_)) {
+                c.color((0.15, 0.15, 0.18), 1.);
+                c.pill(CX - 71., 40., 142., 26.);
+                c.color(WHITE, 1.);
+                c.centered(p.title(), CX, 53., 134., 12., true);
+            }
         }
     }
 
     fn files(&self, c: &Canvas) {
         let s = &self.tools.shelf;
+        if let Some(path) = s.preview.and_then(|i| s.paths.get(i)) {
+            if let Some(pic) = self.tools.hub.thumb.get(path) {
+                c.picture(Some(pic), CX - 68., 44., 136., Picture::Music);
+            } else if !s.preview_lines.is_empty() {
+                c.color(WHITE, 0.075);
+                c.round(80., 46., 352., 131., 12.);
+                c.fill();
+                c.color(WHITE, 0.9);
+                for (i, line) in s.preview_lines.iter().enumerate() {
+                    c.text(line, 92., 62. + 19. * i as f64, 328., 12., false);
+                }
+            } else {
+                c.color(CYAN, 1.);
+                c.centered(
+                    path.extension().and_then(|v| v.to_str()).unwrap_or("…"),
+                    CX,
+                    89.,
+                    306.,
+                    26.,
+                    true,
+                );
+            }
+            c.color(WHITE, 1.);
+            c.centered(&path.to_string_lossy(), CX, 199., 338., 12., false);
+            return;
+        }
         if s.paths.is_empty() {
+            if !s.undo.is_empty() {
+                self.actions(c, Panel::Files);
+            }
             c.color(CYAN, 0.065);
             c.round(CX - 166., 51., 332., 104., 19.);
             c.fill();
@@ -97,6 +115,25 @@ impl View<'_> {
         }
         for (slot, path) in s.paths.iter().skip(s.page * PAGE).take(PAGE).enumerate() {
             let x = CX - 167. + slot as f64 * 86.;
+            let selected = s.selected.contains(path);
+            unsafe {
+                cairo_save(c.0);
+            }
+            if self.animate
+                && self.tools.hub.style.added > 0.
+                && !self.tools.hub.style.lite
+                && s.page * PAGE + slot + 1 == s.paths.len()
+            {
+                let t = (self.time - self.tools.hub.style.added) / 0.28;
+                if (0. ..1.).contains(&t) {
+                    let scale = 1. - 0.48 * (1. - t).powi(3);
+                    unsafe {
+                        cairo_translate(c.0, x + 38., 92. - 37. * (1. - t).powi(2));
+                        cairo_scale(c.0, scale, scale);
+                        cairo_translate(c.0, -x - 38., -92.);
+                    }
+                }
+            }
             let ext = path
                 .extension()
                 .and_then(|v| v.to_str())
@@ -110,21 +147,49 @@ impl View<'_> {
                 "" => ("· · ·", AMBER),
                 _ => (ext.as_str(), (0.98, 0.76, 0.4)),
             };
-            c.color(WHITE, 0.075);
+            c.color(
+                if selected { CYAN } else { WHITE },
+                if selected {
+                    0.24
+                } else if self.tools.hub.keyboard && self.tools.hub.cursor == slot {
+                    0.18
+                } else {
+                    0.075
+                },
+            );
             c.round(x, 54., 76., 77., 12.);
             c.fill();
-            c.color(col, 0.17);
-            c.round(x + 16., 66., 44., 32., 7.);
-            c.fill();
-            c.color(col, 1.);
-            c.text(
-                label,
-                x + 38. - (label.len().min(5) as f64 * 3.4),
-                82.,
-                39.,
-                10.,
-                true,
-            );
+            if let Some(pic) = self.tools.hub.thumb.get(path) {
+                c.picture(Some(pic), x + 18., 61., 40., Picture::Music);
+            } else {
+                c.color(col, 0.17);
+                c.round(x + 16., 66., 44., 32., 7.);
+                c.fill();
+                c.color(col, 1.);
+                c.text(
+                    label,
+                    x + 38. - (label.len().min(5) as f64 * 3.4),
+                    82.,
+                    39.,
+                    10.,
+                    true,
+                );
+            }
+            if s.pinned.contains(path) || selected {
+                c.color(CYAN, 1.);
+                c.text(
+                    if s.pinned.contains(path) {
+                        "★"
+                    } else {
+                        "✓"
+                    },
+                    x + 5.,
+                    64.,
+                    18.,
+                    13.,
+                    true,
+                );
+            }
             c.color(WHITE, 0.96);
             c.text(
                 &path
@@ -140,9 +205,16 @@ impl View<'_> {
             let hot = self.hot == Some(Hit::Tool(Action::Remove(s.page * PAGE + slot)));
             c.color(WHITE, if hot { 1. } else { 0.68 });
             c.text("×", x + 59., 64., 16., 14., false);
+            unsafe {
+                cairo_restore(c.0);
+            }
         }
         c.color(DIM, 1.);
-        let count = format!("{} {}", s.paths.len(), tr("项"));
+        let count = if s.selected.is_empty() {
+            format!("{} {}", s.paths.len(), tr("项"))
+        } else {
+            format!("✓ {} / {}", s.selected.len(), s.paths.len())
+        };
         c.text(
             if s.feedback.is_empty() {
                 &count
@@ -177,6 +249,7 @@ impl View<'_> {
         );
         c.color(WHITE, if s.page + 1 < s.pages() { 1. } else { 0.35 });
         c.text("›", CX + 145., 149., 18., 20., false);
+        self.actions(c, Panel::Files);
     }
 
     fn monitor(&self, c: &Canvas) {

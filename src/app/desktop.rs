@@ -1,0 +1,600 @@
+use super::*;
+use crate::{
+    hub::{self, Entry, Theme},
+    i18n::tr,
+    usage,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+fn lines(s: &str) -> Vec<String> {
+    s.lines()
+        .filter(|s| !s.is_empty())
+        .take(100)
+        .map(str::to_owned)
+        .collect()
+}
+fn persist_pins(tools: &Tools) {
+    let paths: Vec<_> = tools
+        .shelf
+        .pinned
+        .iter()
+        .filter_map(|p| p.to_str())
+        .filter(|s| !s.contains(['\n', '\r']))
+        .collect();
+    let _ = hub::save("pins", &paths.join("\n"));
+}
+
+impl App {
+    pub(super) fn start_desktop(&mut self) {
+        if self.options.standalone {
+            return;
+        }
+        let paths: Vec<PathBuf> = lines(&hub::read("pins"))
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        if !paths.is_empty() {
+            self.tools.shelf.add(paths);
+            self.tools.shelf.pinned = self.tools.shelf.paths.clone();
+        }
+        let h = &mut self.tools.hub;
+        h.at = usage::now();
+        h.favorites = lines(&hub::read("favorites"));
+        h.last = Panel::parse(&hub::read("last-panel")).unwrap_or(Panel::Files);
+        if let Some((d, total)) = hub::read("focus").split_once(' ') {
+            h.focus.day = d.parse().unwrap_or(0);
+            h.focus.total = total.parse::<u64>().unwrap_or(0).min(86400);
+        }
+        h.focus.tick(h.at);
+        unsafe {
+            g_timeout_add(1000, second, NIL);
+        }
+    }
+    pub fn configure_hub(
+        &mut self,
+        opt: impl Fn(&str) -> String,
+        flag: impl Fn(&str) -> bool,
+        num: impl Fn(&str, f64) -> f64,
+    ) {
+        let h = &mut self.tools.hub;
+        h.style.theme = match opt("theme").as_str() {
+            "black" => Theme::Black,
+            "glass" => Theme::Glass,
+            _ => Theme::Aura,
+        };
+        h.style.lite = flag("lightMotion");
+        h.style.spinning = flag("spinCover");
+        h.style.speed = num("motionSpeed", 1.).clamp(0.5, 2.);
+        self.ui.motion.speed = h.style.speed;
+        h.home = opt("home");
+        h.idle = opt("idle");
+        h.tabs = hub::TABS
+            .into_iter()
+            .filter(|p| num(&format!("{}Rank", p.key()), 1.) > 0.)
+            .collect();
+        h.tabs
+            .sort_by_key(|p| num(&format!("{}Rank", p.key()), 1.) as u32);
+        if h.tabs.is_empty() {
+            h.tabs.push(Panel::Files);
+        }
+        h.focus.work = (num("workMinutes", 25.).clamp(1., 180.) * 60.) as u64;
+        h.focus.rest = (num("breakMinutes", 5.).clamp(1., 60.) * 60.) as u64;
+        if !h.focus.started {
+            h.focus.reset();
+        }
+        h.focus.quiet = !flag("focusSound");
+        h.focus.dnd = flag("focusQuiet");
+        h.clip_enabled = flag("clipboard");
+        h.history_enabled = flag("history");
+        h.history_age = num("historyMinutes", 30.).clamp(1., 120.) as u64 * 60;
+        self.chat.duration = Some(num("noticeSeconds", 10.).clamp(2., 30.));
+        h.privacy = flag("privacy");
+        h.calendar = flag("calendar");
+        h.agenda_lead = num("eventMinutes", 5.).clamp(1., 60.) as u64 * 60;
+        h.progress = flag("progress");
+        h.remaining = flag("aiRemaining");
+        h.lyrics_on = flag("lyrics");
+        if !h.lyrics_on {
+            h.lyrics.clear();
+            h.song.clear();
+        }
+        if !h.history_enabled || h.privacy {
+            h.inbox.clear();
+        }
+        if !h.clip_enabled {
+            h.clips.clear();
+            h.images.clear();
+            h.query.clear();
+        }
+        if !h.calendar {
+            h.agenda.clear();
+        }
+        if !h.progress {
+            h.transfers.clear();
+        }
+        if !h.keyboard {
+            h.editing = false;
+        }
+        self.tools.usage.hide_empty = flag("aiHideEmpty");
+        if !h.tabs.contains(&Panel::Usage) {
+            self.ui.ai_alert = None;
+        }
+        bus::desktop(
+            self.conn,
+            "quiet",
+            if h.focus.dnd && h.focus.running && !h.focus.on_break {
+                "on"
+            } else {
+                "off"
+            },
+        );
+    }
+    pub(super) fn finish_keyboard(&mut self) {
+        if self.tools.hub.keyboard {
+            self.tools.hub.keyboard = false;
+            self.tools.hub.editing = false;
+            unsafe {
+                gtk_widget_set_focusable(self.area, 0);
+            }
+            bus::desktop(self.conn, "keys", "off");
+        }
+    }
+    fn keyboard(&mut self) {
+        self.tools.hub.keyboard = true;
+        unsafe {
+            gtk_widget_set_focusable(self.area, 1);
+            gtk_widget_grab_focus(self.area);
+        }
+        bus::desktop(self.conn, "keys", "on");
+        self.describe();
+    }
+    fn describe(&self) {
+        let Some(p) = self.ui.panel else {
+            return;
+        };
+        let h = &self.tools.hub;
+        let i = h.cursor;
+        let item = match p {
+            Panel::Files => self
+                .tools
+                .shelf
+                .paths
+                .get(self.tools.shelf.page * 4 + i)
+                .and_then(|s| s.file_name())
+                .map(|s| s.to_string_lossy().into_owned()),
+            Panel::Usage => self
+                .tools
+                .usage
+                .visible()
+                .nth(i)
+                .map(|j| usage::NAMES[j].to_owned()),
+            Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
+            _ => h.row(p, i).map(|r| r.title.clone()),
+        };
+        let label = string(&format!(
+            "RippleBar · {} · {}",
+            p.title(),
+            item.unwrap_or_default()
+        ));
+        unsafe {
+            gtk_accessible_update_property(self.area, 4, label.as_ptr(), -1i32);
+        }
+    }
+    pub(super) fn navigate(&mut self, p: Option<Panel>) {
+        if p.is_none() {
+            self.finish_keyboard();
+        }
+        self.tools.shelf.show_preview(None);
+        let h = &mut self.tools.hub;
+        h.style.changed = now();
+        h.style.direction = if self.ui.panel.is_some() {
+            if self
+                .ui
+                .panel
+                .and_then(|a| h.tabs.iter().position(|t| t == &a))
+                > p.and_then(|a| h.tabs.iter().position(|t| t == &a))
+            {
+                -1.
+            } else {
+                1.
+            }
+        } else {
+            0.
+        };
+        h.toast = None;
+        h.flash.clear();
+        h.query.clear();
+        h.editing = false;
+        h.cursor = 0;
+        h.clips.page = 0;
+        if let Some(p) = p {
+            h.last = if matches!(p, Panel::Detail(_)) {
+                Panel::Usage
+            } else {
+                p
+            };
+            bus::desktop(self.conn, "panel", p.key());
+            if h.home == "last" && !self.options.standalone {
+                let _ = hub::save("last-panel", h.last.key());
+            }
+        } else {
+            bus::desktop(self.conn, "panel", "");
+        }
+        self.refresh_content(p);
+    }
+    fn refresh_content(&mut self, p: Option<Panel>) {
+        match p {
+            Some(Panel::Music) => {
+                let h = &mut self.tools.hub;
+                h.media.clear();
+                for (player, owner) in &self.media.peers {
+                    if let Some(t) = self.ui.players.get(owner) {
+                        let mut e = Entry::new(
+                            owner,
+                            &t.title,
+                            player.trim_start_matches("org.mpris.MediaPlayer2."),
+                            0,
+                        );
+                        e.starred = h.favorites.contains(&song_id(t));
+                        h.media.entries.push(e);
+                    }
+                }
+                h.media.entries.truncate(40);
+            }
+            Some(Panel::Files) => {
+                let s = &self.tools.shelf;
+                let thumbs = &mut self.tools.hub.thumb;
+                thumbs.retain(|p, _| s.paths.contains(p));
+                for path in s.paths.iter().skip(s.page * 4).take(4) {
+                    if thumbs.contains_key(path) {
+                        continue;
+                    }
+                    let ext = path
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_lowercase();
+                    if matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp") {
+                        if let Some(pic) = path
+                            .to_str()
+                            .and_then(|v| art::bytes(v, false))
+                            .and_then(|bytes| Art::decode(&bytes))
+                        {
+                            thumbs.insert(path.clone(), pic);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    pub(super) fn prepare_desktop(&mut self, at: f64) {
+        let h = &mut self.tools.hub;
+        self.ui.live = None;
+        if h.toast.as_ref().is_some_and(|v| v.3 <= at) {
+            h.toast = None;
+        }
+        self.ui.toast = h.toast.as_ref().map(|v| v.2);
+        if let Some(t) = self.ui.track(at) {
+            if self
+                .last_track
+                .as_ref()
+                .is_none_or(|old| old.owner != t.owner || old.id != t.id || old.art != t.art)
+            {
+                h.style.cover_at = at;
+            }
+            if h.lyrics_on && h.song != t.title {
+                h.lyrics.clear();
+                h.song = t.title.clone();
+                if !t.title.contains(['/', '\0']) && t.title.len() < 235 {
+                    let base = std::env::var_os("XDG_CONFIG_HOME")
+                        .map(PathBuf::from)
+                        .filter(|p| p.is_absolute())
+                        .or_else(|| {
+                            std::env::var_os("HOME").map(|h| Path::new(&h).join(".config"))
+                        });
+                    if let Some(file) = base
+                        .map(|b| b.join("island/lyrics").join(format!("{}.lrc", t.title)))
+                        .filter(|f| {
+                            f.symlink_metadata()
+                                .is_ok_and(|m| m.is_file() && m.len() <= 256 * 1024)
+                        })
+                    {
+                        if let Ok(raw) = fs::read_to_string(file) {
+                            h.lyrics = hub::parse_lrc(&raw);
+                        }
+                    }
+                }
+            }
+        }
+        let has_ai = self
+            .tools
+            .usage
+            .visible()
+            .any(|i| self.tools.usage.valid(i).is_some());
+        let agenda = h.calendar && h.agenda.entries.iter().any(|e| e.at >= h.at);
+        let pending = h.progress
+            && h.transfers
+                .entries
+                .iter()
+                .any(|r| r.progress.is_none_or(|p| p < 1.));
+        let selected = match h.idle.as_str() {
+            "focus" => h.focus.started.then_some(Panel::Focus),
+            "agenda" => agenda.then_some(Panel::Agenda),
+            "transfers" => pending.then_some(Panel::Transfers),
+            "mix" => {
+                let active = [
+                    (Panel::Focus, h.focus.started),
+                    (Panel::Agenda, agenda),
+                    (Panel::Transfers, pending),
+                    (Panel::Monitor, true),
+                    (Panel::Usage, has_ai),
+                ];
+                let mut choices = active
+                    .iter()
+                    .filter(|(p, yes)| *yes && h.tabs.contains(p))
+                    .map(|(p, _)| *p);
+                let count = choices.clone().count().max(1);
+                choices.nth(h.rotate as usize % count)
+            }
+            "auto" | "" => {
+                if h.focus.started {
+                    Some(Panel::Focus)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let legacy = matches!(h.idle.as_str(), "" | "auto");
+        self.ui.ai_summary = has_ai
+            && h.tabs.contains(&Panel::Usage)
+            && ((legacy && self.tools.usage.summary)
+                || h.idle == "ai"
+                || selected == Some(Panel::Usage));
+        self.ui.live = selected.filter(|p| *p != Panel::Usage && *p != Panel::Monitor);
+        self.ui.prefs.idle_monitor = (legacy && self.tools.usage.system_summary)
+            || h.idle == "monitor"
+            || selected == Some(Panel::Monitor);
+    }
+    pub(super) fn extra_motion(&self, t: f64) -> bool {
+        let s = &self.tools.hub.style;
+        self.animate
+            && self.ui.prefs.animate
+            && !s.lite
+            && self.ui.allowed
+            && (t - s.changed < 0.32
+                || s.clicked.is_some_and(|(_, _, a)| t - a < 0.25)
+                || t - s.added < 0.4
+                || self.tools.hub.toast.as_ref().is_some_and(|v| v.3 - t > 3.7)
+                || matches!(self.mode, Mode::ChatBadge) && !self.ui.prefs.inline)
+    }
+    fn focus_changed(&mut self) {
+        let f = &self.tools.hub.focus;
+        let _ = hub::save("focus", &format!("{} {}", f.day, f.total));
+        bus::desktop(
+            self.conn,
+            "quiet",
+            if f.dnd && f.running && !f.on_break {
+                "on"
+            } else {
+                "off"
+            },
+        );
+    }
+    fn on_second(&mut self) {
+        let at = usage::now();
+        let h = &mut self.tools.hub;
+        h.at = at;
+        let done = h.focus.tick(at);
+        h.inbox
+            .entries
+            .retain(|e| at.saturating_sub(e.at) < h.history_age);
+        h.page(Panel::Inbox, 0);
+        let mut redraw = h.focus.running
+            || h.toast.is_some()
+            || self.ui.panel.is_some_and(|p| {
+                matches!(
+                    p,
+                    Panel::Agenda | Panel::Music | Panel::Focus | Panel::Inbox | Panel::Transfers
+                )
+            });
+        if h.idle == "mix" && at % 10 == 0 && !self.ui.hovering && !self.ui.clock.active() {
+            h.rotate = h.rotate.wrapping_add(1);
+            redraw = true;
+        }
+        if let Some(e) = h
+            .agenda
+            .entries
+            .iter_mut()
+            .find(|e| !e.starred && e.at >= at && e.at - at <= h.agenda_lead)
+        {
+            e.starred = true;
+            let title = e.title.clone();
+            if self.ui.allowed && !h.sharing && chat::global_banners() {
+                h.hint(tr("日程"), &title, Panel::Agenda, now());
+                redraw = true;
+            }
+        }
+        if h.deadline > 0 && h.deadline <= at {
+            h.deadline = 0;
+            h.hint(tr("日程"), tr("提醒时间到了"), Panel::Agenda, now());
+            redraw = true;
+        }
+        if done {
+            let title = if h.focus.on_break {
+                tr("专注完成")
+            } else {
+                tr("休息结束")
+            };
+            h.hint(title, &hub::clock(h.focus.seconds), Panel::Focus, now());
+            if !h.focus.quiet && self.ui.allowed {
+                bus::desktop(self.conn, "sound", "");
+            }
+            redraw = true;
+        }
+        if done {
+            self.focus_changed();
+        } else if h.focus.running && at % 30 == 0 {
+            let _ = hub::save("focus", &format!("{} {}", h.focus.day, h.focus.total));
+        }
+        if self.ui.panel == Some(Panel::Music) {
+            self.refresh_content(self.ui.panel);
+        }
+        if redraw {
+            self.wake();
+        }
+    }
+    pub fn launcher_progress(&mut self, raw: &str, visible: bool, value: f64) {
+        if !self.tools.hub.progress || self.tools.hub.sharing || !self.ui.allowed || raw.len() > 180
+        {
+            return;
+        }
+        let id = raw.strip_prefix("application://").unwrap_or(raw);
+        let label = id.trim_end_matches(".desktop");
+        if visible && value < 0. {
+            return;
+        }
+        let mut row = Entry::new(id, label, tr("传输"), usage::now());
+        if !visible {
+            self.tools.hub.transfers.remove(id);
+            self.wake();
+            return;
+        }
+        row.progress = Some(value.clamp(0., 1.));
+        self.tools.hub.transfers.update(row);
+        self.wake();
+    }
+    pub fn desktop_event(&mut self, kind: &str, id: &str, data: &str) {
+        let at = usage::now();
+        let h = &mut self.tools.hub;
+        match kind {
+            "keys" if self.ui.allowed => {
+                if self.ui.panel.is_some() {
+                    self.panel(None);
+                } else {
+                    let p = h.default_panel();
+                    self.panel(Some(p));
+                    self.keyboard();
+                }
+            }
+            "blur" => self.finish_keyboard(),
+            "lock" => {
+                h.purge();
+                h.transfers.clear();
+                h.agenda.clear();
+                h.toast = None;
+                self.panel(None);
+            }
+            "sharing" => {
+                h.sharing = id == "1";
+                if h.sharing {
+                    h.purge();
+                    h.transfers.clear();
+                    h.toast = None;
+                    self.panel(None);
+                }
+            }
+            "files" if self.ui.allowed => self.panel(Some(Panel::Files)),
+            "shot" if self.ui.allowed && !h.sharing => {
+                if self.tools.shelf.add(vec![PathBuf::from(data)]) {
+                    h.style.added = now();
+                    self.panel(Some(Panel::Files));
+                }
+            }
+            "clip" | "image" if h.clip_enabled && !h.sharing && self.ui.allowed => {
+                if kind == "image" {
+                    if data.len() > 2_900_000 {
+                        return;
+                    }
+                    let mut n = 0;
+                    unsafe {
+                        let raw = g_base64_decode(string(data).as_ptr(), &mut n);
+                        if raw.is_null() {
+                            return;
+                        }
+                        let pic = Art::decode(std::slice::from_raw_parts(raw, n));
+                        g_free(raw.cast());
+                        if let Some(pic) = pic {
+                            h.images.insert(id.into(), pic);
+                        } else {
+                            return;
+                        }
+                    }
+                }
+                h.clips.update(Entry::new(
+                    id,
+                    if kind == "image" { tr("图片") } else { data },
+                    "",
+                    at,
+                ));
+            }
+            "forget" => {
+                h.clips.remove(id);
+                h.images.remove(id);
+                h.page(Panel::Clipboard, 0);
+            }
+            "purge" => {
+                h.clips.clear();
+                h.images.clear();
+                h.query.clear();
+            }
+            "notice" => h.record(id, data, at),
+            "device" => {
+                let (title, sub) = data.split_once('\n').unwrap_or((data, ""));
+                h.devices.update(Entry::new(id, title, sub, at));
+            }
+            "device-remove" => h.devices.remove(id),
+            "event" if h.calendar && !h.sharing => {
+                if let Some((when, label)) = data.split_once('\n') {
+                    if let Ok(time) = when.parse::<u64>() {
+                        h.agenda.update(Entry::new(id, label, "", time));
+                        h.agenda.entries.sort_by_key(|e| e.at);
+                    }
+                }
+            }
+            "event-remove" => h.agenda.remove(id),
+            "event-clear" => h.agenda.clear(),
+            "transfer" if h.progress && !h.sharing => {
+                let mut fields = data.splitn(3, '\n');
+                let p = fields
+                    .next()
+                    .and_then(|n| n.parse::<f64>().ok())
+                    .filter(|n| n.is_finite() && (0. ..=1.).contains(n));
+                let mut row = Entry::new(
+                    id,
+                    fields.next().unwrap_or_default(),
+                    fields.next().unwrap_or_default(),
+                    at,
+                );
+                row.progress = p;
+                if p == Some(1.) && self.ui.allowed && !h.sharing && chat::global_banners() {
+                    h.hint(tr("传输完成"), &row.title, Panel::Transfers, now());
+                }
+                h.transfers.update(row);
+            }
+            "transfer-remove" => h.transfers.remove(id),
+            "message" => {
+                h.hint(id, data, Panel::Devices, now());
+            }
+            _ => return,
+        }
+        self.wake();
+    }
+}
+fn song_id(t: &Track) -> String {
+    format!("{} — {}", t.artist, t.title).replace(['\r', '\n'], " ")
+}
+unsafe extern "C" fn second(_: Ptr) -> i32 {
+    let mut running = false;
+    with(|a| {
+        running = true;
+        a.on_second();
+    });
+    running as i32
+}
+mod input;
+pub(super) use input::install;

@@ -73,6 +73,11 @@ unsafe extern "C" {
     pub fn gtk_gesture_click_new() -> Ptr;
     pub fn gtk_gesture_single_set_button(g: Ptr, b: u32);
     pub fn gtk_event_controller_motion_new() -> Ptr;
+    pub fn gtk_event_controller_scroll_new(flags: u32) -> Ptr;
+    pub fn gtk_event_controller_key_new() -> Ptr;
+    pub fn gdk_keyval_to_unicode(key: u32) -> u32;
+    pub fn gtk_widget_grab_focus(widget: Ptr) -> i32;
+    pub fn gtk_accessible_update_property(widget: Ptr, property: i32, ...);
     pub fn gtk_settings_get_default() -> Ptr;
     pub fn gtk_css_provider_new() -> Ptr;
     pub fn gtk_css_provider_load_from_string(provider: Ptr, style: Str);
@@ -172,12 +177,16 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn g_free(p: Ptr);
     pub fn g_base64_encode(data: *const u8, length: usize) -> *mut c_char;
+    pub fn g_base64_decode(data: Str, length: *mut usize) -> *mut u8;
     pub fn g_slist_free(list: *const ListNode);
     pub fn g_bytes_new(data: *const u8, size: usize) -> Ptr;
     pub fn g_bytes_unref(bytes: Ptr);
     pub fn g_strfreev(arr: *mut Str);
     pub fn g_error_free(e: *mut Error);
     pub fn g_get_monotonic_time() -> i64;
+    pub fn g_date_time_new_from_unix_local(at: i64) -> Ptr;
+    pub fn g_date_time_get_utc_offset(dt: Ptr) -> i64;
+    pub fn g_date_time_unref(dt: Ptr);
     pub fn g_timeout_add(ms: u32, cb: unsafe extern "C" fn(Ptr) -> i32, data: Ptr) -> u32;
     pub fn g_source_remove(id: u32) -> i32;
     pub fn g_unix_signal_add(sig: i32, cb: unsafe extern "C" fn(Ptr) -> i32, data: Ptr) -> u32;

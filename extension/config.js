@@ -3,10 +3,20 @@ import Gio from 'gi://Gio';
 import {languages, resolveLanguage} from './i18n.js';
 
 export const providers = ['Claude', 'ChatGPT', 'Gemini', 'DeepSeek'];
+export const modules = {files: '文件暂存', focus: '专注计时', inbox: '最近提醒', music: '音乐播放',
+    agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输'};
 
 export const defaults = Object.freeze({
+    theme: 'aura', idle: 'auto', home: 'files', lightMotion: false, motionSpeed: 1, spinCover: false,
+    workMinutes: 25, breakMinutes: 5, focusQuiet: false, focusSound: false,
+    clipboard: false, clipMinutes: 15, clipExclude: '', screenshots: false, screenshotDir: '', dragWake: true,
+    calendar: false, calendarFile: '', history: false, blockApps: '', historyMinutes: 30,
+    sharePrivacy: true, eventMinutes: 5, progress: false, bluetooth: false, lyrics: false,
+    shortcutKey: '<Super><Shift>i', aiHideEmpty: true, aiRemaining: false, noticeSeconds: 10,
+    ...Object.fromEntries(Object.keys(modules).map((name, i) => [name + 'Rank', i + 1])),
     language: 'system', aiLayout: 'rings', aiSummary: false, aiAlerts: false, aiThreshold: 80,
-    ...Object.fromEntries(providers.flatMap(name => [
+    ...Object.fromEntries(providers.flatMap((name, i) => [
+        [name + 'Threshold', 0], [name + 'Order', i + 1],
         [name + 'Enabled', true], [name + 'Manual', false], [name + 'Percent', 0],
     ])),
     layout: 'inline', effect: 'ripple', clockHover: true,
@@ -15,12 +25,22 @@ export const defaults = Object.freeze({
     levels: true, devices: true, summary: false, shortcut: true,
 });
 export const choices = {
+    theme: {black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光'},
+    idle: {auto: '自动', hidden: '完全隐藏', monitor: '系统监控', ai: 'AI 用量', focus: '专注计时',
+        agenda: '日程', transfers: '传输', mix: '轮播已启用的摘要'},
+    home: {last: '上次打开的面板', ...modules},
+    shortcutKey: {'<Super><Shift>i': 'Super + Shift + I', '<Super><Shift>u': 'Super + Shift + U',
+        '<Control><Alt>i': 'Ctrl + Alt + I'},
     language: languages,
     aiLayout: {list: 'A · 列表', rings: 'B · 圆环'},
     layout: {inline: 'A · 单行融合', stacked: 'B · 双行融合'},
     effect: {ripple: '水波涟漪', aurora: '极光流动', sparks: '星尘迸发', jelly: '弹性果冻', none: '仅展开'},
 };
 const ranges = {glow: [0, 1], opacity: [0.65, 1], scale: [0.85, 1.2], radius: [8, 40],
+    motionSpeed: [0.5, 2], workMinutes: [1, 180], breakMinutes: [1, 60], clipMinutes: [1, 240],
+    eventMinutes: [1, 60], historyMinutes: [1, 120], noticeSeconds: [2, 30],
+    ...Object.fromEntries(Object.keys(modules).map(name => [name + 'Rank', [0, 10]])),
+    ...Object.fromEntries(providers.flatMap(name => [[name + 'Threshold', [0, 100]], [name + 'Order', [1, 4]]])),
     hover: [0, 1000], leave: [0, 1500], aiThreshold: [1, 100],
     ...Object.fromEntries(providers.map(name => [name + 'Percent', [0, 100]]))};
 
@@ -38,7 +58,8 @@ export function loadConfig(path = configPath) {
     const file = read(path);
     if (!file.has_group('Island'))
         return settings;
-    for (const key of file.get_keys('Island')[0]) {
+    const storedKeys = file.get_keys('Island')[0];
+    for (const key of storedKeys) {
         if (!Object.hasOwn(defaults, key))
             continue;
         try {
@@ -48,7 +69,7 @@ export function loadConfig(path = configPath) {
                 const value = file.get_string('Island', key);
                 if (Object.hasOwn(choices[key], value))
                     settings[key] = value;
-            } else if (key === 'connector')
+            } else if (typeof defaults[key] === 'string')
                 settings[key] = file.get_string('Island', key);
             else {
                 const [min, max] = ranges[key];
@@ -60,6 +81,8 @@ export function loadConfig(path = configPath) {
             console.warn('Island: invalid setting ' + key);
         }
     }
+    if (!storedKeys.includes('idle') && (settings.aiSummary || settings.summary))
+        settings.idle = settings.aiSummary ? 'ai' : 'monitor';
     return settings;
 }
 
@@ -81,11 +104,19 @@ export function packet(settings, integrated = true) {
         effect: new GLib.Variant('s', settings.effect),
         language: new GLib.Variant('s', resolveLanguage(settings.language)),
         aiLayout: new GLib.Variant('s', settings.aiLayout),
+        theme: new GLib.Variant('s', settings.theme),
+        idle: new GLib.Variant('s', settings.idle),
+        home: new GLib.Variant('s', settings.home),
     };
     for (const [key, value] of Object.entries(settings)) {
         if (typeof value === 'number' || typeof value === 'boolean')
             values[key] = new GLib.Variant(typeof value === 'number' ? 'd' : 'b', value);
     }
+    values.summary = new GLib.Variant('b', settings.idle === 'monitor');
+    values.aiSummary = new GLib.Variant('b', settings.idle === 'ai' || settings.idle === 'mix');
+    const exclusions = settings.blockApps.split(',').map(id => id.trim().toLowerCase().replace(/\.desktop$/, ''));
+    values.hideWechat = new GLib.Variant('b', exclusions.some(id => ['wechat', 'com.tencent.wechat', 'weixin', '微信'].includes(id)));
+    values.hideDing = new GLib.Variant('b', exclusions.some(id => ['dingtalk', 'com.alibabainc.dingtalk', '钉钉'].includes(id)));
     return new GLib.Variant('(a{sv})', [values]);
 }
 
