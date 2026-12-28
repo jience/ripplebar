@@ -261,8 +261,10 @@ unsafe extern "C" {
     pub fn cairo_fill_preserve(cr: Ptr);
     pub fn cairo_fill(cr: Ptr);
     pub fn cairo_pattern_create_radial(x: f64, y: f64, r: f64, x1: f64, y1: f64, r1: f64) -> Ptr;
+    pub fn cairo_pattern_create_linear(x: f64, y: f64, x1: f64, y1: f64) -> Ptr;
     pub fn cairo_pattern_add_color_stop_rgba(p: Ptr, offset: f64, r: f64, g: f64, b: f64, a: f64);
     pub fn cairo_set_source(cr: Ptr, source: Ptr);
+    pub fn cairo_set_source_surface(cr: Ptr, surface: Ptr, x: f64, y: f64);
     pub fn cairo_pattern_destroy(p: Ptr);
     pub fn cairo_region_create_rectangles(rects: *const Rect, count: i32) -> Ptr;
     pub fn cairo_region_destroy(r: Ptr);

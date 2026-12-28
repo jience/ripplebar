@@ -24,6 +24,7 @@ class Actor {
     set_child(child) { this.child = child; }
     get_child() { return this.child; }
     set_pivot_point() {}
+    set_position(x,y) {this.x=x;this.y=y;}
     get_transformed_position() { return [this.x ?? 0, 0]; }
     get_transformed_size() { return [this.width, 28]; }
     destroy() { this.destroyed = true; }
@@ -38,8 +39,8 @@ const glib = {
     get_monotonic_time: () => 100000,
 };
 const st = {Bin:Actor, BoxLayout:Actor, Widget:Actor, Icon:Actor, Label:Actor};
-const clutter = {ActorAlign:{CENTER:0}, EventType:{BUTTON_PRESS:1}, EVENT_STOP:true, EVENT_PROPAGATE:false};
-const main = {panel:{statusArea:{dateMenu:menu},_centerBox:new Actor()},overview:{visible:false}};
+const clutter = {FixedLayout:class {},ActorAlign:{CENTER:0}, EventType:{BUTTON_PRESS:1}, EVENT_STOP:true, EVENT_PROPAGATE:false};
+const main = {uiGroup:new Actor(),panel:{statusArea:{dateMenu:menu},_centerBox:new Actor()},overview:{visible:false}};
 const gi = {Clutter:clutter, GLib:glib, Gio:{}, St:st};
 const context = vm.createContext({global:{get_pointer:() => [3883,14]}});
 const mod = new vm.SourceTextModule(readFileSync(new URL('../extension/clock.js', import.meta.url),'utf8'),{context});
@@ -51,7 +52,7 @@ await mod.link(async spec => {
 });
 await mod.evaluate();
 const clock = new mod.namespace.Clock((k,p) => events.push([k,...p.args]),()=>{},()=>{});
-const settings={layout:'inline',hover:150,clockHover:true,animate:false,middle:true};
+const settings={layout:'inline',theme:'adaptive',hover:150,clockHover:true,animate:false,middle:true};
 clock.configure(true, settings);
 assert.equal(clock.center(),3864);
 clock.update('music','');
@@ -59,6 +60,16 @@ const [left,right]=box.children;
 left.x=3762;
 right.x=3940;
 assert.ok(left.visible && right.visible && left.width===right.width);
+clock.progress('0.25');
+const progress=main.uiGroup.children[0];
+assert.equal(progress.reactive,false);
+assert.equal(progress.x,3788);
+assert.equal(progress.y,26);
+assert.equal(progress.children[0].width,38);
+clock.progress('3');
+assert.equal(progress.children[0].width,152);
+assert.equal(main.uiGroup.children.length,1);
+assert.ok(right.child.children[0].style.includes('#70efcf'));
 function press(x,button){
     return menu.notify('captured-event',{get_coords:()=>[x,15],get_button:()=>button,type:()=>1});
 }
@@ -70,6 +81,9 @@ assert.equal(events.pop()[1],'toggle');
 assert.equal(press(3850,3),true);
 assert.equal(events.pop()[1],'tools');
 clock.update('focus','19:20');
+assert.equal(progress.destroyed,true);
+clock.progress('0.75');
+assert.equal(main.uiGroup.children.length,1);
 assert.equal(right.child.text,'19:20');
 assert.equal(left.width,right.width);
 assert.equal(press(3942,1),true);

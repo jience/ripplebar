@@ -482,7 +482,15 @@ fn actual_png_output_decodes_and_has_transparent_corners() {
     let dir = std::env::temp_dir().join(format!("island-render-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     draw::render(&dir, 0.6).unwrap();
-    for name in ["compact", "expanded", "notification"] {
+    for name in [
+        "compact",
+        "expanded",
+        "notification",
+        "expanded-no-art",
+        "vinyl-player",
+        "vinyl-focus",
+        "vinyl-notice",
+    ] {
         let path = dir.join(format!("{name}.png"));
         let bytes = art::bytes(&format!("file://{}", path.display()), false).unwrap();
         let a = art::Art::decode(&bytes).unwrap();
@@ -492,6 +500,30 @@ fn actual_png_output_decodes_and_has_transparent_corners() {
             assert_eq!(gdk_pixbuf_get_n_channels(a.pixbuf), 4);
             assert_eq!(*p.add(3), 0);
             assert_eq!(*p.add(w as usize / 2 * 4 + 3), 255);
+        }
+    }
+    // Sample actual paint on both sides of the same pass-through gaps the
+    // Wayland input region uses. PNGs include a ten-pixel bottom margin.
+    for (name, left, gap, right, y) in [
+        ("duet-player", 170., 327., 405., 85.),
+        ("duet-focus", 255., 398., 460., 90.),
+        ("duet-compact", 200., 297., 345., 29.),
+        ("duet-notice", 144., 346., 400., 37.),
+    ] {
+        let bytes = std::fs::read(dir.join(format!("{name}.png"))).unwrap();
+        let a = art::Art::album(&bytes).unwrap();
+        unsafe {
+            let stride = gdk_pixbuf_get_rowstride(a.pixbuf) as usize;
+            let scale = gdk_pixbuf_get_width(a.pixbuf) as f64 / WIDTH as f64;
+            let pixels = gdk_pixbuf_read_pixels(a.pixbuf);
+            assert_eq!(gdk_pixbuf_get_n_channels(a.pixbuf), 4);
+            let alpha =
+                |x: f64| *pixels.add((y * scale) as usize * stride + (x * scale) as usize * 4 + 3);
+            assert_eq!(
+                [alpha(left), alpha(gap), alpha(right)],
+                [255, 0, 255],
+                "{name}"
+            );
         }
     }
     std::fs::remove_dir_all(dir).unwrap();

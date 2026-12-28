@@ -113,6 +113,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(fusion, 'clockHover', '悬停时间唤出', '有音乐时展开播放器，空闲时打开系统监控。左键仍打开日历。');
         choose(fusion, 'effect', '唤出动效');
         choose(fusion, 'theme', '主题');
+        toggle(fusion, 'duet', '双岛并行', '自适应主题下并排显示音乐与专注，通知单独显示。');
         choose(fusion, 'idle', '空闲显示');
         const placement = group(style, '显示位置', '连接的屏幕发生变化时自动重新定位。选定的显示器断开后回到主屏。');
         const monitors = Gdk.Display.get_default().get_monitors();

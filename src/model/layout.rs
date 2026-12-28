@@ -1,0 +1,381 @@
+//! One set of logical coordinates for Cairo, GTK input regions and pointer routing.
+//! Expanded tools keep their 512-wide coordinate space, even when they move into a card.
+use super::{CX, Hit, Mode, Shape, Track};
+use crate::{
+    hub::{Hub, Theme},
+    tools::{Action, Panel},
+};
+
+pub const SURFACE_WIDTH: i32 = 624;
+pub const SURFACE_CX: f64 = SURFACE_WIDTH as f64 / 2.;
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Layout {
+    #[default]
+    Standard,
+    Panorama,
+    Vinyl,
+    Pair(Pair),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Focus,
+    Music,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pair {
+    Mini,
+    Player,
+    Tools(Panel, Side),
+    Notice(Side),
+    Triple,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Player,
+    Panel,
+    Focus,
+    Music,
+    Notice,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Card {
+    pub part: Part,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub r: f64,
+}
+impl Card {
+    fn new(part: Part, x: f64, y: f64, w: f64, h: f64, r: f64) -> Self {
+        Self {
+            part,
+            x,
+            y,
+            w,
+            h,
+            r,
+        }
+    }
+    pub fn span(&self, y: f64) -> Option<(f64, f64)> {
+        let y = y - self.y;
+        if !(0. ..self.h).contains(&y) {
+            return None;
+        }
+        let d = (self.r - y.min(self.h - y)).max(0.);
+        let inset = self.r - (self.r * self.r - d * d).max(0.).sqrt();
+        Some((self.x + inset, self.x + self.w - inset))
+    }
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        self.span(y).is_some_and(|(l, r)| (l..r).contains(&x))
+    }
+    // The old full-width tool layout is drawn at a translation only.
+    pub fn panel_coords(&self, x: f64, y: f64) -> (f64, f64) {
+        (x - self.x + CX - self.w / 2., y - self.y)
+    }
+}
+impl Pair {
+    pub fn cards(self) -> [Option<Card>; 3] {
+        use Part::*;
+        let card = |part, x, y, w, h, r| Some(Card::new(part, x, y, w, h, r));
+        let side = |s| if s == Side::Focus { Focus } else { Music };
+        match self {
+            Self::Mini | Self::Triple => [
+                card(Music, 109., 8., 185., 44., 22.),
+                card(Focus, 301., 8., 102., 44., 22.),
+                (self == Self::Triple).then(|| Card::new(Notice, 92., 61., 328., 72., 24.)),
+            ],
+            Self::Player => [
+                card(Player, 25.5, 12., 296., 172., 29.),
+                card(Focus, 332.5, 12., 154., 172., 29.),
+                None,
+            ],
+            Self::Tools(p, s) => {
+                let h = Shape::for_mode(Mode::Panel(p)).h;
+                [
+                    card(Panel, 0., 8., 392., h, 27.),
+                    card(side(s), 404., 8., 108., h, 27.),
+                    None,
+                ]
+            }
+            Self::Notice(s) => [
+                card(Notice, 32., 9., 309., 81., 25.),
+                card(side(s), 350., 9., 130., 81., 25.),
+                None,
+            ],
+        }
+    }
+    pub fn size(self) -> (f64, f64) {
+        self.cards()
+            .into_iter()
+            .flatten()
+            .fold((0_f64, 0_f64), |(w, h), c| {
+                (w.max(2. * (c.x + c.w - CX)), h.max(c.y + c.h))
+            })
+    }
+}
+
+impl Hub {
+    pub fn layout(&self, mode: Mode, music: bool) -> Layout {
+        match self.style.theme {
+            Theme::Vinyl => return Layout::Vinyl,
+            Theme::Adaptive => (),
+            _ => return Layout::Standard,
+        }
+        let solo = if mode == Mode::Expanded {
+            Layout::Panorama
+        } else {
+            Layout::Standard
+        };
+        if !self.style.duet || self.sharing {
+            return solo;
+        }
+        let focus = self.focus.started;
+        match mode {
+            Mode::Compact if focus && music => Layout::Pair(Pair::Mini),
+            Mode::Expanded if focus && music => Layout::Pair(Pair::Player),
+            Mode::Panel(p) if focus && p != Panel::Focus => {
+                Layout::Pair(Pair::Tools(p, Side::Focus))
+            }
+            Mode::Panel(p) if music && p != Panel::Music => {
+                Layout::Pair(Pair::Tools(p, Side::Music))
+            }
+            Mode::Notice if music && focus => Layout::Pair(Pair::Triple),
+            Mode::Notice if focus => Layout::Pair(Pair::Notice(Side::Focus)),
+            Mode::Notice if music => Layout::Pair(Pair::Notice(Side::Music)),
+            _ => solo,
+        }
+    }
+}
+
+impl Shape {
+    pub fn presented(mode: Mode, layout: Layout) -> Self {
+        let mut s = Self::for_mode(mode);
+        s.layout = layout;
+        (s.w, s.h) = match (layout, mode) {
+            (Layout::Pair(pair), _) => pair.size(),
+            (Layout::Panorama, Mode::Expanded) => (438., 212.),
+            (Layout::Vinyl, Mode::Expanded) => (440., 216.),
+            (Layout::Vinyl, Mode::Compact) => (259., 56.),
+            (Layout::Vinyl, Mode::Notice) => (360., 91.),
+            _ => (s.w, s.h),
+        };
+        s
+    }
+    pub fn transform(self) -> (f64, f64) {
+        match self.layout {
+            Layout::Pair(pair) => {
+                let (w, h) = pair.size();
+                (self.w / w, self.h / h)
+            }
+            _ => (1., 1.),
+        }
+    }
+    pub fn logical(self, x: f64, y: f64) -> (f64, f64) {
+        let (sx, sy) = self.transform();
+        (CX + (x - CX) / sx.max(0.001), y / sy.max(0.001))
+    }
+    pub fn card_at(self, x: f64, y: f64) -> Option<Card> {
+        let Layout::Pair(pair) = self.layout else {
+            return None;
+        };
+        let (x, y) = self.logical(x, y);
+        pair.cards()
+            .into_iter()
+            .flatten()
+            .find(|c| c.contains(x, y))
+    }
+    pub fn panel_coords(self, x: f64, y: f64) -> Option<(f64, f64)> {
+        if matches!(self.layout, Layout::Pair(_)) {
+            let card = self.card_at(x, y).filter(|c| c.part == Part::Panel)?;
+            let (x, y) = self.logical(x, y);
+            Some(card.panel_coords(x, y))
+        } else {
+            Some((x, y))
+        }
+    }
+    pub fn spans(self, y: f64) -> [Option<(f64, f64)>; 3] {
+        if let Layout::Pair(pair) = self.layout {
+            let (sx, sy) = self.transform();
+            pair.cards().map(|c| {
+                c.and_then(|c| c.span(y / sy.max(0.001)))
+                    .map(|(l, r)| (CX + (l - CX) * sx, CX + (r - CX) * sx))
+            })
+        } else {
+            let d = self.half_width(y);
+            [Some((CX - d, CX + d)), None, None]
+        }
+    }
+}
+
+// Positions in logical panel coordinates. The same geometry also drives drag tracking.
+#[derive(Clone, Copy)]
+pub struct PlayerControls {
+    pub center: f64,
+    pub gap: f64,
+    pub y: f64,
+    pub seek_x: f64,
+    pub seek_y: f64,
+    pub seek_w: f64,
+}
+impl PlayerControls {
+    pub fn new(layout: Layout) -> Option<Self> {
+        Some(match layout {
+            Layout::Panorama => Self {
+                center: CX - 219. + 91.,
+                gap: 52.,
+                y: 144.,
+                seek_x: CX - 147.,
+                seek_y: 186.5,
+                seek_w: 294.,
+            },
+            Layout::Vinyl => Self {
+                center: CX - 220. + 321.,
+                gap: 70.,
+                y: 172.,
+                seek_x: CX - 220. + 279.,
+                seek_y: 122.,
+                seek_w: 89.,
+            },
+            Layout::Pair(Pair::Player) => Self {
+                center: 25.5 + 148.,
+                gap: 48.,
+                y: 12. + 134.,
+                seek_x: 25.5 + 23.,
+                seek_y: 12. + 100.,
+                seek_w: 249.,
+            },
+            _ => return None,
+        })
+    }
+    pub fn fraction(self, x: f64) -> f64 {
+        ((x - self.seek_x) / self.seek_w).clamp(0., 1.)
+    }
+    pub fn hit(self, t: &Track, x: f64, y: f64) -> Option<Hit> {
+        if (y - self.seek_y).abs() <= 12.
+            && x >= self.seek_x - 5.
+            && x <= self.seek_x + self.seek_w + 5.
+            && t.seekable()
+        {
+            return Some(Hit::Seek(self.fraction(x)));
+        }
+        if (y - self.y).abs() <= 20. {
+            for (pos, active, hit) in [
+                (self.center - self.gap, t.can_prev, Hit::Previous),
+                (self.center, t.can_pause, Hit::Toggle),
+                (self.center + self.gap, t.can_next, Hit::Next),
+            ] {
+                if active && (x - pos).abs() <= 22. {
+                    return Some(hit);
+                }
+            }
+        }
+        None
+    }
+}
+impl Shape {
+    pub fn fraction(self, x: f64) -> f64 {
+        let (x, _) = self.logical(x, 0.);
+        PlayerControls::new(self.layout).map_or_else(|| super::fraction(x), |p| p.fraction(x))
+    }
+    pub fn player_hit(self, t: &Track, x: f64, y: f64) -> Option<Hit> {
+        let (x, y) = self.logical(x, y);
+        if let Some(p) = PlayerControls::new(self.layout) {
+            if y < 86. && x > CX + 108.
+                || self.layout == Layout::Pair(Pair::Player) && x > 262. && y < 95.
+            {
+                return Some(Hit::Tool(Action::Select(Panel::Music)));
+            }
+            return p.hit(t, x, y);
+        }
+        if y < 73. && x > CX + 109. {
+            return Some(Hit::Tool(Action::Select(Panel::Music)));
+        }
+        super::hit(Mode::Expanded, Some(t), 0, x, y)
+    }
+}
+
+impl super::Ui {
+    pub fn surface_hit(
+        &self,
+        tools: &crate::tools::Tools,
+        mode: Mode,
+        now: f64,
+        x: f64,
+        y: f64,
+    ) -> Option<Hit> {
+        if self.notice.is_some() != (mode == Mode::Notice) {
+            return None;
+        }
+        if !self.allowed || !self.motion.shape.contains(x, y) {
+            return None;
+        }
+        if mode == Mode::Expanded && self.motion.shape.detail < 0.85 {
+            return None;
+        }
+        let shape = self.motion.shape;
+        if let Some(c) = shape.card_at(x, y) {
+            let (lx, ly) = shape.logical(x, y);
+            match c.part {
+                Part::Focus => return Some(Hit::Companion(Side::Focus)),
+                Part::Music => {
+                    let t = self.track(now)?;
+                    if c.h > 100. && (ly - (c.y + c.h - 28.)).abs() < 18. {
+                        let delta = lx - c.x - c.w / 2.;
+                        return match delta {
+                            d if d < -16. && t.can_prev => Some(Hit::Previous),
+                            d if d > 16. && t.can_next => Some(Hit::Next),
+                            d if d.abs() <= 16. && t.can_pause => Some(Hit::Toggle),
+                            _ => None,
+                        };
+                    }
+                    return Some(Hit::Companion(Side::Music));
+                }
+                Part::Notice => return self.notice.as_ref().map(|n| Hit::Open(n.serial)),
+                _ => {}
+            }
+        }
+        if mode == Mode::Notice {
+            return self.notice.as_ref().map(|n| Hit::Open(n.serial));
+        }
+        if let Mode::Panel(panel) = mode {
+            let (tx, ty) = shape.panel_coords(x, y)?;
+            if panel == Panel::Focus
+                && tools.hub.more_cursor.is_none()
+                && shape.layout == Layout::Vinyl
+                && (tx - 348.).hypot(ty - 105.) <= 48.
+            {
+                return Some(Hit::Tool(Action::Button(1)));
+            }
+            return tools.hit(panel, tx, ty).map(Hit::Tool);
+        }
+        if mode == Mode::Summary {
+            return Some(Hit::Tool(Action::Select(Panel::Monitor)));
+        }
+        if mode == Mode::AiSummary {
+            return Some(Hit::Tool(Action::Select(Panel::Usage)));
+        }
+        if let Mode::AiAlert(i) = mode {
+            return Some(Hit::Tool(Action::Select(Panel::Detail(i))));
+        }
+        if let Mode::Live(p) | Mode::Toast(p) = mode {
+            return Some(Hit::Tool(Action::Select(p)));
+        }
+        if mode == Mode::Expanded {
+            return shape.player_hit(self.track(now)?, x, y);
+        }
+        super::hit(
+            mode,
+            self.track(now),
+            self.chat_badge
+                .map(crate::chat::Client::serial)
+                .unwrap_or_default(),
+            x,
+            y,
+        )
+    }
+}

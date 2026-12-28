@@ -224,7 +224,9 @@ export default class Island extends Extension {
     }
 
     _action(kind, arg) {
-        if (kind === 'glass') {
+        if (kind === 'progress') {
+            this._clock.progress(this._allowed() ? arg : '');
+        } else if (kind === 'glass') {
             this._glassSize = arg;
             this._glass(arg);
         } else if (kind === 'keys') {
@@ -402,6 +404,7 @@ export default class Island extends Extension {
         const allowed = this._allowed();
         if (!allowed || Main.messageTray.visible) {
             this._glass('');
+            this._clock.progress('');
             this._clock.cancel();
             this._events.cancel(true);
         }

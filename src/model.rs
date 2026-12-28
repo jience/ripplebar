@@ -1,5 +1,7 @@
 //! Time is in monotonic seconds. No GTK or D-Bus side effects in this module.
 use std::collections::BTreeMap;
+mod layout;
+pub use layout::*;
 
 pub const WIDTH: i32 = 512;
 pub const HEIGHT: i32 = 286;
@@ -284,6 +286,7 @@ impl ClockHover {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Shape {
+    pub layout: Layout,
     pub radius: f64,
     pub w: f64,
     pub h: f64,
@@ -310,6 +313,7 @@ impl Shape {
             Mode::AiAlert(_) => (344., 72.),
         };
         Self {
+            layout: Layout::Standard,
             radius: 28.,
             w,
             h,
@@ -334,7 +338,14 @@ impl Shape {
     }
 
     pub fn contains(&self, x: f64, y: f64) -> bool {
-        y >= 0. && y < self.h && (x - CX).abs() < self.half_width(y) && self.opacity > 0.05
+        y >= 0.
+            && y < self.h
+            && self.opacity > 0.05
+            && self
+                .spans(y)
+                .into_iter()
+                .flatten()
+                .any(|(l, r)| x >= l && x < r)
     }
 }
 
@@ -356,10 +367,9 @@ impl Default for Motion {
 }
 impl Motion {
     pub fn advance(&mut self, mode: Mode, now: f64, animate: bool) -> bool {
-        self.step(mode, now, animate, Effect::None)
+        self.step(Shape::for_mode(mode), now, animate, Effect::None)
     }
-    fn step(&mut self, mode: Mode, now: f64, animate: bool, effect: Effect) -> bool {
-        let goal = Shape::for_mode(mode);
+    fn step(&mut self, goal: Shape, now: f64, animate: bool, effect: Effect) -> bool {
         let dt = (now - self.last).clamp(0., 1. / 24.) * self.speed;
         self.last = now;
         if !animate {
@@ -368,6 +378,7 @@ impl Motion {
             return false;
         }
         let s = &mut self.shape;
+        s.layout = goal.layout;
         let (omega, damping) = match effect {
             Effect::Jelly => (17.0, 1.12),
             Effect::Aurora => (12.5, 1.67),
@@ -408,7 +419,12 @@ impl Motion {
         }
         s.h = s.h.max(0.);
         // Leave space for both 14px shoulders even at the 120% scale limit.
-        s.w = s.w.min(WIDTH as f64 / 1.2 - 28.);
+        let max_width = match s.layout {
+            Layout::Standard => WIDTH as f64 / 1.2 - 28.,
+            Layout::Pair(_) => SURFACE_WIDTH as f64 / 1.2,
+            _ => SURFACE_WIDTH as f64 / 1.2 - 28.,
+        };
+        s.w = s.w.min(max_width);
         s.h = s.h.min(HEIGHT as f64 / 1.2 - 1.);
         moving
     }
@@ -416,6 +432,7 @@ impl Motion {
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Hit {
+    Companion(Side),
     Tool(crate::tools::Action),
     Previous,
     Toggle,
@@ -602,6 +619,14 @@ impl Ui {
         self.drag = None;
     }
     pub fn update(&mut self, now: f64, animate: bool) -> (Mode, bool) {
+        self.update_view(now, animate, None)
+    }
+    pub fn update_view(
+        &mut self,
+        now: f64,
+        animate: bool,
+        hub: Option<&crate::hub::Hub>,
+    ) -> (Mode, bool) {
         if self.ai_alert.is_some_and(|(_, deadline)| now >= deadline) || !self.allowed {
             self.ai_alert = None;
         }
@@ -683,8 +708,15 @@ impl Ui {
             self.indicator = None;
             self.reset();
         }
-        let inline = self.inline_mode(mode);
-        let goal = if inline { Mode::Hidden } else { mode };
+        let layout = hub.map_or(Layout::Standard, |h| {
+            h.layout(mode, self.track(now).is_some())
+        });
+        let inline = self.inline_mode(mode) && !matches!(layout, Layout::Pair(_));
+        let goal = if inline {
+            Shape::for_mode(Mode::Hidden)
+        } else {
+            Shape::presented(mode, layout)
+        };
         let effect = self.clock.pulse.map_or(Effect::None, |p| p.effect);
         let moving = self.motion.step(goal, now, animate && self.allowed, effect);
         self.motion.shape.radius = self.prefs.radius;

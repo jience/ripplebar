@@ -36,6 +36,8 @@ export class Clock {
             this._move = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                 this._move = 0;
                 reposition();
+                if (this._progress)
+                    this.progress(this._fraction);
                 return GLib.SOURCE_REMOVE;
             });
         };
@@ -173,14 +175,17 @@ export class Clock {
 
     _wave(playing) {
         const wave = new St.BoxLayout({style: 'spacing: 2px;'});
+        const tint = this._settings.theme === 'adaptive' ? '#70efcf' :
+            this._settings.theme === 'vinyl' ? '#ff803d' : '#ffb36e';
         const bars = Array.from({length: 5}, () => {
             const bar = new St.Widget({width: 2, height: 14, y_align: Clutter.ActorAlign.CENTER,
-                style: 'background-color: #ffb36e; border-radius: 1px;'});
+                style: 'background-color: ' + tint + '; border-radius: 1px;'});
             bar.set_pivot_point(0.5, 0.5);
             wave.add_child(bar);
             return bar;
         });
-        const dynamic = playing && this._settings.animate && St.Settings.get().enable_animations;
+        const dynamic = playing && this._settings.animate && !this._settings.lightMotion &&
+            St.Settings.get().enable_animations;
         const draw = () => {
             const t = GLib.get_monotonic_time() / 160000;
             for (const [i, bar] of bars.entries())
@@ -193,9 +198,40 @@ export class Clock {
         return wave;
     }
 
+    // This is a sibling of the clock, not a child in its layout. It cannot
+    // change the calendar's natural width or intercept clicks.
+    progress(value) {
+        const fraction = Number(value);
+        if (value === '' || !this._inline || !['music', 'paused'].includes(this._kind) ||
+            !['adaptive', 'vinyl'].includes(this._settings.theme) ||
+            !this._label.mapped || !Number.isFinite(fraction)) {
+            this._progress?.destroy();
+            this._progress = null;
+            this._fill = null;
+            return;
+        }
+        this._fraction = Math.max(0, Math.min(fraction, 1));
+        const [x] = this._label.get_transformed_position();
+        const [width] = this._label.get_transformed_size();
+        const [, y] = this._menu.get_transformed_position();
+        const [, height] = this._menu.get_transformed_size();
+        if (!this._progress) {
+            const color = this._settings.theme === 'vinyl' ? '#ff803d' : '#70efcf';
+            this._progress = new St.Widget({reactive: false, height: 2, clip_to_allocation: true,
+                style: 'background-color: rgba(255,255,255,0.10);', layout_manager: new Clutter.FixedLayout()});
+            this._fill = new St.Widget({reactive: false, height: 2, style: 'background-color: ' + color + ';'});
+            this._progress.add_child(this._fill);
+            Main.uiGroup.add_child(this._progress);
+        }
+        this._progress.set_position(Math.round(x), Math.round(y + height - 2));
+        this._progress.width = width;
+        this._fill.width = Math.round(width * this._fraction);
+    }
+
     update(kind, value) {
         if (!this._left)
             return;
+        this.progress('');
         if (this._waveTick)
             GLib.source_remove(this._waveTick);
         this._waveTick = 0;
@@ -248,6 +284,7 @@ export class Clock {
 
     destroy() {
         this.cancel();
+        this.progress('');
         if (this._move)
             GLib.source_remove(this._move);
         if (this._waveTick)

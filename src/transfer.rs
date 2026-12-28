@@ -127,6 +127,9 @@ unsafe extern "C" fn prepare(source: Ptr, x: f64, y: f64, _: Ptr) -> Ptr {
             return;
         }
         let (x, y) = a.coords(x, y);
+        let Some((x, y)) = a.ui.motion.shape.panel_coords(x, y) else {
+            return;
+        };
         let shelf = &mut a.tools.shelf;
         if shelf.remove_hit(x, y).is_some() {
             return;

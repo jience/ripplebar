@@ -55,19 +55,20 @@ impl View<'_> {
 
     fn files(&self, c: &Canvas) {
         let s = &self.tools.shelf;
+        let (text, dim, accent) = self.panel_ink(CYAN);
         if let Some(path) = s.preview.and_then(|i| s.paths.get(i)) {
             if let Some(pic) = self.tools.hub.thumb.get(path) {
                 c.picture(Some(pic), CX - 68., 44., 136., Picture::Music);
             } else if !s.preview_lines.is_empty() {
-                c.color(WHITE, 0.075);
+                c.color(text, 0.075);
                 c.round(80., 46., 352., 131., 12.);
                 c.fill();
-                c.color(WHITE, 0.9);
+                c.color(text, 0.9);
                 for (i, line) in s.preview_lines.iter().enumerate() {
                     c.text(line, 92., 62. + 19. * i as f64, 328., 12., false);
                 }
             } else {
-                c.color(CYAN, 1.);
+                c.color(accent, 1.);
                 c.centered(
                     path.extension().and_then(|v| v.to_str()).unwrap_or("…"),
                     CX,
@@ -77,7 +78,7 @@ impl View<'_> {
                     true,
                 );
             }
-            c.color(WHITE, 1.);
+            c.color(text, 1.);
             c.centered(&path.to_string_lossy(), CX, 199., 338., 12., false);
             return;
         }
@@ -85,16 +86,16 @@ impl View<'_> {
             if !s.undo.is_empty() {
                 self.actions(c, Panel::Files);
             }
-            c.color(CYAN, 0.065);
+            c.color(accent, 0.065);
             c.round(CX - 166., 51., 332., 104., 19.);
             c.fill();
-            c.color(CYAN, 1.);
+            c.color(accent, 1.);
             c.pill(CX - 1.3, 63., 2.6, 16.);
             c.polygon(&[(CX - 7., 73.), (CX + 7., 73.), (CX, 81.)]);
             c.pill(CX - 11., 84., 22., 2.);
-            c.color(WHITE, 1.);
+            c.color(text, 1.);
             c.centered(tr("拖入文件或文件夹"), CX, 105., 300., 15., true);
-            c.color(DIM, 1.);
+            c.color(dim, 1.);
             if s.feedback.is_empty() {
                 c.centered(
                     tr("拖到其他窗口即可复制，原文件保留"),
@@ -143,8 +144,13 @@ impl View<'_> {
                 "" => ("· · ·", AMBER),
                 _ => (ext.as_str(), (0.98, 0.76, 0.4)),
             };
+            let col = if self.light_panel() {
+                (col.0 * 0.55, col.1 * 0.46, col.2 * 0.58)
+            } else {
+                col
+            };
             c.color(
-                if selected { CYAN } else { WHITE },
+                if selected { accent } else { text },
                 if selected {
                     0.24
                 } else if self.tools.hub.keyboard && self.tools.hub.cursor == slot {
@@ -171,8 +177,14 @@ impl View<'_> {
                     true,
                 );
             }
+            if self.shape.layout == Layout::Vinyl {
+                c.color((0.03, 0.03, 0.035), 1.);
+                c.pill(x + 4., 98., 68., 6.);
+                c.color(AMBER, 0.76);
+                c.pill(x + 9., 102., 58., 1.);
+            }
             if s.pinned.contains(path) || selected {
-                c.color(CYAN, 1.);
+                c.color(accent, 1.);
                 c.text(
                     if s.pinned.contains(path) {
                         "★"
@@ -186,7 +198,7 @@ impl View<'_> {
                     true,
                 );
             }
-            c.color(WHITE, 0.96);
+            c.color(text, 0.96);
             c.text(
                 &path
                     .file_name()
@@ -204,14 +216,14 @@ impl View<'_> {
                 || self.hot == Some(Hit::Tool(Action::Tile(index)))
                 || (self.tools.hub.keyboard && self.tools.hub.cursor == slot)
             {
-                c.color(WHITE, if hot { 1. } else { 0.68 });
+                c.color(text, if hot { 1. } else { 0.68 });
                 c.text("×", x + 59., 64., 16., 14., false);
             }
             unsafe {
                 cairo_restore(c.0);
             }
         }
-        c.color(DIM, 1.);
+        c.color(dim, 1.);
         let count = if s.selected.is_empty() {
             format!("{} {}", s.paths.len(), tr("项"))
         } else {
@@ -231,17 +243,17 @@ impl View<'_> {
         );
         c.color(
             if self.hot == Some(Hit::Tool(Action::Clear)) {
-                WHITE
+                text
             } else {
-                DIM
+                dim
             },
             1.,
         );
         c.centered(tr("清空"), s.clear_center(), 151., 60., 12., false);
         if s.pages() > 1 {
-            c.color(WHITE, if s.page > 0 { 1. } else { 0.35 });
+            c.color(text, if s.page > 0 { 1. } else { 0.35 });
             c.text("‹", CX + 75., 149., 18., 20., false);
-            c.color(DIM, 1.);
+            c.color(dim, 1.);
             c.text(
                 &format!("{}/{}", s.page + 1, s.pages()),
                 CX + 100.,
@@ -250,7 +262,7 @@ impl View<'_> {
                 12.,
                 false,
             );
-            c.color(WHITE, if s.page + 1 < s.pages() { 1. } else { 0.35 });
+            c.color(text, if s.page + 1 < s.pages() { 1. } else { 0.35 });
             c.text("›", CX + 145., 149., 18., 20., false);
         }
         self.actions(c, Panel::Files);

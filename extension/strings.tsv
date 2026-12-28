@@ -199,6 +199,12 @@ API 月预算	API budget	API 月預算	月間予算	월 예산
 流光玻璃	Liquid Glass	流光玻璃	ガラス	글래스
 动态氛围光	Dynamic Aura	動態氛圍光	オーラ	오라
 主题	Theme	主題	テーマ	테마
+自适应	Adaptive	自適應	自動切替	자동 전환
+黑胶	Vinyl	黑膠	レコード	레코드
+双岛并行	Dual islands	雙島並行	デュアル表示	두 개의 아일랜드
+自适应主题下并排显示音乐与专注，通知单独显示。	In Adaptive, show music and focus side by side. Alerts appear separately.	自適應主題下並排顯示音樂與專注，通知獨立顯示。	自動切替では音楽と集中タイマーを並べ、通知は別に表示します。	자동 전환에서 음악과 집중 타이머를 나란히 표시하고 알림은 따로 표시합니다.
+专注中	Focusing	專注中	集中中	집중 중
+已暂停	Paused	已暫停	一時停止	일시 정지
 动画速度（%）	Animation speed (%)	動畫速度（%）	アニメ速度（%）	애니메이션 속도 (%)
 轻量动画	Reduced motion	輕量動畫	動きを減らす	동작 줄이기
 功能	Features	功能	機能	기능

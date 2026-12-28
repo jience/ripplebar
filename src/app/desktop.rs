@@ -63,8 +63,11 @@ impl App {
         h.style.theme = match opt("theme").as_str() {
             "black" => Theme::Black,
             "glass" => Theme::Glass,
-            _ => Theme::Aura,
+            "aura" => Theme::Aura,
+            "vinyl" => Theme::Vinyl,
+            _ => Theme::Adaptive,
         };
+        h.style.duet = flag("duet");
         h.style.lite = flag("lightMotion");
         h.style.spinning = flag("spinCover");
         h.style.speed = num("motionSpeed", 1.).clamp(0.5, 2.);
@@ -380,7 +383,7 @@ impl App {
                 || self.tools.hub.toast.as_ref().is_some_and(|v| v.3 - t > 3.7)
                 || matches!(self.mode, Mode::ChatBadge) && !self.ui.prefs.inline)
     }
-    fn focus_changed(&mut self) {
+    pub(super) fn focus_changed(&mut self) {
         let f = &self.tools.hub.focus;
         let _ = hub::save("focus", &format!("{} {}", f.day, f.total));
         bus::desktop(
@@ -394,6 +397,7 @@ impl App {
         );
     }
     fn on_second(&mut self) {
+        self.send_progress();
         let at = usage::now();
         let h = &mut self.tools.hub;
         h.at = at;
@@ -402,7 +406,8 @@ impl App {
             .entries
             .retain(|e| at.saturating_sub(e.at) < h.history_age);
         h.page(Panel::Inbox, 0);
-        let mut redraw = h.focus.running
+        let mut redraw = matches!(self.ui.motion.shape.layout, Layout::Pair(_))
+            || h.focus.running
             || h.toast.is_some()
             || self.ui.panel.is_some_and(|p| {
                 matches!(

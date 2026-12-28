@@ -127,6 +127,12 @@ pub struct Focus {
     pub dnd: bool,
 }
 impl Focus {
+    pub fn adjust(&mut self, minutes: i64) {
+        self.seconds = self
+            .seconds
+            .saturating_add_signed(minutes.saturating_mul(60))
+            .clamp(1, 6 * 3600);
+    }
     pub fn duration(&self) -> u64 {
         if self.on_break { self.rest } else { self.work }
     }
@@ -237,17 +243,20 @@ impl Feed {
         self.page = 0;
     }
 }
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
     Black,
     Glass,
-    #[default]
     Aura,
+    #[default]
+    Adaptive,
+    Vinyl,
 }
 
 #[derive(Default)]
 pub struct Style {
     pub theme: Theme,
+    pub duet: bool,
     pub speed: f64,
     pub lite: bool,
     pub spinning: bool,
@@ -314,6 +323,7 @@ impl Default for Hub {
             home: "files".into(),
             idle: "auto".into(),
             style: Style {
+                duet: true,
                 speed: 1.,
                 ..Default::default()
             },

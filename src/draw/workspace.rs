@@ -17,7 +17,7 @@ fn tint(p: Panel) -> Rgb {
     }
 }
 impl Canvas {
-    fn stroke(&self, pts: &[(f64, f64)]) {
+    pub(super) fn stroke(&self, pts: &[(f64, f64)]) {
         unsafe {
             cairo_new_path(self.0);
             for &(x, y) in pts {
@@ -26,7 +26,7 @@ impl Canvas {
             cairo_stroke(self.0);
         }
     }
-    fn ring(&self, x: f64, y: f64, r: f64, f: f64, w: f64) {
+    pub(super) fn ring(&self, x: f64, y: f64, r: f64, f: f64, w: f64) {
         if f <= 0. {
             return;
         }
@@ -177,6 +177,11 @@ impl View<'_> {
     }
     pub(super) fn navigation(&self, c: &Canvas, panel: Panel) {
         let hub = &self.tools.hub;
+        let foreground = if self.light_panel() {
+            super::player::INK
+        } else {
+            WHITE
+        };
         let open = hub.more_cursor.is_some();
         for (action, left, width) in hub.navigation() {
             let (label, selected, accent) = match action {
@@ -188,17 +193,24 @@ impl View<'_> {
                 Action::More => (tr("更多"), false, DIM),
                 _ => unreachable!(),
             };
+            let accent = if self.light_panel() {
+                super::player::PURPLE
+            } else if self.shape.layout == Layout::Vinyl {
+                AMBER
+            } else {
+                accent
+            };
             let x = left + width / 2.;
             let hot = self.hot == Some(Hit::Tool(action));
             if selected || hot {
                 c.color(
-                    if selected { accent } else { WHITE },
+                    if selected { accent } else { foreground },
                     if selected { 0.17 } else { 0.08 },
                 );
                 c.pill(left + 2., 8., width - 4., 28.);
             }
             c.color(
-                if selected { accent } else { WHITE },
+                if selected { accent } else { foreground },
                 if selected || hot { 1. } else { 0.72 },
             );
             let inset = if action == Action::More { 14. } else { 0. };
@@ -229,7 +241,7 @@ impl View<'_> {
                 c.color(WHITE, 0.12);
                 c.pill(x - 14., 8., 28., 28.);
             }
-            c.color(WHITE, if hot { 1. } else { 0.69 });
+            c.color(foreground, if hot { 1. } else { 0.69 });
             c.centered(label, x, 21., 28., 18., false);
         }
     }
@@ -259,7 +271,7 @@ impl View<'_> {
         let s = &self.tools.shelf;
         if p == Panel::Files && s.selected.is_empty() {
             if s.undo.is_empty() {
-                c.color(DIM, 0.9);
+                c.color(self.panel_ink(AQUA).1, 0.9);
                 c.centered(tr("点击多选，拖出复制"), CX, 193., 330., 12., false);
             } else {
                 c.color(
@@ -331,7 +343,11 @@ impl View<'_> {
                 cairo_save(c.0);
             }
             if self.animate && !h.style.lite {
-                if let Some((px, py, at)) = h.style.clicked {
+                if let Some((px, py, at)) = h
+                    .style
+                    .clicked
+                    .and_then(|(x, y, t)| self.shape.panel_coords(x, y).map(|(px, py)| (px, py, t)))
+                {
                     let t = (self.time - at) / 0.16;
                     if (x..x + width).contains(&px) && py > 174. && (0. ..1.).contains(&t) {
                         let k = 1. - 0.09 * (t * PI).sin();
@@ -344,8 +360,19 @@ impl View<'_> {
                 }
             }
             let primary = i == 0 && enabled;
+            let light = self.light_panel();
+            let foreground = if light { super::player::INK } else { WHITE };
+            let accent = if light {
+                super::player::PURPLE
+            } else if self.shape.layout == Layout::Vinyl {
+                AMBER
+            } else if p == Panel::Focus && h.style.theme == Theme::Adaptive {
+                super::player::JADE
+            } else {
+                tint(p)
+            };
             c.color(
-                if primary { tint(p) } else { WHITE },
+                if primary { accent } else { foreground },
                 if active {
                     0.26
                 } else if primary {
@@ -354,9 +381,19 @@ impl View<'_> {
                     0.075
                 },
             );
-            c.pill(x + 3., 179., width - 6., 30.);
+            if self.shape.layout == Layout::Vinyl {
+                c.key_cap(x + 4., 179., width - 8., 29., primary);
+            } else {
+                c.pill(x + 3., 179., width - 6., 30.);
+            }
             c.color(
-                if primary { tint(p) } else { WHITE },
+                if primary && self.shape.layout == Layout::Vinyl {
+                    (0.12, 0.09, 0.065)
+                } else if primary {
+                    accent
+                } else {
+                    foreground
+                },
                 if enabled { 1. } else { 0.38 },
             );
             c.centered(
@@ -380,7 +417,13 @@ impl View<'_> {
         let h = &self.tools.hub;
         let f = &h.focus;
         let color = tint(p);
-        if p == Panel::Focus {
+        if self.light_panel() && p == Panel::Focus {
+            self.focus_with_music(c);
+        } else if p == Panel::Focus && self.shape.layout == Layout::Vinyl {
+            self.vinyl_focus(c);
+        } else if p == Panel::Focus && self.tools.hub.style.theme == Theme::Adaptive {
+            self.quiet_focus(c);
+        } else if p == Panel::Focus {
             let color = if f.on_break { MINT } else { AMBER };
             c.glow(146., 105., 130., color, 0.14 * self.glow);
             c.color(color, 0.18);

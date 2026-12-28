@@ -11,6 +11,12 @@ const dir = GLib.dir_make_tmp('island-config-XXXXXX');
 const path = dir + '/config.ini';
 try {
     const fallback = loadConfig(path);
+    check(fallback.theme==='adaptive' && fallback.duet, 'adaptive appearance defaults');
+    for (const theme of ['adaptive','vinyl','black','glass','aura']) {
+        saveConfig({theme,duet:false},path);
+        const values=packet(loadConfig(path)).deepUnpack()[0];
+        check(values.theme.unpack()===theme&&!values.duet.unpack(),'live layout and opt-out '+theme);
+    }
     check(fallback.language==='system' && fallback.aiLayout==='rings' && !fallback.aiSummary && !fallback.aiAlerts, 'new defaults');
     check(resolveLanguage('system','zh_HK.UTF-8')==='zh-TW' && resolveLanguage('system','ja_JP')==='ja' &&
         resolveLanguage('system','de_DE')==='en' && resolveLanguage('zh-CN','en')==='zh-CN','language fallback');

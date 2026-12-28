@@ -78,6 +78,12 @@ try {
     language.selected = 2;
     check(appearance.title === 'Appearance' && controls.title === 'Interaction' && alerts.title === 'Alerts', 'translated tabs');
     check(appearance.children[1].children[0].model[1] === 'B · Stacked', 'translated choices');
+    const theme=appearance.children[1].children.find(row=>row.title==='Theme');
+    const duet=appearance.children[1].children.find(row=>row.title==='Dual islands');
+    check(theme.model.includes('Adaptive')&&theme.model.includes('Vinyl')&&duet.active,'new theme controls');
+    theme.selected=theme.model.indexOf('Vinyl');
+    duet.active=false;
+    check(loadConfig(path).theme==='vinyl'&&!loadConfig(path).duet,'theme settings persist');
     check(loadConfig(path).layout === 'stacked' && loadConfig(path).connector === 'HDMI-2', 'retain configuration');
     const [enabled, manual, used] = ai.children[1].children;
     const [,chatManual,,refresh] = ai.children[2].children;

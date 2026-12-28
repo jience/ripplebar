@@ -310,6 +310,26 @@ unsafe extern "C" fn scroll(_: Ptr, dx: f64, dy: f64, _: Ptr) -> i32 {
             return;
         }
         let dir = if dx + dy > 0. { 1 } else { -1 };
+        let card = a.pointer.and_then(|(x, y)| a.ui.motion.shape.card_at(x, y));
+        if a.mode == Mode::Panel(Panel::Focus)
+            && a.ui.motion.shape.layout == Layout::Vinyl
+            && a.tools.hub.more_cursor.is_none()
+            && a.pointer
+                .is_some_and(|(x, y)| (x - 348.).hypot(y - 105.) <= 48.)
+        {
+            a.tools.hub.focus.adjust(-dir as i64);
+            a.wake();
+            return;
+        }
+        if let Some(card) = card {
+            if card.part == Part::Focus || a.mode == Mode::Notice {
+                return;
+            }
+            if card.part == Part::Music {
+                bus::media_option(a, if dir > 0 { 2 } else { 3 });
+                return;
+            }
+        }
         match a.mode {
             Mode::Panel(p) => a.panel(Some(a.tools.hub.next(p, dir))),
             Mode::Expanded | Mode::Compact => bus::media_option(a, if dir > 0 { 2 } else { 3 }),

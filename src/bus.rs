@@ -777,7 +777,7 @@ pub fn control(a: &mut App, owner: String, id: &str, length: f64, command: Hit) 
                 (f * length * 1e6) as i64,
             )
         }),
-        Hit::Open(_) | Hit::Tool(_) => return,
+        Hit::Open(_) | Hit::Tool(_) | Hit::Companion(_) => return,
     };
     call(
         a.conn,

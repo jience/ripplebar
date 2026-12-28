@@ -72,7 +72,11 @@ impl Covers {
         }
         self.url = url.to_owned();
         self.image = None;
-        if url.is_empty() || url == "demo" {
+        if url == "demo" {
+            self.image = Art::demo();
+            return;
+        }
+        if url.is_empty() {
             return;
         }
         if self.tasks.send(url.to_owned()).is_ok() && !self.waiting {
@@ -89,7 +93,7 @@ unsafe extern "C" fn cover_ready(_: Ptr) -> i32 {
     with(|a| {
         while let Ok((url, bytes)) = a.cover.results.try_recv() {
             if url == a.cover.url {
-                a.cover.image = bytes.as_deref().and_then(Art::decode);
+                a.cover.image = bytes.as_deref().and_then(Art::album);
                 a.tools.hub.style.cover_at = now();
                 a.cover.waiting = false;
                 a.wake();
@@ -122,6 +126,7 @@ pub struct App {
     press: Option<Press>,
     last_track: Option<Track>,
     mask: (i32, i32),
+    mask_layout: Layout,
     ack: Option<u32>,
     indicator_ack: Option<u32>,
     indicator_timer: u32,
@@ -130,6 +135,12 @@ pub struct App {
 }
 
 impl App {
+    fn over_notification(&self) -> bool {
+        self.mode == Mode::Notice
+            && self
+                .pointer
+                .is_some_and(|(x, y)| matches!(self.hit(x, y), Some(Hit::Open(_))))
+    }
     pub fn clock_hover(&mut self, inside: bool, dx: f64) {
         self.ui.clock_hover(
             inside,
@@ -185,7 +196,11 @@ impl App {
         if self.options.standalone {
             return;
         }
-        let (kind, key) = if !self.ui.allowed || !self.ui.prefs.inline || self.ui.clock.active() {
+        let (kind, key) = if !self.ui.allowed
+            || !self.ui.prefs.inline
+            || self.ui.clock.active()
+            || matches!(self.ui.motion.shape.layout, Layout::Pair(_))
+        {
             ("", String::new())
         } else {
             match self.mode {
@@ -237,6 +252,30 @@ impl App {
             bus::compact(self.conn, kind, &key);
         }
         self.header = Some((kind, key));
+        self.send_progress();
+    }
+
+    fn send_progress(&self) {
+        if !matches!(
+            self.tools.hub.style.theme,
+            crate::hub::Theme::Adaptive | crate::hub::Theme::Vinyl
+        ) || !self
+            .header
+            .as_ref()
+            .is_some_and(|(kind, _)| matches!(*kind, "music" | "paused"))
+        {
+            return;
+        }
+        let time = now();
+        let Some(t) = self.ui.track(time).filter(|t| t.length > 0.) else {
+            bus::desktop(self.conn, "progress", "");
+            return;
+        };
+        bus::desktop(
+            self.conn,
+            "progress",
+            &format!("{:.4}", t.elapsed(time) / t.length),
+        );
     }
 
     pub fn panel(&mut self, panel: Option<Panel>) {
@@ -294,7 +333,10 @@ impl App {
         }
     }
     pub fn coords(&self, x: f64, y: f64) -> (f64, f64) {
-        (CX + (x - CX) / self.ui.prefs.scale, y / self.ui.prefs.scale)
+        (
+            CX + (x - SURFACE_CX) / self.ui.prefs.scale,
+            y / self.ui.prefs.scale,
+        )
     }
     pub fn configure(&mut self, prefs: Preferences, online: bool, glow: f64) {
         self.header = None;
@@ -367,7 +409,7 @@ impl App {
             return;
         }
         if self.press.is_some()
-            || (self.pointer.is_some()
+            || (self.over_notification()
                 && self.chat.presenting()
                 && self.ui.notice.as_ref().and_then(Notice::client).is_some())
         {
@@ -507,7 +549,12 @@ impl App {
     fn frame(&mut self) -> bool {
         let at = now();
         self.prepare_desktop(at);
-        let (mode, keep) = self.ui.update(at, self.animate);
+        let old_layout = self.ui.motion.shape.layout;
+        let (mode, keep) = self.ui.update_view(at, self.animate, Some(&self.tools.hub));
+        if old_layout != self.ui.motion.shape.layout || mode != self.mode {
+            self.press = None;
+            self.ui.drag = None;
+        }
         if let Some(track) = self.ui.track(at) {
             self.cover.request(&track.art);
             if self.last_track.as_ref().is_none_or(|last| {
@@ -571,7 +618,7 @@ impl App {
                 (shape.h * scale).round() as i32,
             )
         };
-        if self.mask == size {
+        if self.mask == size && self.mask_layout == shape.layout {
             return;
         }
         if self.tools.hub.style.theme == crate::hub::Theme::Glass || self.mask == (-1, -1) {
@@ -587,14 +634,21 @@ impl App {
             return;
         }
         let rects: Vec<_> = (0..size.1)
-            .map(|y| {
-                let r = (shape.half_width((y as f64 + 0.5) / scale) * scale).round() as i32;
-                Rect {
-                    x: WIDTH / 2 - r,
-                    y,
-                    width: 2 * r,
-                    height: 1,
-                }
+            .flat_map(|y| {
+                shape
+                    .spans((y as f64 + 0.5) / scale)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(move |(l, r)| {
+                        let left = (SURFACE_CX + (l - CX) * scale).round() as i32;
+                        let right = (SURFACE_CX + (r - CX) * scale).round() as i32;
+                        (right > left).then_some(Rect {
+                            x: left,
+                            y,
+                            width: right - left,
+                            height: 1,
+                        })
+                    })
             })
             .collect();
         unsafe {
@@ -603,44 +657,10 @@ impl App {
             cairo_region_destroy(region);
         }
         self.mask = size;
+        self.mask_layout = shape.layout;
     }
     fn hit(&self, x: f64, y: f64) -> Option<Hit> {
-        if !self.ui.allowed || !self.ui.motion.shape.contains(x, y) {
-            return None;
-        }
-        if self.mode == Mode::Expanded && self.ui.motion.shape.detail < 0.85 {
-            return None;
-        }
-        if let Mode::Panel(panel) = self.mode {
-            return self.tools.hit(panel, x, y).map(Hit::Tool);
-        }
-        if self.mode == Mode::Summary {
-            return Some(Hit::Tool(Action::Select(Panel::Monitor)));
-        }
-        if self.mode == Mode::AiSummary {
-            return Some(Hit::Tool(Action::Select(Panel::Usage)));
-        }
-        if let Mode::AiAlert(i) = self.mode {
-            return Some(Hit::Tool(Action::Select(Panel::Detail(i))));
-        }
-        if let Mode::Live(p) | Mode::Toast(p) = self.mode {
-            return Some(Hit::Tool(Action::Select(p)));
-        }
-        if self.mode == Mode::Expanded && y < 73. && x > CX + 109. {
-            return Some(Hit::Tool(Action::Select(Panel::Music)));
-        }
-        hit(
-            self.mode,
-            self.ui.track(now()),
-            self.ui
-                .notice
-                .as_ref()
-                .map(|n| n.serial)
-                .or_else(|| self.ui.chat_badge.map(Client::serial))
-                .unwrap_or_default(),
-            x,
-            y,
-        )
+        self.ui.surface_hit(&self.tools, self.mode, now(), x, y)
     }
     fn paint(&mut self, cr: Ptr) {
         let shape = self.ui.motion.shape;
@@ -648,7 +668,7 @@ impl App {
         let scale = self.ui.prefs.scale;
         unsafe {
             cairo_save(cr);
-            cairo_translate(cr, CX * (1. - scale), 0.);
+            cairo_translate(cr, SURFACE_CX - CX * scale, 0.);
             cairo_scale(cr, scale, scale);
         }
         View {
@@ -680,6 +700,9 @@ impl App {
         if self.mode == Mode::Notice && shape.h >= 20. {
             if let Some(serial) = self.ack.take() {
                 bus::send(self.conn, c"Painted", serial);
+                if self.over_notification() {
+                    bus::desktop(self.conn, "hover", "on");
+                }
             }
         }
         if self.mode == Mode::Indicator && shape.h >= 24. {
@@ -689,6 +712,29 @@ impl App {
         }
     }
     fn act(&mut self, p: Press, action: Hit) {
+        if let Hit::Companion(side) = action {
+            if !self.ui.allowed || !matches!(self.ui.motion.shape.layout, Layout::Pair(_)) {
+                return;
+            }
+            if self.mode == Mode::Notice {
+                if side == Side::Focus && self.tools.hub.focus.started {
+                    self.tools.hub.focus.action(0, crate::usage::now());
+                    self.focus_changed();
+                    self.wake();
+                } else if side == Side::Music && self.ui.track(now()).is_some_and(|t| t.can_pause) {
+                    self.act(p, Hit::Toggle);
+                }
+                return;
+            }
+            if side == Side::Focus {
+                self.panel(Some(Panel::Focus));
+            } else if self.ui.track(now()).is_some() {
+                self.panel(None);
+                self.ui.expanded = true;
+                self.ui.pointer(true, now() - self.ui.prefs.hover);
+            }
+            return;
+        }
         if let Hit::Tool(action) = action {
             if !matches!(
                 self.mode,
@@ -732,7 +778,14 @@ impl App {
         };
         if t.owner != p.owner
             || t.id != p.track_id
-            || !(self.mode == Mode::Expanded || self.mode == Mode::Compact && action == Hit::Toggle)
+            || !(self.mode == Mode::Expanded
+                || self.mode == Mode::Compact && action == Hit::Toggle
+                || matches!(
+                    self.ui.motion.shape.layout,
+                    Layout::Pair(
+                        Pair::Tools(_, Side::Music) | Pair::Notice(Side::Music) | Pair::Triple
+                    )
+                ))
         {
             return;
         }
@@ -754,7 +807,7 @@ impl App {
                     .into();
                     t.position = 0.;
                 }
-                Hit::Open(_) | Hit::Tool(_) => (),
+                Hit::Open(_) | Hit::Tool(_) | Hit::Companion(_) => (),
             }
             t.sampled = at;
             self.ui.demo = Some(t);
@@ -817,11 +870,18 @@ unsafe extern "C" fn paint(_: Ptr, cr: Ptr, _: i32, _: i32, _: Ptr) {
 unsafe extern "C" fn motion(_: Ptr, x: f64, y: f64, _: Ptr) {
     with(|a| {
         let (x, y) = a.coords(x, y);
-        if a.pointer.is_none() && a.ui.notice.is_some() {
-            bus::desktop(a.conn, "hover", "on");
-        }
+        let held = a.over_notification();
         a.pointer = Some((x, y));
-        a.ui.pointer(true, now());
+        if a.over_notification() != held {
+            bus::desktop(a.conn, "hover", if held { "off" } else { "on" });
+        }
+        let over_timer = a.mode == Mode::Compact
+            && a.ui
+                .motion
+                .shape
+                .card_at(x, y)
+                .is_some_and(|c| c.part == Part::Focus);
+        a.ui.pointer(!over_timer, now());
         let cursor = if a.hit(x, y).is_some() {
             c"pointer"
         } else {
@@ -865,7 +925,7 @@ unsafe extern "C" fn drag(_: Ptr, dx: f64, _: f64, _: Ptr) {
     with(|a| {
         if let Some(p) = &a.press {
             if matches!(p.hit, Hit::Seek(_)) {
-                a.ui.drag = Some(fraction(p.start + dx / a.ui.prefs.scale));
+                a.ui.drag = Some(a.ui.motion.shape.fraction(p.start + dx / a.ui.prefs.scale));
                 a.wake();
             }
         }
@@ -878,7 +938,7 @@ unsafe extern "C" fn end(_: Ptr, dx: f64, dy: f64, _: Ptr) {
         };
         a.ui.drag = None;
         let action = if matches!(p.hit, Hit::Seek(_)) {
-            Hit::Seek(fraction(p.start + dx / a.ui.prefs.scale))
+            Hit::Seek(a.ui.motion.shape.fraction(p.start + dx / a.ui.prefs.scale))
         } else if dx.hypot(dy) < 12. {
             p.hit
         } else {
@@ -899,6 +959,14 @@ unsafe extern "C" fn middle_click(_: Ptr, clicks: i32, x: f64, y: f64, _: Ptr) {
     with(|a| {
         let (x, y) = a.coords(x, y);
         if clicks != 1 || a.press.is_some() || !a.ui.motion.shape.contains(x, y) {
+            return;
+        }
+        if a.ui
+            .motion
+            .shape
+            .card_at(x, y)
+            .is_some_and(|c| c.part == Part::Focus)
+        {
             return;
         }
         if let Some(track) = a.ui.middle_click(a.mode, now()) {
@@ -1066,7 +1134,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
         gtk_window_set_title(window, c"RippleBar".as_ptr());
         gtk_window_set_decorated(window, 0);
         gtk_window_set_resizable(window, 0);
-        gtk_window_set_default_size(window, WIDTH, HEIGHT);
+        gtk_window_set_default_size(window, SURFACE_WIDTH, HEIGHT);
         gtk_widget_set_focusable(window, 0);
         gtk_widget_set_focusable(area, 0);
         gtk_widget_add_css_class(window, c"island".as_ptr());
@@ -1133,6 +1201,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
             media: Media::default(),
             mode: Mode::Hidden,
             mask: (-1, -1),
+            mask_layout: Layout::Standard,
             cover: Covers::new(options.online),
             icon: None,
             press: None,

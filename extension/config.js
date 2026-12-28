@@ -7,7 +7,7 @@ export const modules = {files: '文件暂存', focus: '专注计时', inbox: '�
     agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输'};
 
 export const defaults = Object.freeze({
-    theme: 'aura', idle: 'auto', home: 'files', lightMotion: false, motionSpeed: 1, spinCover: false,
+    theme: 'adaptive', duet: true, idle: 'auto', home: 'files', lightMotion: false, motionSpeed: 1, spinCover: false,
     workMinutes: 25, breakMinutes: 5, focusQuiet: false, focusSound: false,
     clipboard: false, clipMinutes: 15, clipExclude: '', screenshots: false, screenshotDir: '', dragWake: true,
     calendar: false, calendarFile: '', history: false, blockApps: '', historyMinutes: 30,
@@ -25,7 +25,7 @@ export const defaults = Object.freeze({
     levels: true, devices: true, summary: false, shortcut: true,
 });
 export const choices = {
-    theme: {black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光'},
+    theme: {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光'},
     idle: {auto: '自动', hidden: '完全隐藏', monitor: '系统监控', ai: 'AI 用量', focus: '专注计时',
         agenda: '日程', transfers: '传输', mix: '轮播已启用的摘要'},
     home: {last: '上次打开的面板', ...modules},

@@ -3,10 +3,13 @@ use crate::chat::Client;
 use crate::i18n::tr;
 use crate::model::*;
 use crate::tools::{Panel, Tools};
+mod duet;
 mod effects;
 mod panels;
+mod player;
 pub mod preview;
 mod usage;
+mod vinyl;
 mod workspace;
 use crate::native::*;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -271,9 +274,9 @@ impl Canvas {
                 let h = gdk_pixbuf_get_height(a.pixbuf) as f64;
                 let sc = 100. / w.min(h);
                 cairo_scale(self.0, sc, sc);
-                gdk_cairo_set_source_pixbuf(
+                cairo_set_source_surface(
                     self.0,
-                    a.pixbuf,
+                    a.surface(),
                     (100. / sc - w) / 2.,
                     (100. / sc - h) / 2.,
                 );
@@ -393,6 +396,10 @@ impl View<'_> {
             return;
         }
         let c = Canvas(ctx);
+        if let Layout::Pair(pair) = s.layout {
+            self.duet(&c, pair);
+            return;
+        }
         unsafe {
             cairo_save(ctx);
             cairo_new_path(ctx);
@@ -418,6 +425,12 @@ impl View<'_> {
             cairo_fill_preserve(ctx);
             cairo_clip(ctx);
             self.material(&c);
+            if s.layout == Layout::Vinyl {
+                self.deck(&c);
+            }
+            if s.layout == Layout::Panorama {
+                self.panorama_backdrop(&c);
+            }
             if let Some(pulse) = self.pulse {
                 effects::paint(&c, pulse, self.time, s);
             }
@@ -434,21 +447,25 @@ impl View<'_> {
                 }
             }
             if let Some(n) = self.notice {
-                let color = self.icon.map_or(BLUE, |i| i.color);
-                let left = CX - 145.;
-                c.glow(left + 20., 33., 78., color, self.glow * 0.8 * s.opacity);
-                let picture = if n.icon == "demo" {
-                    Picture::DemoMessage
+                if s.layout == Layout::Vinyl {
+                    self.vinyl_notice(&c, n);
                 } else {
-                    Picture::Message
-                };
-                c.picture(self.icon, left, 13., 40., picture);
-                c.color(WHITE, 1.);
-                c.text(&n.title, left + 53., 21., 186., 15., true);
-                c.color(WHITE, 0.93);
-                c.text(&n.body, left + 53., 44., 232., 14., false);
-                c.color(DIM, 1.);
-                c.text(tr("刚刚"), CX + 111., 21., 36., 12., false);
+                    let color = self.icon.map_or(BLUE, |i| i.color);
+                    let left = CX - 145.;
+                    c.glow(left + 20., 33., 78., color, self.glow * 0.8 * s.opacity);
+                    let picture = if n.icon == "demo" {
+                        Picture::DemoMessage
+                    } else {
+                        Picture::Message
+                    };
+                    c.picture(self.icon, left, 13., 40., picture);
+                    c.color(WHITE, 1.);
+                    c.text(&n.title, left + 53., 21., 186., 15., true);
+                    c.color(WHITE, 0.93);
+                    c.text(&n.body, left + 53., 44., 232., 14., false);
+                    c.color(DIM, 1.);
+                    c.text(tr("刚刚"), CX + 111., 21., 36., 12., false);
+                }
             } else if let Some(event) = self.indicator {
                 c.indicator(event, self.glow * s.opacity);
             } else if let Mode::Panel(panel) = self.mode {
@@ -471,7 +488,17 @@ impl View<'_> {
                 c.color(accent, s.opacity);
                 c.pill(CX + 56., 16., 7., 7.);
             } else if let Some(t) = self.track {
-                self.music(&c, t);
+                match (self.mode, s.layout) {
+                    (Mode::Expanded, Layout::Panorama) => self.panorama(&c, t),
+                    (Mode::Expanded, Layout::Vinyl) => self.vinyl(&c, t),
+                    (Mode::Compact, Layout::Vinyl) => self.mini_deck(&c, t),
+                    (Mode::Compact, _)
+                        if self.tools.hub.style.theme == crate::hub::Theme::Adaptive =>
+                    {
+                        self.quiet(&c, t)
+                    }
+                    _ => self.music(&c, t),
+                }
             }
             if self.tools.shelf.dragging && self.notice.is_none() && self.indicator.is_none() {
                 c.color((0.13, 0.54, 0.88), 0.94);
@@ -544,36 +571,12 @@ impl View<'_> {
         c.color(WHITE, s.opacity);
         let x = ax + size + mix(12., 11.);
         let wave = CX + s.w / 2. - mix(39., 50.);
-        let title = if t.title.trim().is_empty() {
-            tr("正在播放")
-        } else {
-            &t.title
-        };
+        let title = self.title(t);
         let width = (wave - x - 9.).max(8.);
         let size = mix(14., 18.);
         let y = mix(19., 29.);
-        if motion && t.playing && k > 0.95 && title.chars().count() > 9 {
-            unsafe {
-                let l = pango_cairo_create_layout(c.0);
-                let desc = pango_font_description_from_string(c"Sans Bold".as_ptr());
-                pango_font_description_set_absolute_size(desc, size * 1024.);
-                pango_layout_set_font_description(l, desc);
-                pango_font_description_free(desc);
-                pango_layout_set_single_paragraph_mode(l, 1);
-                pango_layout_set_text(l, string(title).as_ptr(), -1);
-                let (mut w, mut height) = (0, 0);
-                pango_layout_get_pixel_size(l, &mut w, &mut height);
-                let over = (w as f64 - width).max(0.);
-                let travel = ((self.time - style.cover_at) * 26.).rem_euclid(2. * over + 80.);
-                let offset = (over + 40. - (travel - over - 40.).abs() - 20.).clamp(0., over);
-                cairo_save(c.0);
-                c.round(x, y - 16., width, 32., 0.);
-                cairo_clip(c.0);
-                cairo_move_to(c.0, x - offset, y - height as f64 / 2.);
-                pango_cairo_show_layout(c.0, l);
-                cairo_restore(c.0);
-                g_object_unref(l);
-            }
+        if k > 0.95 {
+            self.song_line(c, title, (x, y, width), size, false);
         } else {
             c.text(title, x, y, width, size, true);
         }
@@ -589,26 +592,14 @@ impl View<'_> {
         }
         c.color(DIM, k);
         c.text(
-            if let Some(lyric) = self.tools.hub.lyric(t.elapsed(self.time)) {
-                lyric
-            } else if t.artist.is_empty() {
-                tr("未知艺术家")
-            } else {
-                &t.artist
-            },
+            self.subtitle(t),
             x,
             53.,
             (wave - x - 4.).max(8.),
             13.,
             false,
         );
-        let p = self.drag.unwrap_or_else(|| {
-            if t.length > 0. {
-                t.elapsed(self.time) / t.length
-            } else {
-                0.
-            }
-        });
+        let p = self.fraction(t);
         let y = SEEK_Y;
         let sx = SEEK_X;
         let bar = if self.drag.is_some() || matches!(self.hot, Some(Hit::Seek(_))) {
@@ -625,23 +616,8 @@ impl View<'_> {
             c.pill(sx + SEEK_W * p - 4.5, y - 4.5, 9., 9.);
         }
         c.color(DIM, k);
-        c.text(
-            &timestamp(if t.length > 0. {
-                t.length * p
-            } else {
-                t.elapsed(self.time)
-            }),
-            sx,
-            97.,
-            84.,
-            11.,
-            false,
-        );
-        let end = if t.length > 0. {
-            timestamp(t.length)
-        } else {
-            "--:--".into()
-        };
+        let (start, end) = self.times(t);
+        c.text(&start, sx, 97., 84., 11., false);
         c.text(
             &end,
             sx + SEEK_W - end.len() as f64 * 6.5,
@@ -662,7 +638,11 @@ pub fn thumbnail(art: Option<&Art>, demo: bool) -> String {
     unsafe {
         let surface = cairo_image_surface_create(0, 36, 36);
         let ctx = cairo_create(surface);
-        Canvas(ctx).picture(art, 0., 0., 36., Picture::Sunset);
+        if let Some(pic) = art.filter(|_| demo) {
+            Canvas(ctx).cover(pic, (0., 0., 36., 36.), 7., 0.81);
+        } else {
+            Canvas(ctx).picture(art, 0., 0., 36., Picture::Sunset);
+        }
         let buf = gdk_pixbuf_get_from_surface(surface, 0, 0, 36, 36);
         cairo_destroy(ctx);
         cairo_surface_destroy(surface);
@@ -699,6 +679,7 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
     }
     std::fs::create_dir_all(dir)?;
     let track = Track::demo();
+    let demo_art = Art::demo();
     let notice = Notice::demo();
     let mut tools = Tools::default();
     use crate::hub::Entry;
@@ -753,6 +734,16 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
     for (name, mode) in [
         ("compact", Mode::Compact),
         ("expanded", Mode::Expanded),
+        ("expanded-no-art", Mode::Expanded),
+        ("duet-compact", Mode::Compact),
+        ("duet-player", Mode::Expanded),
+        ("duet-focus", Mode::Panel(Panel::Focus)),
+        ("duet-notice", Mode::Notice),
+        ("duet-three", Mode::Notice),
+        ("vinyl-compact", Mode::Compact),
+        ("vinyl-player", Mode::Expanded),
+        ("vinyl-focus", Mode::Panel(Panel::Focus)),
+        ("vinyl-notice", Mode::Notice),
         ("files", Mode::Panel(Panel::Files)),
         ("files-full", Mode::Panel(Panel::Files)),
         ("files-selected", Mode::Panel(Panel::Files)),
@@ -770,6 +761,10 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("focus-summary", Mode::Live(Panel::Focus)),
         ("ai-rings", Mode::Panel(Panel::Usage)),
         ("ai-list", Mode::Panel(Panel::Usage)),
+        ("duet-ai", Mode::Panel(Panel::Usage)),
+        ("duet-files", Mode::Panel(Panel::Files)),
+        ("vinyl-ai", Mode::Panel(Panel::Usage)),
+        ("vinyl-files", Mode::Panel(Panel::Files)),
         ("ai-detail", Mode::Panel(Panel::Detail(3))),
         ("ai-alert", Mode::AiAlert(3)),
         ("ai-summary", Mode::AiSummary),
@@ -819,7 +814,7 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                 }),
             ];
         }
-        tools.usage.list = name == "ai-list";
+        tools.usage.list = matches!(name, "ai-list" | "duet-ai" | "vinyl-ai");
         tools.hub.more_cursor = name.starts_with("more").then_some(0);
         tools.shelf.selected = if name == "files-selected" {
             tools.shelf.paths.iter().take(2).cloned().collect()
@@ -831,7 +826,15 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                 .map(Into::into)
                 .to_vec();
         }
-        let shape = Shape::for_mode(mode);
+        tools.hub.style.theme = if name.starts_with("vinyl-") {
+            crate::hub::Theme::Vinyl
+        } else {
+            crate::hub::Theme::Adaptive
+        };
+        tools.hub.focus.started = name.starts_with("duet-");
+        let media = matches!(mode, Mode::Compact | Mode::Expanded)
+            || matches!(name, "duet-focus" | "duet-three");
+        let shape = Shape::presented(mode, tools.hub.layout(mode, media));
         let event = Indicator::new(1, name, 68, "Studio Headphones".into());
         let path = dir.join(format!("{name}.png"));
         unsafe {
@@ -844,12 +847,16 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                 tools: &tools,
                 opacity: 1.,
                 shape,
-                track: Some(&track),
-                cover: None,
+                track: media.then_some(&track),
+                cover: if media && name != "expanded-no-art" {
+                    demo_art.as_ref()
+                } else {
+                    None
+                },
                 notice: match name {
                     "wechat" => Some(&hint),
                     "dingtalk" => Some(&ding),
-                    "notification" => Some(&notice),
+                    "notification" | "duet-notice" | "duet-three" | "vinyl-notice" => Some(&notice),
                     _ => None,
                 },
                 chat_badge: match name {

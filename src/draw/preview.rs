@@ -4,7 +4,7 @@ use super::*;
 use std::{fs, io};
 
 const BAR: f64 = 30.;
-const H: f64 = 242.;
+const H: f64 = 278.;
 const FRAMES: usize = 90;
 const SCALE: f64 = 1.5;
 const SPEED: f64 = 25.;
@@ -17,8 +17,8 @@ fn pointer(t: f64) -> (f64, f64) {
     let intro = ease((t - 0.08) / 0.47);
     let player = ease((t - 1.52) / 0.59);
     let exit = ease((t - 2.26) / 0.37);
-    let x = CX + 21. + 145. * (1. - intro) + 33. * player + 112. * exit;
-    let y = 14. + 166. * (1. - intro) + 121. * player + 45. * exit;
+    let x = CX + 21. + 145. * (1. - intro) - 146. * player - 112. * exit;
+    let y = 14. + 166. * (1. - intro) + 159. * player + 81. * exit;
     (x, y)
 }
 
@@ -75,9 +75,19 @@ fn chrome(c: &Canvas, ui: &Ui, mode: Mode, t: f64, label: &str) {
     let time = format!("12月25日  11:08:{:02}", 34 + t.floor() as u32);
     c.text(&time, CX - 57., 14., 146., 13., true);
     if mode == Mode::Compact && ui.prefs.inline {
+        thread_local! {static COVER:Option<Art>=Art::demo();}
         c.glow(CX - 81., 14., 21., AMBER, 0.23);
-        c.picture(None, CX - 90., 6., 18., Picture::Sunset);
-        c.color((1., 0.68, 0.4), 1.);
+        COVER.with(|art| {
+            if let Some(a) = art {
+                c.cover(a, (CX - 90., 6., 18., 18.), 4., 0.81);
+            } else {
+                c.picture(None, CX - 90., 6., 18., Picture::Sunset);
+            }
+        });
+        c.color(super::player::JADE, 1.);
+        if let Some(track) = ui.track(t).filter(|t| t.length > 0.) {
+            c.pill(CX - 57., 28., 115. * track.elapsed(t) / track.length, 2.);
+        }
         unsafe {
             cairo_save(c.0);
             cairo_translate(c.0, CX + 72., 15.);
@@ -147,6 +157,7 @@ fn cursor(c: &Canvas, t: f64) {
 pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let tools = Tools::default();
+    let demo = Art::demo();
     for (key, effect, inline, label) in [
         ("ripple", Effect::Ripple, true, "A   /   水波涟漪"),
         ("aurora", Effect::Aurora, true, "A   /   极光流动"),
@@ -181,7 +192,7 @@ pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
             if i == 63 {
                 ui.pointer(false, t);
             }
-            let mode = ui.update(t, true).0;
+            let mode = ui.update_view(t, true, Some(&tools.hub)).0;
             let path = sub.join(format!("{i:03}.png"));
             unsafe {
                 let surface = cairo_image_surface_create(
@@ -201,7 +212,7 @@ pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
                     opacity: 1.,
                     shape: ui.motion.shape,
                     track: ui.track(t),
-                    cover: None,
+                    cover: demo.as_ref(),
                     notice: None,
                     chat_badge: None,
                     indicator: None,

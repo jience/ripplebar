@@ -66,17 +66,48 @@ pub fn bytes(uri: &str, online: bool) -> Option<Vec<u8>> {
 
 pub struct Art {
     pub pixbuf: Ptr,
+    surface: std::cell::OnceCell<Ptr>,
     pub color: Rgb,
     pub secondary: Rgb,
 }
 impl Drop for Art {
     fn drop(&mut self) {
+        if let Some(surface) = self.surface.take() {
+            unsafe {
+                cairo_surface_destroy(surface);
+            }
+        }
         unsafe { g_object_unref(self.pixbuf) }
     }
 }
 
 impl Art {
+    // Keep the premultiplied Cairo pixels for the current cover. Rebuilding them
+    // for every animation frame is especially expensive for full-width photos.
+    pub fn surface(&self) -> Ptr {
+        *self.surface.get_or_init(|| unsafe {
+            let surface = cairo_image_surface_create(
+                0,
+                gdk_pixbuf_get_width(self.pixbuf),
+                gdk_pixbuf_get_height(self.pixbuf),
+            );
+            let ctx = cairo_create(surface);
+            gdk_cairo_set_source_pixbuf(ctx, self.pixbuf, 0., 0.);
+            cairo_paint_with_alpha(ctx, 1.);
+            cairo_destroy(ctx);
+            surface
+        })
+    }
     pub fn decode(data: &[u8]) -> Option<Self> {
+        Self::decode_scaled(data, 192, 192)
+    }
+    pub fn album(data: &[u8]) -> Option<Self> {
+        Self::decode_scaled(data, 1060, 720)
+    }
+    pub fn demo() -> Option<Self> {
+        Self::album(include_bytes!("sunset.jpg"))
+    }
+    fn decode_scaled(data: &[u8], width: i32, height: i32) -> Option<Self> {
         if data.is_empty() || data.len() > LIMIT {
             return None;
         }
@@ -84,7 +115,7 @@ impl Art {
             // The stream borrows data only for this synchronous decode.
             let stream =
                 g_memory_input_stream_new_from_data(data.as_ptr(), data.len() as isize, NIL);
-            let pixbuf = gdk_pixbuf_new_from_stream_at_scale(stream, 192, 192, 1, NIL, NIL);
+            let pixbuf = gdk_pixbuf_new_from_stream_at_scale(stream, width, height, 1, NIL, NIL);
             g_object_unref(stream);
             if pixbuf.is_null() {
                 return None;
@@ -95,8 +126,9 @@ impl Art {
             let channels = gdk_pixbuf_get_n_channels(pixbuf);
             let pixels = gdk_pixbuf_read_pixels(pixbuf);
             let mut palette = Palette::default();
-            for y in (0..h).step_by(2) {
-                for x in (0..w).step_by(2) {
+            let step = (w.max(h) as usize / 96).max(2);
+            for y in (0..h).step_by(step) {
+                for x in (0..w).step_by(step) {
                     let p = pixels.add((y * stride + x * channels) as usize);
                     if channels == 4 && *p.add(3) < 128 {
                         continue;
@@ -107,6 +139,7 @@ impl Art {
             let (color, secondary) = palette.colors();
             Some(Self {
                 pixbuf,
+                surface: Default::default(),
                 color,
                 secondary,
             })

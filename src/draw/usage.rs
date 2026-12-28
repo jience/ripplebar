@@ -125,14 +125,16 @@ impl Canvas {
 impl View<'_> {
     pub(super) fn usage_overview(&self, c: &Canvas) {
         let u = &self.tools.usage;
+        let (text, dim, accent) = self.panel_ink(PALETTE[2]);
+        let analog = self.shape.layout == Layout::Vinyl;
         if u.records.iter().all(Option::is_none) && u.visible().next().is_some() {
             let n = u.visible().count() as f64;
             for (slot, i) in u.visible().enumerate() {
                 c.mark(CX + (slot as f64 - (n - 1.) / 2.) * 49., 82., 28., i);
             }
-            c.color(WHITE, 1.);
+            c.color(text, 1.);
             c.centered(tr("连接用量来源"), CX, 124., 330., 16., true);
-            c.color(DIM, 1.);
+            c.color(dim, 1.);
             c.centered(
                 tr("在设置中填写用量，或导入本地记录"),
                 CX,
@@ -141,14 +143,14 @@ impl View<'_> {
                 12.,
                 false,
             );
-            c.color(PALETTE[2], 0.22);
+            c.color(accent, 0.22);
             c.pill(CX - 68., 171., 136., 32.);
-            c.color(WHITE, 1.);
+            c.color(text, 1.);
             c.centered(tr("设置"), CX, 186., 132., 13., true);
             return;
         }
         if u.visible().next().is_none() {
-            c.color(DIM, 1.);
+            c.color(dim, 1.);
             c.centered(tr("在设置的 AI 页中启用服务"), CX, 126., 350., 14., false);
         }
         for (slot, i) in u.visible().enumerate() {
@@ -178,16 +180,22 @@ impl View<'_> {
                     }
                 },
             );
-            let color = if rec.is_some() { PALETTE[i] } else { DIM };
+            let color = if rec.is_none() {
+                dim
+            } else if self.light_panel() || analog {
+                accent
+            } else {
+                PALETTE[i]
+            };
             if u.list {
                 let mid = y + h / 2.;
                 if highlight {
-                    c.color(WHITE, 0.075);
+                    c.color(text, 0.075);
                     c.round(x, y, w, h, 12.);
                     c.fill();
                 }
                 c.mark(x + 17., mid, 23., i);
-                c.color(WHITE, 1.);
+                c.color(text, 1.);
                 c.text(NAMES[i], x + 40., mid - 8., 148., 14., true);
                 let caption = match rec {
                     Some(r) if matches!(r.unit, Unit::Weekly | Unit::Session) => {
@@ -199,27 +207,50 @@ impl View<'_> {
                     Some(r) if r.unit != Unit::Manual => r.numbers(),
                     _ => label,
                 };
-                c.color(DIM, 1.);
+                c.color(dim, 1.);
                 c.text(&caption, x + 40., mid + 9., 145., 11.5, false);
-                c.color(WHITE, 0.14);
-                c.pill(268., mid - 2.5, 98., 5.);
-                if let Some(r) = rec {
-                    c.color(color, 1.);
-                    c.pill(268., mid - 2.5, 98. * (r.percent() / 100.).min(1.), 5.);
+                if analog {
+                    let f = rec.map_or(0., |r| r.percent() / 100.);
+                    for k in 0..20 {
+                        c.color(AMBER, if (k as f64) < f * 20. { 1. } else { 0.18 });
+                        c.fill_box(268. + 4.9 * k as f64, mid - 7., 3., 14., 0.8);
+                    }
+                } else {
+                    c.color(text, 0.14);
+                    c.pill(268., mid - 2.5, 98., 5.);
+                    if let Some(r) = rec {
+                        c.color(color, 1.);
+                        c.pill(268., mid - 2.5, 98. * (r.percent() / 100.).min(1.), 5.);
+                    }
                 }
                 c.color(color, 1.);
                 c.centered(&percentage(rec), 397., mid, 61., 13., true);
             } else {
-                c.color(WHITE, if highlight { 0.135 } else { 0.069 });
+                c.color(text, if highlight { 0.135 } else { 0.069 });
                 c.round(x, y, w, h, 16.);
                 c.fill();
                 c.glow(x + 23., y + 23., 56., color, self.glow * 0.16);
                 c.mark(x + 21., y + 26., 19., i);
-                c.color(WHITE, 1.);
+                c.color(text, 1.);
                 c.text(NAMES[i], x + 35., y + 26., 79., 13., true);
-                c.color(DIM, 1.);
+                c.color(dim, 1.);
                 c.text(&label, x + 13., y + 53., 101., 11.5, false);
-                c.meter(x + 139., y + 38., 22., i, rec);
+                if self.light_panel() {
+                    c.color(accent, 0.16);
+                    c.ring(x + 139., y + 38., 22., 1., 3.4);
+                    c.color(accent, 1.);
+                    c.ring(
+                        x + 139.,
+                        y + 38.,
+                        22.,
+                        rec.map_or(0., |r| (r.percent() / 100.).min(1.)),
+                        3.4,
+                    );
+                    c.color(text, 1.);
+                    c.centered(&percentage(rec), x + 139., y + 38., 44., 11., true);
+                } else {
+                    c.meter(x + 139., y + 38., 22., i, rec);
+                }
             }
         }
     }
