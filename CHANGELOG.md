@@ -2,7 +2,15 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.0.0-rc.1...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.1.0...main)
+
+## [1.1.0](https://github.com/jience/ripplebar/releases/tag/v1.1.0) · 2026-12-28
+
+- **Navigation · 导航** — The first three tools stay visible when more than four are enabled. Open More or press M to reach the rest. 工具超过四个时，前三项常驻，其他工具收进「更多」。按 M 也能展开菜单。
+
+- **Adaptive and Vinyl · 自适应与黑胶** — Compact clock progress, panoramic artwork, parallel music and timer cards, separate notifications and an optional record player theme. 时钟进度细线、全幅封面、音乐与专注双岛、独立消息卡片和可选的黑胶主题。
+- **Interaction · 交互** — Click the side card to switch tasks. The gaps between islands let clicks pass through. 点击侧卡切换任务，岛体间的空隙保留给下方窗口。
+- **Upgrades · 升级** — Preserve existing themes and recognize the published RC1 extension during per-user upgrades. 用户级安装可从 RC1 升级，保留已有主题选择和个人配置。
 
 ## [1.0.0-rc.1](https://github.com/jience/ripplebar/releases/tag/v1.0.0-rc.1) · Release candidate · 候选版
 
