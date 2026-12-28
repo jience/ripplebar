@@ -71,8 +71,16 @@ jobs:
           dpkg-deb --info "${packages[0]}"
           sha256sum "${packages[0]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
-          # Only a tagged RC with an explicitly prepared preview note opts into publication.
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+          # The approved stable release needs its own notes and exact package metadata.
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v1.1.0 ]]; then
+            notes="../.github/release-notes/v1.1.0.md"
+            [[ -f "$notes" && -s "$notes" && ! -L "$notes" ]]
+            [[ "${packages[0]}" == island-notch_1.1.0_amd64.deb ]]
+            [[ "$(dpkg-deb -f "${packages[0]}" Version)" == 1.1.0 ]]
+            [[ "$(dpkg-deb -f "${packages[0]}" Architecture)" == amd64 ]]
+            grep -Fq "${packages[0]}" "$notes"
+            cp "$notes" "$GITHUB_REF_NAME.md"
+          elif [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
             notes="../.github/release-previews/$GITHUB_REF_NAME.md"
             if [[ -f "$notes" && -s "$notes" && ! -L "$notes" ]]; then
               cp "$notes" "$GITHUB_REF_NAME.md"
@@ -89,5 +97,6 @@ jobs:
           path: |
             dist/island-notch_*_amd64.deb
             dist/SHA256SUMS
+            dist/v1.1.0.md
             dist/v*-rc.*.md
           if-no-files-found: error

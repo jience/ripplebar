@@ -12,7 +12,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   draft:
-    name: Publish an opted-in preview or create a draft
+    name: Publish v1.1.0, publish an opted-in preview or create a draft
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -35,7 +35,10 @@ jobs:
           package="island-notch_${version/-rc./\~rc.}_amd64.deb"
           flags=(--draft --generate-notes)
           if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
-          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ && -s "$GITHUB_REF_NAME.md" ]]; then
+          if [[ "$GITHUB_REF_NAME" == v1.1.0 ]]; then
+            test -s "$GITHUB_REF_NAME.md"
+            flags=(--latest --notes-file "$GITHUB_REF_NAME.md")
+          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ && -s "$GITHUB_REF_NAME.md" ]]; then
             flags=(--prerelease --latest=false --notes-file "$GITHUB_REF_NAME.md")
           fi
           sha256sum "$package" | diff -u SHA256SUMS -
@@ -53,3 +56,15 @@ jobs:
             --verify-tag \
             --title "RippleBar $GITHUB_REF_NAME — A Dynamic Island for GNOME" \
             "${flags[@]}"
+
+      - name: Check the published v1.1.0 release and download names
+        if: github.ref == 'refs/tags/v1.1.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease \
+            | jq -e '.tagName == "v1.1.0" and .isDraft == false and .isPrerelease == false'
+          gh release download v1.1.0 --repo "$GITHUB_REPOSITORY" --dir verified \
+            --pattern island-notch_1.1.0_amd64.deb --pattern SHA256SUMS
+          cmp dist/SHA256SUMS verified/SHA256SUMS
+          (cd verified && sha256sum --check SHA256SUMS)
