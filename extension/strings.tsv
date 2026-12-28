@@ -62,6 +62,34 @@ B · 双行融合	B · Stacked	B · 雙行	B · 2 行	B · 두 줄
 无法保存配置	Could not save settings	無法儲存設定	設定を保存できません	설정을 저장할 수 없습니다
 全部选项	All settings	全部選項	すべての設定	전체 설정
 AI 用量	AI usage	AI 用量	AI 使用量	AI 사용량
+按服务开启自动获取，原来的手动值会保留。	Enable automatic updates per service. Saved manual values are kept.	按服務啟用自動取得，保留原本的手動值。	サービスごとに自動取得を設定できます。手入力した値は保持されます。	서비스별로 자동 가져오기를 켜세요. 수동 입력값은 유지됩니다.
+自动获取	Automatic updates	自動取得	自動取得	자동 가져오기
+开启时更新 CLI 的 settings.json，关闭时移除接入。	Updates the CLI’s settings.json. Turn off to remove the integration.	開啟時更新 CLI 的 settings.json，關閉時移除整合。	CLI の settings.json を更新します。オフにすると連携を削除します。	CLI의 settings.json을 수정합니다. 끄면 연동을 제거합니다.
+每 5 分钟查询已登录的 Codex CLI，仅显示 Codex 额度。	Check the signed-in CLI every 5 minutes for Codex limits only.	每 5 分鐘查詢已登入的 Codex CLI，僅顯示 Codex 額度。	ログイン済みの CLI で 5 分ごとに Codex の利用枠のみを確認します。	로그인한 CLI에서 5분마다 Codex 한도만 확인합니다.
+接入 Claude Code 状态行，保留原输出。无额度时显示上下文占用。	Connect the Claude Code status line without replacing its output. Show context usage if limits are unavailable.	接入 Claude Code 狀態列，保留原輸出。無額度時顯示上下文用量。	Claude Code のステータス行の表示を維持します。利用枠が取得できない場合はコンテキスト使用率を表示します。	Claude Code 상태 표시줄의 기존 출력을 유지합니다. 한도 정보가 없으면 컨텍스트 사용량을 표시합니다.
+添加 Gemini CLI AfterAgent 钩子，统计本机每日对话轮次。	Add a Gemini CLI AfterAgent hook to count local turns each day.	新增 Gemini CLI AfterAgent 掛鉤，統計本機每日對話輪次。	Gemini CLI の AfterAgent フックで端末上の 1 日の対話回数を記録します。	Gemini CLI AfterAgent 훅으로 이 기기의 일일 대화 횟수를 집계합니다.
+每 5 分钟查询 API 余额。密钥保存在系统密钥环，或使用 DEEPSEEK_API_KEY。	Check the API balance every 5 minutes. Use the system keyring or DEEPSEEK_API_KEY.	每 5 分鐘查詢 API 餘額。金鑰保存在系統鑰匙圈，或使用 DEEPSEEK_API_KEY。	5 分ごとに API 残高を確認します。システムキーリングまたは DEEPSEEK_API_KEY を使用します。	5분마다 API 잔액을 확인합니다. 시스템 키링 또는 DEEPSEEK_API_KEY를 사용하세요.
+每日目标（轮）	Daily goal (turns)	每日目標（輪）	1 日の目標（回）	일일 목표(회)
+无法更新 CLI 配置，请检查 settings.json	Could not update the CLI. Check settings.json	無法更新 CLI 設定，請檢查 settings.json	CLI を更新できません。settings.json を確認してください	CLI 설정을 변경할 수 없습니다. settings.json을 확인하세요
+已接入，重启 CLI 后在下次对话时更新	Connected. Restart the CLI and send a message to update	已接入，重啟 CLI 後於下次對話時更新	連携しました。CLI を再起動し、メッセージを送ると更新されます	연결되었습니다. CLI를 다시 시작하고 메시지를 보내면 갱신됩니다
+保存或更新 API 密钥	Save or update API key	儲存或更新 API 金鑰	API キーを保存または更新	API 키 저장 또는 업데이트
+已存入系统密钥环	Saved to the system keyring	已存入系統鑰匙圈	システムキーリングに保存しました	시스템 키링에 저장했습니다
+保存失败，请检查密钥环和 libsecret-tools	Check your keyring and libsecret-tools	儲存失敗，請檢查鑰匙圈和 libsecret-tools	キーリングと libsecret-tools を確認してください	키링과 libsecret-tools를 확인하세요
+刷新 API 余额	Refresh API balance	重新整理 API 餘額	API 残高を更新	API 잔액 새로 고침
+已更新 API 余额	API balance updated	已更新 API 餘額	API 残高を更新しました	API 잔액이 업데이트되었습니다
+查询失败，请检查 API 密钥和网络	Check your API key and connection	查詢失敗，請檢查 API 金鑰和網路	API キーと接続を確認してください	API 키와 연결을 확인하세요
+等待同步	Waiting for sync	等待同步	同期待ち	동기화 대기 중
+同步失败	Sync failed	同步失敗	同期に失敗	동기화 실패
+上次同步失败	Last sync failed	上次同步失敗	前回の同期に失敗	마지막 동기화 실패
+在设置的 AI 页中开启自动获取	Enable automatic updates in Settings → AI	在設定的 AI 頁中開啟自動取得	設定の AI で自動取得を有効にしてください	설정의 AI에서 자동 가져오기를 켜세요
+在设置的 AI 页中检查连接	Check the connection in Settings → AI	在設定的 AI 頁中檢查連線	設定の AI で接続を確認してください	설정의 AI에서 연결을 확인하세요
+重启 CLI 后发送一条消息	Restart the CLI and send a message	重啟 CLI 後傳送一則訊息	CLI を再起動してメッセージを送ってください	CLI를 다시 시작하고 메시지를 보내세요
+API 余额	API balance	API 餘額	API 残高	API 잔액
+可用余额	Available balance	可用餘額	利用可能残高	사용 가능 잔액
+上下文占用	Context used	上下文用量	コンテキスト	컨텍스트 사용량
+支出额度	Spending limit	支出額度	支出上限	지출 한도
+每日对话轮次	Daily turns	每日對話輪次	本日の対話回数	일일 대화 횟수
+轮	turns	輪	回	회
 从本地用量记录读取。没有记录时可手动填写，不需要在此保存密钥。	Reads local usage records. You can enter percentages manually. No keys are stored here.	讀取本機用量紀錄。也可手動輸入，無須儲存金鑰。	ローカルの記録を読み込みます。手入力も可能です。キーは保存しません。	로컬 기록을 읽습니다. 직접 입력할 수 있으며 키는 저장하지 않습니다.
 概览布局	Overview layout	概覽配置	概要の表示	개요 레이아웃
 A · 列表	A · List	A · 清單	A · リスト	A · 목록

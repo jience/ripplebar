@@ -21,6 +21,10 @@ for file in strings.tsv i18n.js desktop.js clock.js config.js system.js banners.
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            extension.js:1c9d849e5e82783ce19d4a089220b01c5c48efe655b4f009d36cafd5f240f4f7|\
+            config.js:32538029c7eb9538cd932d23b55678e531ba92b96089336a030eda446b3ecf2f|\
+            prefs.js:61da83494402fbce7dd8a725087cdf1b20f163df67f5ccc018be212b405d8335|\
+            strings.tsv:2fafe7585c20c4c0857eb5594f88d0fcb7bc1d5ff0a32d123886b891facaea68|\
             metadata.json:acd6ee9c403962f59399158856aed6aed5ba365ec48a097190455b19c527647c|\
             extension.js:320d0decabcf7a2b88efa2cf520543f97252a39c48e06d70b4513ba5e1ecf11a|\
             clock.js:2f229d6c992604ee1dd643bfaa0000a5a8c18318d1b4c9feb949b4273499f463|\
@@ -62,7 +66,7 @@ for file in strings.tsv i18n.js desktop.js clock.js config.js system.js banners.
 done
 if [[ -L "$dest/island-usage" || ( -e "$dest/island-usage" && ! -f "$dest/island-usage" ) ]] ||
     { [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-usage" &&
-        [[ "$(sha256sum < "$dest/island-usage" | cut -d' ' -f1)" != 0379dd87506ea5b33eafa3519dc5e7a612ba567bf44a21dd259a4b3c2919b4c2 ]]; }; then
+        [[ ! "$(sha256sum < "$dest/island-usage" | cut -d' ' -f1)" =~ ^(0379dd87506ea5b33eafa3519dc5e7a612ba567bf44a21dd259a4b3c2919b4c2|f10fc7289a248ae2daffa401d4acbf36b54c0be840b110d9b45647d38820373a)$ ]]; }; then
     echo "发现未知或已编辑的 island-usage，已保留现有安装。" >&2
     exit 1
 fi

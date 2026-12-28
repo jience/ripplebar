@@ -6,6 +6,28 @@ import vm from 'node:vm';
 const display = {get_monitor_in_fullscreen: () => false};
 const layout = {primaryIndex: 1, panelBox: {height: 32}};
 const main = {layoutManager: layout, sessionMode: {}};
+const timers = new Map(), launches = [];
+let serial = 0;
+const GLib = {
+    FileTest: {IS_EXECUTABLE: 1}, file_test: () => true, SOURCE_CONTINUE: true,
+    timeout_add_seconds(_, seconds, fn) {
+        assert.equal(seconds, 300);
+        timers.set(++serial, fn);
+        return serial;
+    },
+    source_remove: id => timers.delete(id),
+};
+const Gio = {
+    SubprocessFlags: {STDOUT_SILENCE: 1, STDERR_SILENCE: 2},
+    Subprocess: {new(args, flags) {
+        assert.equal(flags, 3);
+        const proc = {args: Array.from(args), wait_finish() {},
+            wait_async(_, done) {this.done = () => done(this, {});},
+            send_signal(signal) {this.signal = signal;}};
+        launches.push(proc);
+        return proc;
+    }},
+};
 const shell = {BlurEffect: class {}, BlurMode: {BACKGROUND: 1}};
 let backdrop;
 class Widget {
@@ -18,7 +40,8 @@ class Widget {
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
     './config.js': {defaults:{},loadConfig(){},packet(){},selectMonitor(){},watchConfig(){}},
     './system.js': {SystemEvents:class{}},'./i18n.js':{translator(){}},
-    'gi://Shell':{default:shell},'gi://St':{default:{Widget}}};
+    'gi://Shell':{default:shell},'gi://St':{default:{Widget}},
+    'gi://GLib':{default:GLib},'gi://Gio':{default:Gio}};
 const context = vm.createContext({global:{display,get_current_time:()=>1}});
 const mod = new vm.SourceTextModule(readFileSync(new URL('../extension/extension.js',import.meta.url),'utf8'),{context});
 await mod.link(async spec=>{
@@ -67,3 +90,32 @@ main.sessionMode.isLocked=false;
 display.get_monitor_in_fullscreen=()=>true;
 assert.ok(!island._allowed());
 console.log('Monitor offsets, scale, primary display changes and blur cleanup passed');
+island.path='/home/test/extension';
+island._usageJobs=new Map();
+island._settings={aiRank:8, ChatGPTEnabled:true, DeepSeekEnabled:true, ClaudeAuto:true, GeminiAuto:true};
+island._syncUsage(false);
+assert.equal(launches.length,0);
+Object.assign(island._settings,{ChatGPTAuto:true,DeepSeekAuto:true,DeepSeekManual:true});
+island._syncUsage(false);
+island._syncUsage(false);
+assert.deepEqual(launches[0].args,['/home/test/extension/island-usage','codex','--auto']);
+assert.equal(timers.size,1);
+timers.get(1)();
+assert.equal(launches.length,1);
+launches[0].done();
+timers.get(1)();
+assert.equal(launches.length,2);
+island._settings.DeepSeekManual=false;
+island._syncUsage(false);
+assert.equal(launches[2].args[1],'deepseek');
+island._settings.ChatGPTEnabled=false;
+island._syncUsage(false);
+assert.equal(launches[1].signal,15);
+assert.equal(timers.size,1);
+island._syncUsage(true);
+assert.equal(launches[2].signal,15);
+assert.equal(timers.size,0);
+island._settings.aiRank=0;
+island._syncUsage(false);
+assert.equal(launches.length,3);
+console.log('Automatic queries, overlapping requests, manual override, privacy and timer cleanup passed');

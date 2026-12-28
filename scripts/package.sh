@@ -29,7 +29,7 @@ Section: gnome
 Priority: optional
 Maintainer: RippleBar local build <island@localhost>
 Depends: gnome-shell (>= 46), gnome-shell (<< 47), gir1.2-adw-1 (>= 1.4), gir1.2-gtk-4.0, libgtk-4-1 (>= 4.12), libglib2.0-0t64, libgdk-pixbuf-2.0-0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0, libc6, libgcc-s1
-Recommends: curl, python3
+Recommends: curl, python3, libsecret-tools
 Description: RippleBar music controls, notifications and file shelf for GNOME 46
  Includes a Rust GTK4 application and a GNOME Shell Wayland extension.
  Enable island@local after logging in again.

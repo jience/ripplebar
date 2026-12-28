@@ -237,7 +237,7 @@ impl Tools {
             return Some(Action::History);
         }
         if panel == Panel::Usage {
-            if self.usage.records.iter().all(Option::is_none) {
+            if !self.usage.configured() {
                 return ((170. ..205.).contains(&y) && (CX - 70. ..CX + 70.).contains(&x))
                     .then_some(Action::Settings);
             }

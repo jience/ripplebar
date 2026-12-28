@@ -671,6 +671,7 @@ unsafe extern "C" fn signal_received(
                 let key = |suffix: &str| string(&format!("{name}{suffix}"));
                 let enabled = key("Enabled");
                 u.services[i].enabled = dict.lookup(&enabled).is_none() || dict.flag(&enabled);
+                u.services[i].auto = dict.flag(&key("Auto")) && !dict.flag(&key("Manual"));
                 u.services[i].manual = dict
                     .flag(&key("Manual"))
                     .then(|| dict.number(&key("Percent"), 0.));

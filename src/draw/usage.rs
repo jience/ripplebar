@@ -15,6 +15,9 @@ fn percentage(r: Option<Record>) -> String {
     r.map_or_else(
         || "—".into(),
         |r| {
+            if r.balance() {
+                return r.numbers();
+            }
             let p = r.percent();
             if p >= 1000. {
                 ">999%".into()
@@ -127,7 +130,7 @@ impl View<'_> {
         let u = &self.tools.usage;
         let (text, dim, accent) = self.panel_ink(PALETTE[2]);
         let analog = self.shape.layout == Layout::Vinyl;
-        if u.records.iter().all(Option::is_none) && u.visible().next().is_some() {
+        if !u.configured() && u.visible().next().is_some() {
             let n = u.visible().count() as f64;
             for (slot, i) in u.visible().enumerate() {
                 c.mark(CX + (slot as f64 - (n - 1.) / 2.) * 49., 82., 28., i);
@@ -136,7 +139,7 @@ impl View<'_> {
             c.centered(tr("连接用量来源"), CX, 124., 330., 16., true);
             c.color(dim, 1.);
             c.centered(
-                tr("在设置中填写用量，或导入本地记录"),
+                tr("在设置的 AI 页中开启自动获取"),
                 CX,
                 149.,
                 360.,
@@ -157,23 +160,22 @@ impl View<'_> {
             let (x, y, w, h) = u.rect(slot);
             let highlight = self.hot == Some(Hit::Tool(Action::Select(Panel::Detail(i))))
                 || self.tools.hub.keyboard && self.tools.hub.cursor == slot;
-            let rec = u.valid(i).map(|mut r| {
-                if self.tools.hub.remaining {
-                    r.used = (r.limit - r.used).max(0.);
-                }
-                r
-            });
+            let rec = u.valid(i).map(|r| r.overview(self.tools.hub.remaining));
             let label = rec.map_or_else(
                 || {
-                    tr(if u.records[i].is_some() {
+                    tr(if u.failed[i] {
+                        "同步失败"
+                    } else if u.records[i].is_some() {
                         "记录已过期"
+                    } else if u.services[i].auto {
+                        "等待同步"
                     } else {
                         "暂无数据"
                     })
                     .to_owned()
                 },
                 |r| {
-                    if self.tools.hub.remaining {
+                    if self.tools.hub.remaining && !r.balance() {
                         tr("剩余").to_owned()
                     } else {
                         r.caption(i)
@@ -198,7 +200,8 @@ impl View<'_> {
                 c.color(text, 1.);
                 c.text(NAMES[i], x + 40., mid - 8., 148., 14., true);
                 let caption = match rec {
-                    Some(r) if matches!(r.unit, Unit::Weekly | Unit::Session) => {
+                    Some(r) if r.balance() || r.unit == Unit::Context => label,
+                    Some(r) if matches!(r.unit, Unit::Weekly | Unit::Session | Unit::Spend) => {
                         format!("{} · {}", label, r.countdown(u.at))
                     }
                     Some(r) if self.tools.hub.remaining => {
@@ -209,6 +212,11 @@ impl View<'_> {
                 };
                 c.color(dim, 1.);
                 c.text(&caption, x + 40., mid + 9., 145., 11.5, false);
+                if let Some(r) = rec.filter(|r| r.balance()) {
+                    c.color(color, 1.);
+                    c.label(&r.numbers(), (244., mid, 178.), 15., true, 2);
+                    continue;
+                }
                 if analog {
                     let f = rec.map_or(0., |r| r.percent() / 100.);
                     for k in 0..20 {
@@ -234,8 +242,16 @@ impl View<'_> {
                 c.color(text, 1.);
                 c.text(NAMES[i], x + 35., y + 26., 79., 13., true);
                 c.color(dim, 1.);
-                c.text(&label, x + 13., y + 53., 101., 11.5, false);
-                if self.light_panel() {
+                let label_width = if rec.is_some_and(Record::balance) {
+                    70.
+                } else {
+                    101.
+                };
+                c.text(&label, x + 13., y + 53., label_width, 11.5, false);
+                if let Some(r) = rec.filter(|r| r.balance()) {
+                    c.color(color, 1.);
+                    c.label(&r.numbers(), (x + 84., y + 52., 77.), 14., true, 2);
+                } else if self.light_panel() {
                     c.color(accent, 0.16);
                     c.ring(x + 139., y + 38., 22., 1., 3.4);
                     c.color(accent, 1.);
@@ -268,8 +284,12 @@ impl View<'_> {
         c.text(NAMES[i], 139., 22., 123., 14., true);
         let Some(r) = u.valid(i) else {
             c.centered(
-                tr(if u.records[i].is_some() {
+                tr(if u.failed[i] {
+                    "同步失败"
+                } else if u.records[i].is_some() {
                     "记录已过期"
+                } else if u.services[i].auto {
+                    "等待同步"
                 } else {
                     "暂无数据"
                 }),
@@ -281,7 +301,13 @@ impl View<'_> {
             );
             c.color(DIM, 1.);
             c.centered(
-                tr("在设置中填写用量，或导入本地记录"),
+                tr(if !u.services[i].auto {
+                    "在设置的 AI 页中开启自动获取"
+                } else if i == 0 || i == 2 {
+                    "重启 CLI 后发送一条消息"
+                } else {
+                    "在设置的 AI 页中检查连接"
+                }),
                 CX,
                 141.,
                 356.,
@@ -292,6 +318,7 @@ impl View<'_> {
         };
         let source = match r.unit {
             Unit::Manual => tr("手动记录").into(),
+            _ if u.failed[i] => tr("上次同步失败").into(),
             _ => {
                 let ago = u.at.saturating_sub(r.updated) / 60;
                 if ago == 0 {
@@ -303,13 +330,19 @@ impl View<'_> {
         };
         c.color(DIM, 1.);
         c.label(&source, (249., 22., 143.), 11.5, false, 2);
-        c.meter(131., 94., 38., i, Some(r));
+        if r.balance() {
+            c.mark(131., 94., 56., i);
+        } else {
+            c.meter(131., 94., 38., i, Some(r));
+        }
         c.color(DIM, 1.);
         c.text(&r.caption(i), 198., 65., 225., 12., false);
         c.color(WHITE, 1.);
         c.text(&r.numbers(), 197., 91., 233., 18., true);
         c.color(PALETTE[i], 1.);
-        let info = if r.reset == 0 {
+        let info = if r.balance() {
+            tr("可用余额").to_owned()
+        } else if !r.has_period() {
             format!("{} {}", tr("已用"), percentage(Some(r)))
         } else {
             format!("{} {}", tr("重置倒计时"), r.countdown(u.at))
@@ -336,7 +369,11 @@ impl View<'_> {
         }
         let total = history.iter().flatten().sum();
         let legend = match r.unit {
-            Unit::Session | Unit::Weekly => format!("{} {:.0}%", tr("峰值"), peak),
+            Unit::Session | Unit::Weekly | Unit::Context | Unit::Spend => {
+                format!("{} {:.0}%", tr("峰值"), peak)
+            }
+            Unit::BalanceCny | Unit::BalanceUsd => format!("{} {}", tr("峰值"), r.amount(peak)),
+            Unit::Turns => format!("{} {}", r.amount(total), tr("轮")),
             Unit::Requests => format!("{} {}", r.amount(total), tr("次请求")),
             _ => r.amount(total),
         };
@@ -401,12 +438,7 @@ impl View<'_> {
             for i in u.visible() {
                 c.mark(x, 20., 20., i);
                 c.color(WHITE, 1.);
-                let shown = u.valid(i).map(|mut r| {
-                    if self.tools.hub.remaining {
-                        r.used = (r.limit - r.used).max(0.);
-                    }
-                    r
-                });
+                let shown = u.valid(i).map(|r| r.overview(self.tools.hub.remaining));
                 c.text(&percentage(shown), x + 14., 20., 50., 12., true);
                 x += 74.;
             }

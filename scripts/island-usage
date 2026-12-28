@@ -1,9 +1,13 @@
 #!/usr/bin/python3
 """Opt-in usage adapters. Only numeric aggregates leave this process for RippleBar."""
 import argparse
+import configparser
 import fcntl
+import http.client
 import json
 import os
+import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -23,26 +27,36 @@ def quantity(value):
     return number.quantize(Decimal('0.000001')).normalize()
 
 
-def save(provider, unit, amount, limit, *, reset=None):
+def state_dir():
+    base = Path(os.environ.get('XDG_STATE_HOME', ''))
+    root = (base if base.is_absolute() else Path.home() / '.local/state') / 'island'
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return root
+
+
+def save(provider, unit, amount, limit, *, reset=None, auto=False):
     now = int(time.time())
     day = now // 86400
     amount, limit = quantity(amount), quantity(limit)
     if limit <= 0:
         raise ValueError('positive limit required')
-    quota = unit in ('weekly', 'session')
+    quota = unit in ('weekly', 'session', 'context', 'spend')
+    balance = unit in ('balance_cny', 'balance_usd')
+    if unit == 'context' or balance:
+        reset = now + 3600  # Freshness deadline, not a provider reset.
     if quota:
         if not isinstance(reset, int) or not now < reset <= now + 32 * 86400 or amount > 100:
             raise ValueError('missing or expired window')
+    elif balance:
+        limit = Decimal(1)  # Absolute amount, never rendered as a percentage.
     elif unit in ('usd', 'cny'):
         month = datetime.fromtimestamp(now, timezone.utc).replace(day=1, hour=0, minute=0, second=0)
         reset = int((month + timedelta(days=32)).replace(day=1).timestamp())
     else:
         reset = (day + 1) * 86400
 
-    base = Path(os.environ.get('XDG_STATE_HOME', ''))
-    root = (base if base.is_absolute() else Path.home() / '.local/state') / 'island'
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    target = root / (PROVIDERS[provider] + '.usage')
+    root = state_dir()
+    target = root / (PROVIDERS[provider] + ('.auto' if auto else '.usage'))
     with (root / '.usage.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         history = {}
@@ -50,10 +64,15 @@ def save(provider, unit, amount, limit, *, reset=None):
         if target.is_file() and not target.is_symlink():
             with target.open(encoding='ascii') as f:
                 fields = f.read(2049).split()
+            # Before the first API response a new Claude session may send only
+            # context data. Do not erase a live quota or its history at startup.
+            if (auto and unit == 'context' and len(fields) >= 6 and fields[0] == 'v1'
+                    and fields[1] in ('weekly', 'session', 'spend') and int(fields[4]) > now):
+                return
             if fields[:2] == ['v1', unit]:
                 if len(fields) < 6:
                     raise ValueError('invalid previous record')
-                if not quota and int(fields[4]) == reset:
+                if not (quota or balance) and int(fields[4]) == reset:
                     total = quantity(quantity(fields[2]) + amount)
                 for field in fields[6:]:
                     stamp, value = field.split('=')
@@ -61,21 +80,47 @@ def save(provider, unit, amount, limit, *, reset=None):
                         history[int(stamp)] = quantity(value)
         # Quota snapshots are not increments. The chart tracks the daily high.
         previous = history.get(day, Decimal(0))
-        history[day] = max(previous, amount) if quota else quantity(previous + amount)
+        if balance:
+            history[day] = amount
+        else:
+            history[day] = max(previous, amount) if quota else quantity(previous + amount)
         parts = ['v1', unit, format(total, 'f'), format(limit, 'f'), str(reset), str(now)]
         parts.extend(f'{d}={history[d]:f}' for d in sorted(history))
         with tempfile.NamedTemporaryFile('w', dir=root, delete=False, encoding='ascii') as f:
             f.write(' '.join(parts) + '\n')
         try:
             os.replace(f.name, target)
+            if auto:
+                target.with_suffix('.failed').unlink(missing_ok=True)
         finally:
             Path(f.name).unlink(missing_ok=True)
 
 
+def codex_command():
+    # GNOME does not source interactive shell startup files. Resolve nvm's node
+    # as well as the npm launcher, without executing any shell configuration.
+    home = Path.home()
+    paths = [Path(p) for p in os.get_exec_path() if os.path.isabs(p)]
+    paths.extend([home / '.local/bin', home / '.npm-global/bin'])
+    nvm = Path(os.environ.get('NVM_DIR') or home / '.nvm') / 'versions/node'
+    if nvm.is_absolute():
+        versions = [p for p in nvm.glob('v*/bin') if all(
+            part.isdigit() for part in p.parent.name[1:].split('.'))]
+        paths.extend(sorted(versions, key=lambda p: tuple(map(int, p.parent.name[1:].split('.'))),
+                            reverse=True))
+    command = shutil.which('codex', path=os.pathsep.join(map(str, paths)))
+    if not command:
+        raise FileNotFoundError('Codex CLI')
+    return command, os.pathsep.join([str(Path(command).parent), *map(str, paths)])
+
+
 def codex_limits():
     """Ask the installed, signed-in CLI for its Codex limits without reading credentials."""
-    with subprocess.Popen(['codex', 'app-server'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, text=True) as proc:
+    command, path = codex_command()
+    env = dict(os.environ, PATH=path)
+    env.pop('DEEPSEEK_API_KEY', None)
+    with subprocess.Popen([command, 'app-server'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True, env=env, cwd=Path.home()) as proc:
         def rpc(method, params, number=None):
             body = {'method': method, 'params': params}
             if number is not None:
@@ -93,18 +138,44 @@ def codex_limits():
             raise TimeoutError()
 
         signal.signal(signal.SIGALRM, timeout)
+        signal.signal(signal.SIGTERM, timeout)
         signal.alarm(20)
         try:
-            rpc('initialize', {'clientInfo': {'name': 'ripplebar', 'version': '1.0'}}, 1)
+            rpc('initialize', {'clientInfo': {'name': 'ripplebar', 'version': '1.1'}}, 1)
             rpc('initialized', {})
             return rpc('account/rateLimits/read', None, 2)
         finally:
             signal.alarm(0)
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
             proc.terminate()
             try:
                 proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 proc.kill()
+
+
+def deepseek_balance():
+    key = os.environ.get('DEEPSEEK_API_KEY', '').strip()
+    if not key:
+        key = subprocess.run(['/usr/bin/secret-tool', 'lookup', 'application', 'ripplebar',
+                              'provider', 'deepseek'], timeout=8, check=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             stdin=subprocess.DEVNULL, text=True).stdout.strip()
+    if not key or not key.isascii() or not key.isprintable() or len(key) > 512:
+        raise ValueError('missing API key')
+    # Fixed HTTPS host. Never forward credentials to redirects or other services.
+    conn = http.client.HTTPSConnection('api.deepseek.com', timeout=10)
+    try:
+        conn.request('GET', '/user/balance', headers={'Authorization': 'Bearer ' + key})
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError('balance unavailable')
+        data = response.read(65537)
+        if len(data) > 65536:
+            raise ValueError('oversized response')
+        return json.loads(data)
+    finally:
+        conn.close()
 
 
 def stdin_json():
@@ -114,7 +185,146 @@ def stdin_json():
     return json.loads(raw)
 
 
+def update_hook(provider, settings, connect):
+    """Only remove exact commands installed by this helper. Never run user commands."""
+    tool = shlex.quote(str(Path(__file__).resolve()))
+    command = f'if [ -x {tool} ]; then {tool} hook {provider}'
+    if provider == 'claude':
+        direct = {'type': 'command', 'command': command + '; fi'}
+        prefix = command + ' --forward; else /bin/cat; fi | (\n'
+        line = settings.get('statusLine')
+        if 'statusLine' not in settings:
+            if connect:
+                settings['statusLine'] = direct
+            return
+        if line == direct:
+            if not connect:
+                del settings['statusLine']
+            return
+        if not isinstance(line, dict) or line.get('type') != 'command':
+            raise ValueError('unsupported status line')
+        current = line['command']
+        if current.startswith(prefix) and current.endswith('\n)'):
+            if not connect:
+                line['command'] = current[len(prefix):-2]
+        elif not current.strip() or 'island-usage' in current:
+            raise ValueError('custom usage integration')
+        elif connect:
+            line['command'] = prefix + current + '\n)'
+        return
+
+    command += "; else echo '{}'; fi"
+    entry = {'hooks': [{'name': 'ripplebar-usage', 'type': 'command', 'command': command}]}
+    if not connect and 'AfterAgent' not in settings.get('hooks', {}):
+        return
+    groups = settings.setdefault('hooks', {}).setdefault('AfterAgent', [])
+    if not isinstance(groups, list):
+        raise ValueError('unsupported hooks')
+    if entry in groups:
+        if not connect:
+            groups.remove(entry)
+            if not groups:
+                del settings['hooks']['AfterAgent']
+                if not settings['hooks']:
+                    del settings['hooks']
+    elif 'ripplebar-usage' in json.dumps(groups) or 'island-usage' in json.dumps(groups):
+        raise ValueError('custom usage integration')
+    elif connect:
+        groups.append(entry)
+
+
+def configure_hook(provider, connect):
+    directory = Path.home() / ('.claude' if provider == 'claude' else '.gemini')
+    if provider == 'claude' and os.environ.get('CLAUDE_CONFIG_DIR'):
+        directory = Path(os.environ['CLAUDE_CONFIG_DIR'])
+    target = directory / 'settings.json'
+    if not directory.is_absolute() or target.is_symlink():
+        raise ValueError('unsupported settings path')
+    if not target.exists() and not connect:
+        return
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+    def read():
+        if not target.exists():
+            return None
+        if not target.is_file() or target.stat().st_size > 2**20:
+            raise ValueError('invalid settings')
+        return target.read_bytes()
+
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError('ambiguous settings')
+        return obj
+
+    before = read()
+    settings = {} if before is None else json.loads(before, object_pairs_hook=unique)
+    if not isinstance(settings, dict):
+        raise ValueError('invalid settings')
+    original = json.dumps(settings, allow_nan=False)
+    update_hook(provider, settings, connect)
+    if original == json.dumps(settings):
+        return
+    data = json.dumps(settings, ensure_ascii=False, indent=2).encode() + b'\n'
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as f:
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+            if target.is_symlink() or read() != before:
+                raise ValueError('concurrent edit')
+            os.replace(f.name, target)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+
+
+def record_hook(provider, payload):
+    # Ignore dormant hooks after a settings reset, provider opt-out or manual override.
+    config = configparser.ConfigParser(interpolation=None, strict=False)
+    base = Path(os.environ.get('XDG_CONFIG_HOME', ''))
+    config.read((base if base.is_absolute() else Path.home() / '.config') / 'island/config.ini')
+    name = PROVIDERS[provider]
+    if not (config.getboolean('Island', name + 'Auto', fallback=False)
+            and config.getboolean('Island', name + 'Enabled', fallback=True)
+            and not config.getboolean('Island', name + 'Manual', fallback=False)
+            and config.getfloat('Island', 'aiRank', fallback=8) > 0):
+        return
+    if provider == 'gemini':
+        target = int(config.getfloat('Island', 'GeminiTarget', fallback=50))
+        save(provider, 'turns', 1, min(10000, max(1, target)), auto=True)
+        return
+    data = json.loads(payload)
+    limits = data.get('rate_limits') or {}
+    for key, unit in [('five_hour', 'session'), ('seven_day', 'weekly'), ('spend_limit', 'spend')]:
+        window = limits.get(key)
+        if window and window.get('used_percentage') is not None and (
+                window.get('resets_at') or 0) > time.time():
+            save(provider, unit, window['used_percentage'], 100, reset=window['resets_at'], auto=True)
+            return
+    # API-key sessions may only have context information. Don't label it as plan usage.
+    if 'context_window' in data:
+        save(provider, 'context', data['context_window']['used_percentage'], 100, auto=True)
+
+
 def collect(args):
+    if args.action in ('connect', 'disconnect'):
+        configure_hook(args.provider, args.action == 'connect')
+        return
+    if args.action == 'deepseek':
+        def timeout(*_):
+            raise TimeoutError()
+        signal.signal(signal.SIGALRM, timeout)
+        signal.alarm(25)
+        try:
+            data = stdin_json() if args.stdin else deepseek_balance()
+        finally:
+            signal.alarm(0)
+        balances = data['balance_infos']
+        if len(balances) != 1 or balances[0]['currency'] not in ('CNY', 'USD'):
+            raise ValueError('ambiguous currency')
+        save('deepseek', 'balance_' + balances[0]['currency'].lower(),
+             balances[0]['total_balance'], 1, auto=args.auto)
+        return
     if args.action == 'claude':
         data = stdin_json()['rate_limits']
         key = 'seven_day' if args.weekly else 'five_hour'
@@ -125,10 +335,12 @@ def collect(args):
         data = stdin_json() if args.stdin else codex_limits()
         limits = (data.get('rateLimitsByLimitId') or {}).get('codex') or data['rateLimits']
         window = limits.get('secondary' if args.weekly else 'primary')
+        if args.auto and not args.weekly and (not window or (window.get('resetsAt') or 0) <= time.time()):
+            window = limits.get('secondary')
         if not window or args.weekly and window.get('windowDurationMins') != 10080:
             raise ValueError('no matching window')
         unit = 'weekly' if window.get('windowDurationMins') == 10080 else 'session'
-        save('chatgpt', unit, window['usedPercent'], 100, reset=window['resetsAt'])
+        save('chatgpt', unit, window['usedPercent'], 100, reset=window['resetsAt'], auto=args.auto)
     elif args.action == 'gemini':
         # A Gemini CLI AfterAgent hook counts turns, not provider-wide API calls.
         save('gemini', 'requests', 1, args.limit)
@@ -149,10 +361,18 @@ def collect(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
+    for name in ['connect', 'disconnect', 'hook']:
+        cmd = sub.add_parser(name)
+        cmd.add_argument('provider', choices=['claude', 'gemini'])
+    cmd.add_argument('--forward', action='store_true', help='pipe unchanged input to the existing Claude status line')
+    cmd = sub.add_parser('deepseek')
+    cmd.add_argument('--stdin', action='store_true')
+    cmd.add_argument('--auto', action='store_true')
     for name in ['claude', 'codex']:
         cmd = sub.add_parser(name)
         cmd.add_argument('--weekly', action='store_true')
     cmd.add_argument('--stdin', action='store_true', help='read the app-server result as JSON')
+    cmd.add_argument('--auto', action='store_true')
     cmd.add_argument('--watch', action='store_true', help='refresh Codex limits every 5 minutes')
     for name in ['gemini', 'tokens', 'add']:
         cmd = sub.add_parser(name)
@@ -162,13 +382,35 @@ def main():
     cmd.add_argument('amount')
     cmd.add_argument('--unit', choices=['requests', 'tokens', 'cny', 'usd'], required=True)
     args = parser.parse_args()
+    errors = (ArithmeticError, OSError, ValueError, KeyError, TypeError, AttributeError,
+              subprocess.SubprocessError, http.client.HTTPException, configparser.Error, RecursionError)
+    if args.action == 'hook':
+        # A failed or disabled collector must never block the user's CLI or replace its output.
+        payload = sys.stdin.buffer.read(8 * 1024 * 1024 + 1)
+        if args.forward and args.provider == 'claude':
+            sys.stdout.buffer.write(payload)
+            shutil.copyfileobj(sys.stdin.buffer, sys.stdout.buffer)
+        if args.provider == 'gemini':
+            print('{}')
+        try:
+            if len(payload) <= 8 * 1024 * 1024:
+                record_hook(args.provider, payload)
+        except errors:
+            pass
+        return 0
     watch = args.action == 'codex' and args.watch
     if watch and args.stdin:
         parser.error('--stdin cannot be combined with --watch')
     while True:
         try:
             collect(args)
-        except (ArithmeticError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        except errors:
+            if getattr(args, 'auto', False):
+                provider = 'ChatGPT' if args.action == 'codex' else 'DeepSeek'
+                try:
+                    (state_dir() / (provider + '.failed')).touch(mode=0o600, exist_ok=False)
+                except OSError:
+                    pass
             print('RippleBar: no valid usage data. Check source, window and limit.', file=sys.stderr)
             if not watch:
                 return 1

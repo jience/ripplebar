@@ -768,6 +768,9 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("ai-detail", Mode::Panel(Panel::Detail(3))),
         ("ai-alert", Mode::AiAlert(3)),
         ("ai-summary", Mode::AiSummary),
+        ("ai-auto", Mode::Panel(Panel::Usage)),
+        ("ai-auto-list", Mode::Panel(Panel::Usage)),
+        ("ai-balance", Mode::Panel(Panel::Detail(3))),
         ("summary", Mode::Summary),
         ("notification", Mode::Notice),
         ("wechat", Mode::Notice),
@@ -814,7 +817,18 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                 }),
             ];
         }
-        tools.usage.list = matches!(name, "ai-list" | "duet-ai" | "vinyl-ai");
+        if name == "ai-auto" {
+            let records = &mut tools.usage.records;
+            records[0].as_mut().unwrap().unit = Unit::Context;
+            records[2].as_mut().unwrap().unit = Unit::Turns;
+            let balance = records[3].as_mut().unwrap();
+            balance.unit = Unit::BalanceCny;
+            balance.limit = 1.;
+            balance.used = 122.48;
+            balance.history[23..]
+                .copy_from_slice(&[130., 129., 128.75, 126., 125., 124., 122.48].map(Some));
+        }
+        tools.usage.list = matches!(name, "ai-list" | "duet-ai" | "vinyl-ai" | "ai-auto-list");
         tools.hub.more_cursor = name.starts_with("more").then_some(0);
         tools.shelf.selected = if name == "files-selected" {
             tools.shelf.paths.iter().take(2).cloned().collect()

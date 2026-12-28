@@ -15,9 +15,10 @@ export const defaults = Object.freeze({
     shortcutKey: '<Super><Shift>i', aiHideEmpty: true, aiRemaining: false, noticeSeconds: 10,
     ...Object.fromEntries(Object.keys(modules).map((name, i) => [name + 'Rank', i + 1])),
     language: 'system', aiLayout: 'rings', aiSummary: false, aiAlerts: false, aiThreshold: 80,
+    GeminiTarget: 50,
     ...Object.fromEntries(providers.flatMap((name, i) => [
         [name + 'Threshold', 0], [name + 'Order', i + 1],
-        [name + 'Enabled', true], [name + 'Manual', false], [name + 'Percent', 0],
+        [name + 'Enabled', true], [name + 'Auto', false], [name + 'Manual', false], [name + 'Percent', 0],
     ])),
     layout: 'inline', effect: 'ripple', clockHover: true,
     connector: '', glow: 0.6, opacity: 1, scale: 1, radius: 28, hover: 150, leave: 400,
@@ -41,7 +42,7 @@ const ranges = {glow: [0, 1], opacity: [0.65, 1], scale: [0.85, 1.2], radius: [8
     eventMinutes: [1, 60], historyMinutes: [1, 120], noticeSeconds: [2, 30],
     ...Object.fromEntries(Object.keys(modules).map(name => [name + 'Rank', [0, 10]])),
     ...Object.fromEntries(providers.flatMap(name => [[name + 'Threshold', [0, 100]], [name + 'Order', [1, 4]]])),
-    hover: [0, 1000], leave: [0, 1500], aiThreshold: [1, 100],
+    hover: [0, 1000], leave: [0, 1500], aiThreshold: [1, 100], GeminiTarget: [1, 10000],
     ...Object.fromEntries(providers.map(name => [name + 'Percent', [0, 100]]))};
 
 function read(path) {

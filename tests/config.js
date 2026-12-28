@@ -11,6 +11,11 @@ const dir = GLib.dir_make_tmp('island-config-XXXXXX');
 const path = dir + '/config.ini';
 try {
     const fallback = loadConfig(path);
+    check(!fallback.ChatGPTAuto && !fallback.ClaudeAuto && !fallback.GeminiAuto &&
+        !fallback.DeepSeekAuto && fallback.GeminiTarget === 50, 'automatic collection is opt-in');
+    saveConfig({GeminiAuto:true,GeminiTarget:12000},path);
+    const ai = packet(loadConfig(path)).deepUnpack()[0];
+    check(ai.GeminiAuto.unpack() && ai.GeminiTarget.unpack()===10000, 'automatic source and daily target');
     check(fallback.theme==='adaptive' && fallback.duet, 'adaptive appearance defaults');
     for (const theme of ['adaptive','vinyl','black','glass','aura']) {
         saveConfig({theme,duet:false},path);

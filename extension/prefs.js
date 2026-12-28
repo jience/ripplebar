@@ -181,61 +181,142 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(devices, 'devices', '耳机切换与电池状态');
 
         const ai = page('AI', 'view-grid-symbolic');
-        const overview = group(ai, 'AI 用量', '从本地用量记录读取。没有记录时可手动填写，不需要在此保存密钥。');
+        const overview = group(ai, 'AI 用量', '按服务开启自动获取，原来的手动值会保留。');
         choose(overview, 'aiLayout', '概览布局');
         toggle(overview, 'aiAlerts', '用量提醒', '跨过阈值时提醒，低于阈值后重新启用。');
         spin(overview, 'aiThreshold', '提醒阈值（%）', 1, 100, 1);
         toggle(overview, 'aiHideEmpty', '隐藏未配置的服务');
         toggle(overview, 'aiRemaining', '概览显示剩余比例');
         const hints = {
-            ChatGPT: '从已登录的 Codex CLI 联网查询额度，仅统计 Codex 用量。',
-            Claude: 'Claude Code · statusLine → island-usage claude',
-            Gemini: 'Gemini CLI · AfterAgent → island-usage gemini --limit 50',
-            DeepSeek: 'API JSON → island-usage tokens deepseek --limit 100000',
+            ChatGPT: '每 5 分钟查询已登录的 Codex CLI，仅显示 Codex 额度。',
+            Claude: '接入 Claude Code 状态行，保留原输出。无额度时显示上下文占用。',
+            Gemini: '添加 Gemini CLI AfterAgent 钩子，统计本机每日对话轮次。',
+            DeepSeek: '每 5 分钟查询 API 余额。密钥保存在系统密钥环，或使用 DEEPSEEK_API_KEY。',
         };
+        const local = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('island-usage');
+        const runUsage = async (args, secret = null) => {
+            try {
+                const flags = Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE;
+                if (secret !== null) {
+                    const child = Gio.Subprocess.new(['/usr/bin/secret-tool', 'store',
+                        '--label=RippleBar DeepSeek', 'application', 'ripplebar', 'provider', 'deepseek'],
+                    flags | Gio.SubprocessFlags.STDIN_PIPE);
+                    await new Promise((resolve, reject) => {
+                        child.communicate_utf8_async(secret, null, (proc, res) => {
+                            try { resolve(proc.communicate_utf8_finish(res)); } catch (e) { reject(e); }
+                        });
+                    });
+                    return child.get_successful();
+                }
+                const path = local.query_exists(null) ? local.get_path() : '/usr/bin/island-usage';
+                const child = Gio.Subprocess.new([path, ...args], flags);
+                return await new Promise((resolve, reject) => {
+                    child.wait_check_async(null, (proc, res) => {
+                        try { resolve(proc.wait_check_finish(res)); } catch (e) { reject(e); }
+                    });
+                });
+            } catch (e) {
+                return false;
+            }
+        };
+        const toast = title => {
+            if (window.visible)
+                window.add_toast(new Adw.Toast({title: t(title)}));
+        };
+        let pendingHooks = 0;
         for (const name of providers) {
             const provider = group(ai, name, hints[name]);
             toggle(provider, name + 'Enabled', '在概览中显示');
+            const key = name + 'Auto';
+            const automatic = new Adw.SwitchRow({active: initial[key]});
+            const hook = name === 'Claude' || name === 'Gemini';
+            localize(() => {
+                automatic.title = t('自动获取');
+                if (hook)
+                    automatic.subtitle = t('开启时更新 CLI 的 settings.json，关闭时移除接入。');
+            });
+            provider.add(automatic);
             const manual = toggle(provider, name + 'Manual', '手动填写', '关闭后读取本地记录，手动值不会自动重置。');
             const percent = spin(provider, name + 'Percent', '已用比例（%）', 0, 100, 1);
             manual.bind_property('active', percent, 'sensitive', GObject.BindingFlags.SYNC_CREATE);
-            if (name === 'ChatGPT') {
+            manual.sensitive = !automatic.active;
+            bindings.push(() => {
+                automatic.active = false;
+                manual.sensitive = true;
+            });
+            automatic.connect('notify::active', async () => {
+                const enabled = automatic.active;
+                if (resetting || enabled === initial[key])
+                    return;
+                automatic.sensitive = false;
+                manual.sensitive = false;
+                pendingHooks++;
+                const action = enabled ? 'connect' : 'disconnect';
+                const ready = !hook || await runUsage([action, name.toLowerCase()]);
+                try {
+                    if (!ready) {
+                        toast('无法更新 CLI 配置，请检查 settings.json');
+                        if (enabled)
+                            return;
+                    }
+                    const changes = {[key]: enabled, [name + 'Manual']: false};
+                    saveConfig(changes);
+                    Object.assign(initial, changes);
+                    manual.active = false;
+                    if (hook && enabled)
+                        toast('已接入，重启 CLI 后在下次对话时更新');
+                } catch (e) {
+                    if (hook && ready)
+                        await runUsage([enabled ? 'disconnect' : 'connect', name.toLowerCase()]);
+                    toast('保存失败，请检查配置文件权限');
+                } finally {
+                    pendingHooks--;
+                    automatic.active = initial[key];
+                    automatic.sensitive = true;
+                    manual.sensitive = !automatic.active;
+                }
+            });
+            if (name === 'Gemini')
+                spin(provider, 'GeminiTarget', '每日目标（轮）', 1, 10000, 1);
+            if (name === 'DeepSeek') {
+                const password = new Adw.PasswordEntryRow({show_apply_button: true});
+                localize(() => { password.title = t('保存或更新 API 密钥'); });
+                password.connect('apply', async () => {
+                    const value = password.text.trim();
+                    password.text = '';
+                    if (value) {
+                        const ok = await runUsage([], value);
+                        toast(ok ? '已存入系统密钥环' : '保存失败，请检查密钥环和 libsecret-tools');
+                    }
+                });
+                provider.add(password);
+            }
+            if (!hook) {
+                const codex = name === 'ChatGPT';
                 const refresh = new Gtk.Button({halign: Gtk.Align.CENTER});
                 let busy = false;
                 const update = () => {
-                    refresh.label = t(busy ? '正在查询…' : '刷新 Codex 额度');
-                    refresh.sensitive = !busy && !manual.active;
+                    refresh.label = t(busy ? '正在查询…' : codex ? '刷新 Codex 额度' : '刷新 API 余额');
+                    refresh.sensitive = !busy && !manual.active && (codex || automatic.active);
                 };
                 localize(update);
                 manual.connect('notify::active', update);
+                automatic.connect('notify::active', update);
                 refresh.connect('clicked', async () => {
-                    if (busy || manual.active)
+                    if (!refresh.sensitive)
                         return;
                     busy = true;
                     update();
-                    let success = false;
-                    try {
-                        const local = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('island-usage');
-                        const path = local.query_exists(null) ? local.get_path() : '/usr/bin/island-usage';
-                        const child = Gio.Subprocess.new([path, 'codex'],
-                            Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
-                        success = await new Promise((resolve, reject) => {
-                            child.wait_check_async(null, (proc, result) => {
-                                try {
-                                    resolve(proc.wait_check_finish(result));
-                                } catch (error) {
-                                    reject(error);
-                                }
-                            });
-                        });
-                    } catch (e) {
-                        // CLI output may contain account data. Only show a generic status.
-                    } finally {
-                        busy = false;
-                        update();
-                    }
-                    if (window.visible)
-                        window.add_toast(new Adw.Toast({title: t(success ? '已更新 Codex 额度' : '查询失败，请检查 Codex CLI、登录状态和网络')}));
+                    const args = [codex ? 'codex' : 'deepseek'];
+                    if (automatic.active)
+                        args.push('--auto');
+                    const success = await runUsage(args);
+                    busy = false;
+                    update();
+                    if (codex)
+                        toast(success ? '已更新 Codex 额度' : '查询失败，请检查 Codex CLI、登录状态和网络');
+                    else
+                        toast(success ? '已更新 API 余额' : '查询失败，请检查 API 密钥和网络');
                 });
                 provider.add(refresh);
             }
@@ -269,8 +350,17 @@ export default class IslandPreferences extends ExtensionPreferences {
         const reset = new Gtk.Button({halign: Gtk.Align.CENTER});
         localize(() => { reset.label = t('恢复默认设置'); });
         reset.connect('clicked', () => {
+            if (pendingHooks)
+                return;
             try {
                 saveConfig(defaults);
+                for (const name of ['Claude', 'Gemini']) {
+                    if (initial[name + 'Auto'])
+                        runUsage(['disconnect', name.toLowerCase()]).then(ok => {
+                            if (!ok)
+                                toast('无法更新 CLI 配置，请检查 settings.json');
+                        });
+                }
                 initial = {...defaults};
                 resetting = true;
                 for (const refresh of bindings)

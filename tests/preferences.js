@@ -54,13 +54,20 @@ try {
     const variables = {
         Gio: {
             SubprocessFlags: Gio.SubprocessFlags,
-            Subprocess: Gio.Subprocess,
+            Subprocess: {new(args, flags) {
+                if (args[0] === '/usr/bin/secret-tool') {
+                    check(!args.join(' ').includes('example-key') && Boolean(flags & Gio.SubprocessFlags.STDIN_PIPE),
+                        'secret only passed through stdin');
+                    return Gio.Subprocess.new(['/usr/bin/cat'], flags);
+                }
+                return Gio.Subprocess.new(args, flags);
+            }},
             File: {new_for_uri: () => ({get_parent: () => ({
                 get_child: () => ({query_exists: () => true, get_path: () => executable}),
             })})},
         },
         Adw: Object.fromEntries(['PreferencesGroup', 'PreferencesPage', 'SwitchRow', 'SpinRow',
-            'ComboRow', 'EntryRow', 'Toast'].map(key => [key, Widget])),
+            'ComboRow', 'EntryRow', 'PasswordEntryRow', 'Toast'].map(key => [key, Widget])),
         Gtk: {Button: Widget, Align: {}, StringList: {new: labels => labels}},
         Gdk: {Display: {get_default: () => ({get_monitors: () => ({get_n_items: () => 0})})}},
         GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, defaults, providers, modules, translator,
@@ -85,8 +92,8 @@ try {
     duet.active=false;
     check(loadConfig(path).theme==='vinyl'&&!loadConfig(path).duet,'theme settings persist');
     check(loadConfig(path).layout === 'stacked' && loadConfig(path).connector === 'HDMI-2', 'retain configuration');
-    const [enabled, manual, used] = ai.children[1].children;
-    const [,chatManual,,refresh] = ai.children[2].children;
+    const [enabled, claudeAuto, manual, used] = ai.children[1].children;
+    const [,chatAuto,chatManual,chatValue,refresh] = ai.children[2].children;
     check(refresh.sensitive && refresh.label === 'Refresh Codex limits', 'opt-in refresh');
     await refresh.signals.get('clicked')();
     check(window.toast.title === 'Codex limits updated' && refresh.sensitive, 'refresh success');
@@ -94,7 +101,38 @@ try {
     await refresh.signals.get('clicked')();
     check(window.toast.title.startsWith('Check the Codex CLI') && refresh.sensitive, 'refresh failure');
     chatManual.active = true;
+    chatValue.value = 86;
     check(!refresh.sensitive, 'manual mode disables online queries');
+    chatAuto.active = true;
+    check(loadConfig(path).ChatGPTAuto && !loadConfig(path).ChatGPTManual &&
+        !chatManual.sensitive && refresh.sensitive && !chatValue.sensitive, 'automatic replaces manual');
+    chatAuto.active = false;
+    check(chatManual.sensitive && loadConfig(path).ChatGPTPercent === 86, 'manual value preserved');
+    const toggleHook = async value => {
+        claudeAuto.active = value;
+        for (let i = 0; !claudeAuto.sensitive && i < 100; i++)
+            await new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            }));
+        check(claudeAuto.sensitive, 'hook operation completed');
+    };
+    await toggleHook(true);
+    check(!claudeAuto.active && !loadConfig(path).ClaudeAuto, 'failed hook restores switch');
+    executable = '/usr/bin/true';
+    await toggleHook(true);
+    check(claudeAuto.active && !manual.sensitive && loadConfig(path).ClaudeAuto, 'hook connected');
+    await toggleHook(false);
+    check(!loadConfig(path).ClaudeAuto && manual.sensitive, 'hook disconnected');
+    const [,deepAuto,,,password,deepRefresh] = ai.children[4].children;
+    password.text = 'example-key';
+    await password.signals.get('apply')();
+    check(password.text === '' && window.toast.title === 'Saved to the system keyring' &&
+        !new TextDecoder().decode(GLib.file_get_contents(path)[1]).includes('example-key'), 'keyring save');
+    check(!deepRefresh.sensitive, 'balance query requires opt-in');
+    deepAuto.active = true;
+    await deepRefresh.signals.get('clicked')();
+    check(window.toast.title==='API balance updated', 'balance refresh');
     check(!used.sensitive && enabled.active, 'manual entry disabled by default');
     manual.active = true;
     used.value = 73;

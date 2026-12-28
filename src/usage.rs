@@ -20,6 +20,11 @@ pub enum Unit {
     Manual,
     Session,
     Weekly,
+    Spend,
+    Context,
+    Turns,
+    BalanceCny,
+    BalanceUsd,
     Requests,
     Tokens,
     Cny,
@@ -49,14 +54,34 @@ impl Record {
     pub fn expired(self, at: u64) -> bool {
         self.reset > 0 && at >= self.reset
     }
+    pub fn balance(self) -> bool {
+        matches!(self.unit, Unit::BalanceCny | Unit::BalanceUsd)
+    }
+    pub fn has_period(self) -> bool {
+        !self.balance() && !matches!(self.unit, Unit::Manual | Unit::Context)
+    }
+    pub fn overview(mut self, remaining: bool) -> Self {
+        if remaining && !self.balance() {
+            self.used = (self.limit - self.used).max(0.);
+        }
+        self
+    }
     pub fn percent(self) -> f64 {
-        self.used / self.limit * 100.
+        if self.balance() {
+            0.
+        } else {
+            self.used / self.limit * 100.
+        }
     }
     pub fn label(self) -> &'static str {
         tr(match self.unit {
             Unit::Manual => "手动记录",
             Unit::Session => "本轮额度",
             Unit::Weekly => "每周额度",
+            Unit::Spend => "支出额度",
+            Unit::Context => "上下文占用",
+            Unit::Turns => "每日对话轮次",
+            Unit::BalanceCny | Unit::BalanceUsd => "API 余额",
             Unit::Requests => "每日目标",
             Unit::Tokens => "Token",
             Unit::Cny | Unit::Usd => "API 月预算",
@@ -64,9 +89,11 @@ impl Record {
     }
     pub fn amount(self, n: f64) -> String {
         match self.unit {
-            Unit::Manual | Unit::Session | Unit::Weekly => format!("{n:.0}%"),
-            Unit::Cny => format!("¥{n:.2}"),
-            Unit::Usd => format!("${n:.2}"),
+            Unit::Manual | Unit::Session | Unit::Weekly | Unit::Spend | Unit::Context => {
+                format!("{n:.0}%")
+            }
+            Unit::Cny | Unit::BalanceCny => format!("¥{n:.2}"),
+            Unit::Usd | Unit::BalanceUsd => format!("${n:.2}"),
             _ if n >= 1e6 => format!("{:.1}M", n / 1e6),
             _ if n >= 1e4 => format!("{:.1}k", n / 1e3),
             _ => format!("{n:.0}"),
@@ -80,7 +107,12 @@ impl Record {
         }
     }
     pub fn numbers(self) -> String {
-        if matches!(self.unit, Unit::Session | Unit::Weekly | Unit::Manual) {
+        if self.balance() {
+            self.amount(self.used)
+        } else if matches!(
+            self.unit,
+            Unit::Session | Unit::Weekly | Unit::Manual | Unit::Spend | Unit::Context
+        ) {
             format!(
                 "{} {}",
                 tr("剩余"),
@@ -106,6 +138,11 @@ impl Record {
         let unit = match fields.next()? {
             "session" => Unit::Session,
             "weekly" => Unit::Weekly,
+            "context" => Unit::Context,
+            "spend" => Unit::Spend,
+            "turns" => Unit::Turns,
+            "balance_cny" => Unit::BalanceCny,
+            "balance_usd" => Unit::BalanceUsd,
             "requests" => Unit::Requests,
             "tokens" => Unit::Tokens,
             "cny" => Unit::Cny,
@@ -122,7 +159,10 @@ impl Record {
             || updated > at + 300
             || reset <= updated
             || reset > updated + 32 * 86400
-            || (matches!(unit, Unit::Session | Unit::Weekly) && (limit != 100. || used > 100.))
+            || (matches!(
+                unit,
+                Unit::Session | Unit::Weekly | Unit::Context | Unit::Spend
+            ) && (limit != 100. || used > 100.))
         {
             return None;
         }
@@ -146,8 +186,10 @@ impl Record {
         })
     }
 }
-fn load(root: &Path, name: &str, at: u64) -> Option<Record> {
-    let path = root.join(format!("{name}.usage"));
+fn load(root: &Path, name: &str, at: u64, auto: bool) -> Option<Record> {
+    let path = root
+        .join(name)
+        .with_extension(if auto { "auto" } else { "usage" });
     let meta = fs::symlink_metadata(&path).ok()?;
     if !meta.is_file() || meta.len() > 2048 {
         return None;
@@ -161,17 +203,24 @@ fn load(root: &Path, name: &str, at: u64) -> Option<Record> {
     if contents.len() > 2048 {
         return None;
     }
-    Record::parse(&contents, at)
+    let record = Record::parse(&contents, at)?;
+    // An old online reading can be stale long before its weekly window resets.
+    if auto && matches!(name, "ChatGPT" | "DeepSeek") && at.saturating_sub(record.updated) >= 3600 {
+        return None;
+    }
+    Some(record)
 }
 #[derive(Clone, Copy)]
 pub struct Service {
     pub enabled: bool,
+    pub auto: bool,
     pub manual: Option<f64>,
 }
 impl Default for Service {
     fn default() -> Self {
         Self {
             enabled: true,
+            auto: false,
             manual: None,
         }
     }
@@ -185,6 +234,7 @@ pub struct Usage {
     pub reset_events: [bool; 4],
     pub services: [Service; 4],
     pub records: [Option<Record>; 4],
+    pub failed: [bool; 4],
     pub list: bool,
     pub summary: bool,
     pub alerts: bool,
@@ -205,13 +255,20 @@ impl Usage {
             )
         }
     }
+    pub fn configured(&self) -> bool {
+        self.records.iter().any(Option::is_some)
+            || self.services.iter().any(|s| s.enabled && s.auto)
+    }
     pub fn visible(&self) -> impl Iterator<Item = usize> + '_ {
         let mut order = [0, 1, 2, 3];
         order.sort_by_key(|&i| self.order[i]);
-        let configured = self.records.iter().any(Option::is_some);
+        let configured = self.configured();
         order.into_iter().filter(move |&i| {
             self.services[i].enabled
-                && (!self.hide_empty || !configured || self.records[i].is_some())
+                && (!self.hide_empty
+                    || !configured
+                    || self.services[i].auto
+                    || self.records[i].is_some())
         })
     }
     pub fn limit(&self, i: usize) -> f64 {
@@ -239,16 +296,22 @@ impl Usage {
         for (i, name) in NAMES.iter().enumerate() {
             let service = self.services[i];
             let previous = self.records[i];
+            self.failed[i] = service.enabled
+                && service.auto
+                && matches!(i, 1 | 3)
+                && root.is_some_and(|p| p.join(name).with_extension("failed").is_file());
             self.records[i] = if !service.enabled {
                 None
             } else if let Some(n) = service.manual {
                 Some(Record::manual(n))
             } else {
-                root.and_then(|path| load(path, name, at))
+                root.and_then(|path| load(path, name, at, service.auto))
             };
-            self.reset_events[i] =
-                service.enabled && previous.is_some_and(|r| !r.expired(last) && r.expired(at));
-            let high = self.valid(i).is_some_and(|r| r.percent() >= self.limit(i));
+            self.reset_events[i] = service.enabled
+                && previous.is_some_and(|r| r.has_period() && !r.expired(last) && r.expired(at));
+            let high = self
+                .valid(i)
+                .is_some_and(|r| !r.balance() && r.percent() >= self.limit(i));
             if self.alerts && high && (!self.above[i] || previous.is_some_and(|r| r.expired(at))) {
                 alert = Some(i);
             }
@@ -261,6 +324,43 @@ impl Usage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn balances_are_absolute_and_never_raise_percentage_or_reset_alerts() {
+        let root = std::env::temp_dir().join(format!("island-auto-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let mut usage = Usage {
+            hide_empty: true,
+            alerts: true,
+            threshold: 80.,
+            ..Usage::default()
+        };
+        usage.services[3].auto = true;
+        fs::write(root.join("DeepSeek.usage"), "v1 tokens 2 100 86400 100").unwrap();
+        assert_eq!(usage.read(Some(&root), 100), None);
+        assert!(usage.configured());
+        assert_eq!(usage.visible().collect::<Vec<_>>(), [3]);
+        assert!(usage.valid(3).is_none());
+        fs::write(
+            root.join("DeepSeek.auto"),
+            "v1 balance_cny 122.48 1 3700 100 0=122.48",
+        )
+        .unwrap();
+        assert_eq!(usage.read(Some(&root), 100), None);
+        let record = usage.valid(3).unwrap();
+        assert_eq!(record.overview(true).numbers(), "¥122.48");
+        assert_eq!(record.history[29], Some(122.48));
+        assert_eq!(usage.read(Some(&root), 3700), None);
+        assert!(!usage.reset_events[3]);
+        assert!(usage.valid(3).is_none());
+        usage.services[3].auto = false;
+        usage.services[1].auto = true;
+        fs::write(root.join("ChatGPT.auto"), "v1 weekly 99 100 604800 100").unwrap();
+        assert_eq!(usage.read(Some(&root), 3700), None);
+        assert!(usage.valid(1).is_none());
+        assert_eq!(usage.valid(3).unwrap().unit, Unit::Tokens);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn expires_and_keeps_gaps() {
         let r = Record::parse("v1 cny 24 30 880000 864000 8=5.5 10=2", 864000).unwrap();

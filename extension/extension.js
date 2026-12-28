@@ -24,6 +24,7 @@ export default class Island extends Extension {
             throw new Error('Island requires GNOME 46 on Wayland');
 
         this._signals = [];
+        this._usageJobs = new Map();
         this._settings = defaults;
         this._injections = new InjectionManager();
         this._events = new SystemEvents(
@@ -193,12 +194,53 @@ export default class Island extends Extension {
             return;
         const locked = Main.sessionMode.isLocked || Main.sessionMode.isGreeter;
         const paused = sharing || locked;
+        this._syncUsage(paused);
         if (this._desktop.paused !== paused) {
             this._desktop.pause(paused);
             this._sendDesktop('sharing', sharing ? '1' : '0');
         }
         if (locked)
             this._sendDesktop('lock');
+    }
+
+    _syncUsage(paused) {
+        // CLI hooks are event driven. Only the two network sources need a timer.
+        const settings = this._settings;
+        for (const [name, source] of [['ChatGPT', 'codex'], ['DeepSeek', 'deepseek']]) {
+            const enabled = !paused && settings.aiRank > 0 && settings[name + 'Enabled'] &&
+                settings[name + 'Auto'] && !settings[name + 'Manual'];
+            const job = this._usageJobs.get(name);
+            if (job && !enabled) {
+                GLib.source_remove(job.timer);
+                job.child?.send_signal(15);
+                this._usageJobs.delete(name);
+            } else if (!job && enabled) {
+                const state = {child: null};
+                const query = () => {
+                    if (state.child)
+                        return GLib.SOURCE_CONTINUE;
+                    try {
+                        const local = this.path + '/island-usage';
+                        const exe = GLib.file_test(local, GLib.FileTest.IS_EXECUTABLE) ? local : '/usr/bin/island-usage';
+                        state.child = Gio.Subprocess.new([exe, source, '--auto'],
+                            Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+                        state.child.wait_async(null, (proc, result) => {
+                            try {
+                                proc.wait_finish(result);
+                            } finally {
+                                state.child = null;
+                            }
+                        });
+                    } catch (e) {
+                        state.child = null;
+                    }
+                    return GLib.SOURCE_CONTINUE;
+                };
+                state.timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 300, query);
+                this._usageJobs.set(name, state);
+                query();
+            }
+        }
     }
 
     _startDesktop() {
@@ -412,6 +454,7 @@ export default class Island extends Extension {
     }
 
     _detach() {
+        this._syncUsage(true);
         this._desktop?.destroy();
         this._glass('');
         this._stopDrag();
