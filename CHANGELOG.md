@@ -4,6 +4,11 @@
 
 ## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.2.0...main)
 
+- **Appearance · 外观** — Live previews, named presets, cover accents, system light/dark themes and independent per-display sizes. 实时预览、外观方案、封面取色、明暗主题和分屏尺寸。
+- **Interaction · 交互** — Smoother panel, cover and dual-island transitions. Restore all ten navigation rows and preserve timer changes during configuration updates. 优化面板、封面与双岛过渡，恢复十项导航排序，调整外观不再重置待启动的计时。
+- **AI usage · AI 用量** — Dual quota windows, sync status, refresh all and separate DeepSeek balance alerts in CNY and USD. 双额度窗口、同步状态、一键刷新与分币种低余额提醒。
+- **Integration · 集成** — Coalesced input regions, experimental GNOME 47/48 support and version-independent release workflows. 合并输入区域，实验性适配 GNOME 47/48，发布流程自动识别标签版本。
+
 ## [1.2.0](https://github.com/jience/ripplebar/releases/tag/v1.2.0) · 2026-12-28
 
 - **Automatic updates · 自动获取** — Turn on each service separately in Settings → AI. Existing manual values and imports are preserved. 在「设置 → AI」中按服务开启自动获取，保留原有手动值和导入记录。

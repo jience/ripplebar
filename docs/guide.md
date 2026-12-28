@@ -91,7 +91,9 @@ Under **Appearance → Interface size**, choose **Compact (100%)**, **Comfortabl
 
 **Fit to display** temporarily limits the island to 90% of the display width and 85% of the height below the top bar. Turning it off removes the margins. The island still fits the screen, and the saved percentages do not change.
 
-**Adaptive** is the default for new installations. Existing theme selections are preserved. Under **Appearance → Theme** select Adaptive or Vinyl to try the new layouts.
+**Adaptive** is the default for new installations. In **Appearance → Theme and appearance**, pick a scene in the live preview. It uses the native renderer with sample data. Pick a theme and choose the album artwork, theme default or a custom `#RRGGBB` accent. Colors are adjusted for legibility. With **Follow system appearance** enabled, the default system style uses your light theme and the dark preference uses your dark theme.
+
+Under **My presets**, enter a new name and press Enter. Apply or delete the selected preset with the corresponding button. Presets contain only visual settings and never overwrite per-display sizes, credentials or privacy preferences. Enable **Reduced motion** to skip secondary animations.
 
 - A thin line shows playback progress when duration is known. Hover over the clock for full-width artwork with the title and controls on a shaded background. Missing artwork falls back to a gradient.
 - With **Dual islands** enabled, concurrent playback and focus sessions appear side by side. Click the timer to switch to focus controls, then click the cover to return to playback. Other tools show a running timer or player alongside the panel.
@@ -155,7 +157,11 @@ The Claude and Gemini switches edit the user's CLI `settings.json` files, preser
 
 DeepSeek uses the system keyring through `secret-tool` from `libsecret-tools`. Disabling updates keeps the key. Remove it with `secret-tool clear application ripplebar provider deepseek`. Locking the screen or sharing it with privacy enabled pauses Codex and DeepSeek polling. Retry failed requests with the refresh buttons. Online readings expire after one hour or at the reported reset, whichever comes first. CLI hooks record events independently while their service is enabled.
 
-Choose AI or rotating summaries under **Appearance → Idle display**. Click the trend chart to switch between 7 and 30 days. Data before collection started cannot be recovered. Per-service thresholds override the global value (default 80%). A threshold of zero inherits the global setting. Enabling alerts also signals when a recorded window expires. Missing records remain unknown. RippleBar does not sign you in.
+Use **↻** on the overview or **Refresh all** in preferences to query connected Codex and DeepSeek sources. Claude and Gemini refresh on the next CLI event. The dot shows the last sync status and the time shows the age of the sample. Five-hour and weekly limits appear together when both are reported in the same automatic update. Details show time to reset for each window. History and percentage alerts use the primary window.
+
+Turn on **Usage alerts** and set a low-balance amount under **DeepSeek**. CNY and USD use separate thresholds. Zero disables that currency. A successful reading at or below the threshold triggers an alert, which rearms after the balance rises above it.
+
+Choose AI or rotating summaries under **Appearance → Idle display**. Click the trend chart to switch between 7 and 30 days. Data before collection started cannot be recovered. Per-service percentage thresholds override the global value (default 80%). A threshold of zero inherits the global setting. Enabling alerts also signals when a recorded window expires. Missing records remain unknown. RippleBar does not sign you in.
 
 Turn off **Automatic updates** to use local records or select **Manual entry**. Manual values stay until changed. With manual entry off, **Refresh Codex limits** also supports a one-time query.
 

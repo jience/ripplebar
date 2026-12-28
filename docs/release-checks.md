@@ -1,6 +1,6 @@
-# RippleBar 1.2 · Release checks / 发布验收
+# RippleBar · Release checks / 发布验收
 
-**Release / 正式版** `1.2.0` · Ubuntu 24.04 amd64 · GNOME Shell 46 · Wayland
+**Primary target / 主要目标** Ubuntu 24.04 amd64 · GNOME Shell 46 · Wayland
 
 ## Local checks / 本地检查
 
@@ -14,9 +14,11 @@ G_DEBUG=fatal-warnings cargo test --locked --offline
 for file in extension/*.js; do node --check --input-type=module < "$file" || exit 1; done
 for file in tests/{banners,config,desktop,preferences,system}.js; do gjs -m "$file" || exit 1; done
 python3 tests/usage.py
+/usr/bin/python3 tests/release.py
 node --experimental-vm-modules tests/clock.mjs
 node --experimental-vm-modules tests/extension.mjs
 bash scripts/package.sh
+gjs -m tests/preview.js
 bash tests/gtk-smoke.sh
 ```
 
@@ -24,6 +26,9 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 最后一项使用独立的临时配置和虚拟显示器，还需在真实 Wayland 会话检查定位。
 
 ## Live GNOME session / 真机测试
+
+- [ ] Repeat the clock, calendar, grouped notification fallback, media keys, preferences and multi-display checks on GNOME 47 and 48 before promoting their experimental support. GNOME 47 和 48 仍需分别实测时钟、日历、分组通知回退、多媒体键、设置与多屏。
+- [ ] Verify live preview, custom colors, day/night switching, saved presets, AI dual windows and low balance alerts. 验证实时预览、取色、明暗切换、外观方案、双额度和低余额提醒。
 
 Record the GNOME version, display layout and results. Use either a user install or a DEB. Do not mix them. For a user install run `bash scripts/update.sh`, save your work, sign out and back in. Keep the backup path printed by the updater.
 记录桌面版本、显示布局及结果。已有用户级安装请运行 `bash scripts/update.sh`，记下备份路径，保存工作后注销并重新登录。请勿混装 DEB。
@@ -46,9 +51,9 @@ Record the GNOME version, display layout and results. Use either a user install 
 
 ## Release / 发布
 
-**v1.2.0** is approved for publication as Latest. The tag must match Cargo.toml, include `.github/release-notes/v1.2.0.md` and pass CI, including GTK startup. The workflow verifies the package, publishes the release, then downloads and checks the public assets. Other stable tags still create drafts for manual review.
+**Stable release opt-in.** A `vX.Y.Z` tag must match Cargo.toml. Adding a matching `.github/release-notes/<tag>.md` to the tagged commit opts into automatic publication as Latest. Include the tag and exact DEB filename in the reviewed notes. Missing notes produce a draft. Empty, symlinked or mismatched notes fail packaging. The workflow tests GTK, checks the DEB metadata and checksums, then downloads and verifies the published files. Version bumps require no workflow changes.
 
-**v1.2.0** 已获正式发布授权。标签必须与 Cargo.toml 一致，提交中需包含 `.github/release-notes/v1.2.0.md`。CI 和 GTK 启动检查通过后，工作流校验安装包、发布为 Latest，并重新下载安装包和校验文件检查。其他正式版标签仍创建草稿，供人工审核。
+**正式版按标签发布。** `vX.Y.Z` 标签必须与 Cargo.toml 一致。在打标签的提交中加入 `.github/release-notes/<标签>.md` 即选择自动发布为 Latest，说明中须包含标签和准确的 DEB 文件名。未提供说明时保留草稿，空文件、符号链接或内容不匹配则停止。工作流执行 GTK 启动测试、包元数据与校验和检查，发布后重新下载验证。无需逐版修改工作流。
 
 **Public preview opt-in.** A tag matching `vX.Y.Z-rc.N` publishes a pre-release after CI if the tagged commit includes a nonempty `.github/release-previews/<tag>.md`. Review that file before pushing. This path leaves the latest stable release unchanged.
 

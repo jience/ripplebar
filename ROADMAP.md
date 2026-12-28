@@ -4,7 +4,7 @@ These are proposed priorities, with no promised release dates. See the [changelo
 
 以下是计划方向，不代表发布日期承诺。已发布功能见[更新日志](CHANGELOG.md)。
 
-## 1.2.0 · Desktop validation · 桌面验证
+## Desktop validation · 桌面验证
 
 Current priorities include checking automatic AI updates with real accounts and testing Adaptive and Vinyl on multi-monitor desktops. See the [live release checks](docs/release-checks.md).
 
@@ -19,7 +19,7 @@ Current priorities include checking automatic AI updates with real accounts and 
 
 ## Exploring · 待评估
 
-- **More GNOME versions** — test each Shell release on a live desktop before adding it to the compatibility list. 扩展 GNOME 适配范围，逐个版本实测后再宣布支持。
+- **GNOME 47 and 48** — experimental on Wayland. Verify both on live desktops before marking them stable. Wayland 实验性适配已接入，逐个版本实测后再标记稳定支持。
 - **Calendar sync** — expand recurring events and sync completed tasks. 展开重复日程，支持待办完成状态同步。
 
 ## Help choose · 参与选择

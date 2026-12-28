@@ -84,6 +84,8 @@ Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **More → A
 
 Turn on **Automatic updates** for the services you use. Track Claude Code and Codex limits, daily Gemini CLI turns and your DeepSeek API balance. Manual values and imported records stay available. [Connect a service](docs/guide.md#ai-usage)
 
+The development build shows both five-hour and weekly limits when available. Click **↻** to refresh, or set a DeepSeek low-balance alert in **Settings → AI**.
+
 <p align="center">
   <img src="docs/assets/daily/ai-auto.png" width="560" alt="AI usage overview with sample Claude context, Codex limits, Gemini turns and DeepSeek balance">
 </p>
@@ -169,6 +171,8 @@ To try the ripple effect with a sample track after a DEB install, run `island --
 
 RippleBar 1.2 defaults to **Adaptive**. Hover over the GNOME clock to see your player's artwork fill the island. A gradient appears when artwork is unavailable. Existing installations can switch under **Settings → Appearance → Theme**.
 
+In the development build, open **Appearance** to preview a scene, sample an accent from the cover, choose separate light and dark themes, and save your own presets. [Configure appearance and sizing](docs/guide.md#preferences)
+
 | Listen during a focus session | Put a record on |
 | :--- | :--- |
 | [![Player beside a focus timer](docs/assets/daily/duet-player.png)](docs/assets/daily/duet-player.png) | [![Vinyl player with a turntable, orange digits and tactile buttons](docs/assets/daily/vinyl-player.png)](docs/assets/daily/vinyl-player.png) |
@@ -184,7 +188,7 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 ## Compatibility and privacy
 
-- The Shell integration targets **GNOME 46 on Wayland**. Other Shell versions and X11 are outside the current target.
+- The published v1.2.0 package targets **GNOME 46 on Wayland**. The development build adds experimental GNOME 47 and 48 support. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
 - Online cover art is optional. The waveform is decorative and uses no microphone input. WeChat and DingTalk tray hints can indicate unread activity, but they can’t identify a sender or group.
 - The executable is named `island` and the extension ID is `island@local` for compatibility with existing installs.

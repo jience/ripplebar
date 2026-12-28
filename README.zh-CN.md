@@ -84,6 +84,8 @@
 
 为需要的服务开启 **自动获取**，查看 Claude Code 和 Codex 额度、Gemini CLI 每日对话轮次、DeepSeek API 余额。原有的手动值和导入记录都会保留。[接入用量来源](docs/guide.zh-CN.md#ai-用量)
 
+开发版可以同时显示五小时与每周额度，具体取决于来源提供的数据。点击 **↻** 即可刷新，也可以在 **设置 → AI** 设置 DeepSeek 低余额提醒。
+
 <p align="center">
   <img src="docs/assets/daily/ai-auto.png" width="560" alt="AI 用量概览，示例展示 Claude 上下文占用、Codex 额度、Gemini 轮次与 DeepSeek 余额">
 </p>
@@ -169,6 +171,8 @@ gnome-extensions prefs island@local
 
 RippleBar 1.2 默认使用 **自适应** 主题。悬停时钟后，当前专辑封面会铺满播放器。没有封面时显示渐变背景。旧版用户可在 **设置 → 外观 → 主题** 中切换。
 
+开发版在 **外观** 里提供实时场景预览、专辑封面取色、明暗主题切换和自定义方案保存。各显示器可以分别设置展开、收起和通知尺寸。
+
 | 一边听歌一边专注 | 想要复古的播放器 |
 | :--- | :--- |
 | [![音乐主岛和专注计时侧卡](docs/assets/daily/duet-player.png)](docs/assets/daily/duet-player.png) | [![黑胶播放器、橙色数码管和实体风格按键](docs/assets/daily/vinyl-player.png)](docs/assets/daily/vinyl-player.png) |
@@ -184,7 +188,7 @@ RippleBar 1.2 默认使用 **自适应** 主题。悬停时钟后，当前专辑
 
 ## 兼容性与隐私
 
-- 当前适配 **GNOME Shell 46 和 Wayland**。其他 GNOME 版本及 X11 暂不在支持范围内。
+- 已发布的 v1.2.0 面向 **GNOME Shell 46 和 Wayland**。开发版新增 GNOME 47、48 实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
 - 在线专辑封面可以关闭。音波是装饰动画，不使用麦克风。微信和钉钉只有托盘信号时，只能提示应用有未读消息，无法识别群名或发件人。
 - 为兼容已有安装，程序命令仍是 `island`，扩展标识仍是 `island@local`。
