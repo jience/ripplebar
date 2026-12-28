@@ -38,6 +38,7 @@ pub struct Record {
     pub limit: f64,
     pub reset: u64,
     pub updated: u64,
+    pub weekly: Option<(f64, u64)>,
     pub history: [Option<f64>; 30],
 }
 impl Record {
@@ -48,6 +49,7 @@ impl Record {
             limit: 100.,
             reset: 0,
             updated: 0,
+            weekly: None,
             history: [None; 30],
         }
     }
@@ -63,6 +65,7 @@ impl Record {
     pub fn overview(mut self, remaining: bool) -> Self {
         if remaining && !self.balance() {
             self.used = (self.limit - self.used).max(0.);
+            self.weekly = self.weekly.map(|(p, until)| (100. - p, until));
         }
         self
     }
@@ -123,7 +126,10 @@ impl Record {
         }
     }
     pub fn countdown(self, at: u64) -> String {
-        let m = self.reset.saturating_sub(at).div_ceil(60);
+        Self::until(self.reset, at)
+    }
+    pub fn until(reset: u64, at: u64) -> String {
+        let m = reset.saturating_sub(at).div_ceil(60);
         if m >= 1440 {
             format!("{}d {}h", m / 1440, (m % 1440) / 60)
         } else {
@@ -132,7 +138,8 @@ impl Record {
     }
     fn parse(input: &str, at: u64) -> Option<Self> {
         let mut fields = input.split_whitespace();
-        if fields.next()? != "v1" {
+        let version = fields.next()?;
+        if !matches!(version, "v1" | "v2") {
             return None;
         }
         let unit = match fields.next()? {
@@ -166,6 +173,20 @@ impl Record {
         {
             return None;
         }
+        let weekly = if version == "v2" {
+            let percent = number(fields.next()?)?;
+            let until = fields.next()?.parse::<u64>().ok()?;
+            if unit != Unit::Session
+                || percent > 100.
+                || until <= updated
+                || until > updated + 8 * 86400
+            {
+                return None;
+            }
+            (until > at).then_some((percent, until))
+        } else {
+            None
+        };
         let mut history = [None; 30];
         for p in fields {
             let (day, value) = p.split_once('=')?;
@@ -182,6 +203,7 @@ impl Record {
             limit,
             reset,
             updated,
+            weekly,
             history,
         })
     }
@@ -239,6 +261,7 @@ pub struct Usage {
     pub summary: bool,
     pub alerts: bool,
     pub threshold: f64,
+    pub low_balance: [f64; 2],
     pub at: u64,
     above: [bool; 4],
 }
@@ -258,6 +281,13 @@ impl Usage {
     pub fn configured(&self) -> bool {
         self.records.iter().any(Option::is_some)
             || self.services.iter().any(|s| s.enabled && s.auto)
+    }
+    pub fn setup_slot(&self) -> Option<usize> {
+        if !self.hide_empty || !self.configured() {
+            return None;
+        }
+        let count = self.visible().count();
+        (count < self.services.iter().filter(|s| s.enabled).count()).then_some(count)
     }
     pub fn visible(&self) -> impl Iterator<Item = usize> + '_ {
         let mut order = [0, 1, 2, 3];
@@ -279,7 +309,29 @@ impl Usage {
         }
     }
     pub fn valid(&self, i: usize) -> Option<Record> {
-        self.records[i].filter(|r| !r.expired(self.at))
+        let record = self.records[i]?;
+        if !record.expired(self.at) {
+            return Some(record);
+        }
+        let (used, reset) = record.weekly?;
+        (reset > self.at).then_some(Record {
+            unit: Unit::Weekly,
+            used,
+            reset,
+            weekly: None,
+            history: [None; 30],
+            ..record
+        })
+    }
+    pub fn alerting(&self, i: usize) -> bool {
+        let Some(record) = self.valid(i) else {
+            return false;
+        };
+        if record.balance() {
+            let limit = self.low_balance[usize::from(record.unit == Unit::BalanceUsd)];
+            return i == 3 && !self.failed[i] && limit > 0. && record.used <= limit;
+        }
+        record.percent() >= self.limit(i)
     }
     pub fn refresh(&mut self) -> Option<usize> {
         let root = std::env::var_os("XDG_STATE_HOME")
@@ -309,10 +361,11 @@ impl Usage {
             };
             self.reset_events[i] = service.enabled
                 && previous.is_some_and(|r| r.has_period() && !r.expired(last) && r.expired(at));
-            let high = self
-                .valid(i)
-                .is_some_and(|r| !r.balance() && r.percent() >= self.limit(i));
-            if self.alerts && high && (!self.above[i] || previous.is_some_and(|r| r.expired(at))) {
+            let high = self.alerting(i);
+            if self.alerts
+                && high
+                && (!self.above[i] || previous.is_some_and(|r| !r.expired(last) && r.expired(at)))
+            {
                 alert = Some(i);
             }
             self.above[i] = high;
@@ -324,6 +377,56 @@ impl Usage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn weekly_snapshot_survives_session_reset_without_reusing_the_chart() {
+        let s = "v2 session 42 100 1450 1000 67 17000 0=50";
+        let r = Record::parse(s, 1200).unwrap();
+        assert_eq!(r.weekly, Some((67., 17000)));
+        assert_eq!(r.overview(true).weekly, Some((33., 17000)));
+        let mut u = Usage {
+            at: 1450,
+            ..Usage::default()
+        };
+        u.records[0] = Some(r);
+        let w = u.valid(0).unwrap();
+        assert_eq!(w.unit, Unit::Weekly);
+        assert_eq!(w.used, 67.);
+        assert!(w.history.iter().all(Option::is_none));
+        u.at = 17000;
+        assert!(u.valid(0).is_none());
+        assert!(Record::parse("v2 session 2 100 3000 1000 101 4000", 1200).is_none());
+    }
+    #[test]
+    fn balance_alert_rearms_after_recharge_and_uses_only_matching_currency() {
+        let path = std::env::temp_dir().join(format!("ripple-balance-{}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let mut u = Usage {
+            alerts: true,
+            threshold: 80.,
+            low_balance: [20., 3.],
+            ..Usage::default()
+        };
+        u.services[3].auto = true;
+        for (unit, amount, want) in [
+            ("usd", 5, None),
+            ("cny", 5, Some(3)),
+            ("cny", 2, None),
+            ("cny", 35, None),
+            ("cny", 20, Some(3)),
+            ("usd", 6, None),
+            ("usd", 2, Some(3)),
+        ] {
+            fs::write(
+                path.join("DeepSeek.auto"),
+                format!("v1 balance_{unit} {amount} 1 4000 1000"),
+            )
+            .unwrap();
+            assert_eq!(u.read(Some(&path), 1001), want);
+        }
+        u.low_balance = [0.; 2];
+        assert!(!u.alerting(3));
+        fs::remove_dir_all(path).unwrap();
+    }
     #[test]
     fn balances_are_absolute_and_never_raise_percentage_or_reset_alerts() {
         let root = std::env::temp_dir().join(format!("island-auto-{}", std::process::id()));

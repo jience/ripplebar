@@ -5,6 +5,9 @@ import {languages, resolveLanguage} from './i18n.js';
 export const providers = ['Claude', 'ChatGPT', 'Gemini', 'DeepSeek'];
 export const sizeKeys = ['scale', 'compactScale', 'noticeScale'];
 const scaleGroup = /^Scale ([A-Za-z0-9_.:-]+)$/;
+const themes = {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光'};
+export const lookKeys = ['theme', 'lightTheme', 'followSystem', 'colorMode', 'accentColor', 'duet',
+    'layout', 'effect', 'opacity', 'radius', 'glow', 'animate', 'motionSpeed', 'lightMotion', 'spinCover'];
 export const modules = {files: '文件暂存', focus: '专注计时', inbox: '最近提醒', music: '音乐播放',
     agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输'};
 
@@ -18,6 +21,8 @@ export const defaults = Object.freeze({
     ...Object.fromEntries(Object.keys(modules).map((name, i) => [name + 'Rank', i + 1])),
     language: 'system', aiLayout: 'rings', aiSummary: false, aiAlerts: false, aiThreshold: 80,
     GeminiTarget: 50,
+    DeepSeekLowCny: 0, DeepSeekLowUsd: 0,
+    followSystem: false, lightTheme: 'glass', colorMode: 'art', accentColor: '#70efcf',
     ...Object.fromEntries(providers.flatMap((name, i) => [
         [name + 'Threshold', 0], [name + 'Order', i + 1],
         [name + 'Enabled', true], [name + 'Auto', false], [name + 'Manual', false], [name + 'Percent', 0],
@@ -29,7 +34,8 @@ export const defaults = Object.freeze({
     levels: true, devices: true, summary: false, shortcut: true,
 });
 export const choices = {
-    theme: {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光'},
+    theme: themes, lightTheme: themes,
+    colorMode: {art: '专辑封面取色', theme: '主题原色', custom: '自定义'},
     idle: {auto: '自动', hidden: '完全隐藏', monitor: '系统监控', ai: 'AI 用量', focus: '专注计时',
         agenda: '日程', transfers: '传输', mix: '轮播已启用的摘要'},
     home: {last: '上次打开的面板', ...modules},
@@ -41,6 +47,7 @@ export const choices = {
     effect: {ripple: '水波涟漪', aurora: '极光流动', sparks: '星尘迸发', jelly: '弹性果冻', none: '仅展开'},
 };
 const ranges = {glow: [0, 1], opacity: [0.65, 1], radius: [8, 40],
+    DeepSeekLowCny: [0, 100000], DeepSeekLowUsd: [0, 100000],
     ...Object.fromEntries(sizeKeys.map(key => [key, [0.85, 1.6]])),
     motionSpeed: [0.5, 2], workMinutes: [1, 180], breakMinutes: [1, 60], clipMinutes: [1, 240],
     eventMinutes: [1, 60], historyMinutes: [1, 120], noticeSeconds: [2, 30],
@@ -57,6 +64,65 @@ function read(path) {
 }
 
 export const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'island', 'config.ini']);
+
+export function effectiveTheme(settings, scheme) {
+    return settings.followSystem && scheme !== 'prefer-dark' ? settings.lightTheme : settings.theme;
+}
+
+export function accent(settings) {
+    if (settings.colorMode !== 'custom')
+        return settings.colorMode;
+    return /^#[0-9a-f]{6}$/i.test(settings.accentColor) ? settings.accentColor : defaults.accentColor;
+}
+
+// Only appearance values may be restored. Never include account, path or display settings.
+function safeLook(source) {
+    const values = {};
+    for (const key of lookKeys) {
+        const v = source?.[key];
+        if (typeof v !== typeof defaults[key])
+            continue;
+        if (key === 'accentColor' && !/^#[0-9a-f]{6}$/i.test(v))
+            continue;
+        if (Object.hasOwn(choices, key) && !Object.hasOwn(choices[key], v))
+            continue;
+        if (typeof v === 'number' && !(v >= ranges[key][0] && v <= ranges[key][1]))
+            continue;
+        values[key] = v;
+    }
+    return values;
+}
+
+export function savedLooks(path = configPath) {
+    const file = read(path);
+    const looks = new Map();
+    if (file.has_group('Looks')) {
+        for (const key of file.get_keys('Looks')[0]) {
+            try {
+                const name = decodeURIComponent(key);
+                const values = safeLook(JSON.parse(file.get_string('Looks', key)));
+                if (name && Object.keys(values).length)
+                    looks.set(name, values);
+            } catch {
+                // Ignore malformed profiles without losing other user settings.
+            }
+        }
+    }
+    return looks;
+}
+
+export function saveLook(name, settings, path = configPath) {
+    if (!name.trim() || name.length > 48 || /[\r\n]/.test(name))
+        throw new Error('Invalid profile name');
+    const file = read(path);
+    const id = encodeURIComponent(name);
+    if (settings)
+        file.set_string('Looks', id, JSON.stringify(safeLook(settings)));
+    else if (file.has_group('Looks'))
+        file.remove_key('Looks', id);
+    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
+    file.save_to_file(path);
+}
 
 function readNumber(file, group, key, output) {
     const [min, max] = ranges[key];
@@ -115,13 +181,16 @@ export function saveConfig(changes, path = configPath) {
         if (!Object.hasOwn(defaults, key))
             continue;
         if (key === 'displayScales') {
+            // Partial updates merge with the file just read, not the window's old snapshot.
+            // A null profile removes one connector. An empty map resets all connectors.
+            const reset = !Object.keys(value).length;
             for (const group of file.get_groups()[0]) {
                 const id = scaleGroup.exec(group)?.[1];
-                if (!id)
+                if (!id || (!reset && value[id] !== null))
                     continue;
                 // Keep unrecognized settings and comments when clearing an override.
                 for (const field of file.get_keys(group)[0]) {
-                    if (sizeKeys.includes(field) && !Number.isFinite(value[id]?.[field]))
+                    if (sizeKeys.includes(field))
                         file.remove_key(group, field);
                 }
                 if (!file.get_keys(group)[0].length)
@@ -129,7 +198,7 @@ export function saveConfig(changes, path = configPath) {
             }
             for (const [id, profile] of Object.entries(value)) {
                 const group = 'Scale ' + id;
-                if (scaleGroup.test(group)) {
+                if (profile && scaleGroup.test(group)) {
                     for (const field of sizeKeys) {
                         if (Number.isFinite(profile[field]))
                             file.set_double(group, field, profile[field]);
@@ -169,6 +238,7 @@ export function packet(settings, integrated = true) {
         language: new GLib.Variant('s', resolveLanguage(settings.language)),
         aiLayout: new GLib.Variant('s', settings.aiLayout),
         theme: new GLib.Variant('s', settings.theme),
+        accent: new GLib.Variant('s', accent(settings)),
         idle: new GLib.Variant('s', settings.idle),
         home: new GLib.Variant('s', settings.home),
     };

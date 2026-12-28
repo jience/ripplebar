@@ -30,26 +30,38 @@ impl View<'_> {
         }
         let style = &self.tools.hub.style;
         let elapsed = (self.time - style.changed) * style.speed;
-        unsafe {
-            cairo_save(c.0);
-        }
-        if self.animate && !style.lite && (0. ..0.23).contains(&elapsed) {
-            unsafe {
-                cairo_translate(
-                    c.0,
-                    style.direction * 35. * (1. - elapsed / 0.23).powi(3),
-                    0.,
-                );
+        if let Some(old) = style.previous_panel.filter(|old| {
+            self.motion_enabled()
+                && !self.tools.hub.sharing
+                && (0. ..0.23).contains(&elapsed)
+                && !matches!(old, Panel::Detail(_))
+                && *old != panel
+        }) {
+            let u = elapsed / 0.23;
+            let t = u * u * (3. - 2. * u);
+            for (page, offset, alpha) in [(old, -t, 1. - t), (panel, 1. - t, t)] {
+                unsafe {
+                    cairo_save(c.0);
+                    cairo_rectangle(c.0, 63., 42., 386., 184.);
+                    cairo_clip(c.0);
+                    cairo_push_group(c.0);
+                    cairo_translate(c.0, style.direction * 28. * offset, 0.);
+                    self.panel_content(c, page);
+                    cairo_pop_group_to_source(c.0);
+                    cairo_paint_with_alpha(c.0, alpha);
+                    cairo_restore(c.0);
+                }
             }
+        } else {
+            self.panel_content(c, panel);
         }
+    }
+    fn panel_content(&self, c: &Canvas, panel: Panel) {
         match panel {
             Panel::Files => self.files(c),
             Panel::Monitor => self.monitor(c),
             Panel::Usage => self.usage_overview(c),
             _ => self.workspace(c, panel),
-        }
-        unsafe {
-            cairo_restore(c.0);
         }
     }
 

@@ -132,6 +132,18 @@ fn open_menu_captures_input_and_single_pages_hide_paging_controls() {
     assert_eq!(t.hit(Panel::Inbox, 385., 193.), Some(Action::Button(3)));
 }
 #[test]
+fn visual_changes_preserve_unstarted_timer_adjustments() {
+    let mut f = Hub::default().focus;
+    f.adjust(7);
+    f.configure(1500, 600);
+    assert_eq!(f.seconds, 1920);
+    f.configure(2100, 600);
+    assert_eq!(f.seconds, 2100);
+    f.started = true;
+    f.configure(1800, 600);
+    assert_eq!(f.seconds, 2100);
+}
+#[test]
 fn switching_and_animation_never_exceed_the_wayland_surface() {
     use crate::model::{CX, HEIGHT, MAX_SCALE, SURFACE_WIDTH};
     for speed in [0.5, 1., 2.] {

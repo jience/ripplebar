@@ -218,7 +218,10 @@ impl View<'_> {
         c.label(&end, (x + 369., 122., 44.), 12., true, 2);
         let f = self.fraction(t);
         for i in 0..19 {
-            c.color(ORANGE, if (i as f64) < 19. * f { 1. } else { 0.23 });
+            c.color(
+                self.accent(ORANGE, false),
+                if (i as f64) < 19. * f { 1. } else { 0.23 },
+            );
             c.fill_box(ctl.seek_x + i as f64 * ctl.seek_w / 19., 115., 3., 14., 0.9);
         }
         for (hit, dx, can) in [
@@ -234,7 +237,7 @@ impl View<'_> {
                 if primary { DARK } else { WHITE },
                 if can { 1. } else { 0.30 },
             );
-            c.transport(hit, px, py, t.playing, 0.91);
+            c.transport(hit, px, py, t.playing, 0.91 * self.hover_scale(hit));
         }
     }
     pub(super) fn mini_deck(&self, c: &Canvas, t: &Track) {

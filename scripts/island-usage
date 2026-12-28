@@ -34,7 +34,7 @@ def state_dir():
     return root
 
 
-def save(provider, unit, amount, limit, *, reset=None, auto=False):
+def save(provider, unit, amount, limit, *, reset=None, auto=False, weekly=None):
     now = int(time.time())
     day = now // 86400
     amount, limit = quantity(amount), quantity(limit)
@@ -66,15 +66,15 @@ def save(provider, unit, amount, limit, *, reset=None, auto=False):
                 fields = f.read(2049).split()
             # Before the first API response a new Claude session may send only
             # context data. Do not erase a live quota or its history at startup.
-            if (auto and unit == 'context' and len(fields) >= 6 and fields[0] == 'v1'
+            if (auto and unit == 'context' and len(fields) >= 6 and fields[0] in ('v1', 'v2')
                     and fields[1] in ('weekly', 'session', 'spend') and int(fields[4]) > now):
                 return
-            if fields[:2] == ['v1', unit]:
+            if len(fields) >= 2 and fields[0] in ('v1', 'v2') and fields[1] == unit:
                 if len(fields) < 6:
                     raise ValueError('invalid previous record')
                 if not (quota or balance) and int(fields[4]) == reset:
                     total = quantity(quantity(fields[2]) + amount)
-                for field in fields[6:]:
+                for field in fields[8 if fields[0] == 'v2' else 6:]:
                     stamp, value = field.split('=')
                     if day - 29 <= int(stamp) <= day:
                         history[int(stamp)] = quantity(value)
@@ -85,6 +85,17 @@ def save(provider, unit, amount, limit, *, reset=None, auto=False):
         else:
             history[day] = max(previous, amount) if quota else quantity(previous + amount)
         parts = ['v1', unit, format(total, 'f'), format(limit, 'f'), str(reset), str(now)]
+        # Keep both windows in the same atomic snapshot. A partial response
+        # must never pick up a second window from another account or request.
+        if auto and unit == 'session' and weekly:
+            try:
+                used, until = weekly
+                used = quantity(used)
+                if used <= 100 and isinstance(until, int) and now < until <= now + 8 * 86400:
+                    parts[0] = 'v2'
+                    parts.extend([format(used, 'f'), str(until)])
+            except (ArithmeticError, ValueError, TypeError):
+                pass
         parts.extend(f'{d}={history[d]:f}' for d in sorted(history))
         with tempfile.NamedTemporaryFile('w', dir=root, delete=False, encoding='ascii') as f:
             f.write(' '.join(parts) + '\n')
@@ -299,7 +310,9 @@ def record_hook(provider, payload):
         window = limits.get(key)
         if window and window.get('used_percentage') is not None and (
                 window.get('resets_at') or 0) > time.time():
-            save(provider, unit, window['used_percentage'], 100, reset=window['resets_at'], auto=True)
+            week = limits.get('seven_day') or {}
+            save(provider, unit, window['used_percentage'], 100, reset=window['resets_at'], auto=True,
+                 weekly=(week.get('used_percentage'), week.get('resets_at')) if isinstance(week, dict) else None)
             return
     # API-key sessions may only have context information. Don't label it as plan usage.
     if 'context_window' in data:
@@ -340,7 +353,12 @@ def collect(args):
         if not window or args.weekly and window.get('windowDurationMins') != 10080:
             raise ValueError('no matching window')
         unit = 'weekly' if window.get('windowDurationMins') == 10080 else 'session'
-        save('chatgpt', unit, window['usedPercent'], 100, reset=window['resetsAt'], auto=args.auto)
+        secondary = limits.get('secondary') or {}
+        week = None
+        if (isinstance(secondary, dict) and secondary.get('windowDurationMins') == 10080
+                and window.get('windowDurationMins') == 300):
+            week = secondary.get('usedPercent'), secondary.get('resetsAt')
+        save('chatgpt', unit, window['usedPercent'], 100, reset=window['resetsAt'], auto=args.auto, weekly=week)
     elif args.action == 'gemini':
         # A Gemini CLI AfterAgent hook counts turns, not provider-wide API calls.
         save('gemini', 'requests', 1, args.limit)

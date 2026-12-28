@@ -206,6 +206,45 @@ API 月预算	API budget	API 月預算	月間予算	월 예산
 固定	Pin	釘選	固定	고정
 取消固定	Unpin	取消釘選	固定解除	고정 해제
 预览	Preview	預覽	プレビュー	미리 보기
+＋ 接入更多服务	＋ Connect a service	＋ 連接更多服務	＋ サービスを連携	＋ 서비스 연결
+实时预览	Live preview	即時預覽	ライブプレビュー	실시간 미리 보기
+示例内容，按所选屏幕的配置等比显示。	Sample content scaled to the selected display settings.	依選定螢幕的設定等比顯示範例。	選択した画面の設定に合わせてサンプルを表示します。	선택한 화면 설정에 맞춰 예시를 표시합니다.
+预览场景	Preview scene	預覽場景	プレビューの種類	미리 보기 장면
+收起	Compact	收合	折りたたみ	접기
+预览不可用，请更新主程序	Preview unavailable. Update the app.	無法預覽，請更新主程式	プレビューできません。アプリを更新してください	미리 볼 수 없습니다. 앱을 업데이트하세요
+主题与外观	Theme and appearance	主題與外觀	テーマと外観	테마 및 모양
+跟随系统明暗模式	Follow system appearance	跟隨系統明暗模式	システムの外観に合わせる	시스템 모드 따르기
+浅色模式主题	Light mode theme	淺色模式主題	ライトモードのテーマ	라이트 모드 테마
+深色模式主题	Dark mode theme	深色模式主題	ダークモードのテーマ	다크 모드 테마
+强调色来源	Accent source	強調色來源	アクセントカラーの取得元	강조색 소스
+专辑封面取色	Album artwork	專輯封面取色	アルバムアート	앨범 표지
+主题原色	Theme default	主題原色	テーマの既定色	테마 기본색
+自定义强调色（#RRGGBB）	Custom accent (#RRGGBB)	自訂強調色（#RRGGBB）	カスタム色（#RRGGBB）	사용자 지정 강조색 (#RRGGBB)
+请输入 #RRGGBB 格式的颜色	Use a color in #RRGGBB format	請輸入 #RRGGBB 格式的顏色	#RRGGBB 形式で入力してください	#RRGGBB 형식으로 입력하세요
+动画与特效	Motion and effects	動畫與特效	動きとエフェクト	동작 및 효과
+我的外观方案	My presets	我的外觀方案	マイプリセット	내 프리셋
+保存主题、布局、颜色与动效。显示器尺寸单独记忆。	Save themes, layout, colors and motion. Display sizes stay separate.	儲存主題、佈局、顏色與動效。螢幕尺寸另存。	テーマ、配置、色、動きを保存。画面サイズは個別に保持します。	테마, 레이아웃, 색상과 동작을 저장합니다. 화면 크기는 따로 유지됩니다.
+输入新方案名称并按回车保存	Name a new preset and press Enter	輸入新方案名稱並按 Enter 儲存	名前を入力し Enter で保存	새 이름을 입력하고 Enter로 저장
+已保存的方案	Saved presets	已儲存的方案	保存済みプリセット	저장한 프리셋
+应用方案	Apply preset	套用方案	適用	적용
+删除方案	Delete preset	刪除方案	削除	삭제
+请使用不重复的名称，最多 48 个字符	Use a unique name up to 48 characters	請用不重複的名稱，最多 48 個字元	48 文字以内の未使用の名前にしてください	중복되지 않는 이름을 48자 이내로 입력하세요
+方案已保存	Preset saved	方案已儲存	保存しました	저장했습니다
+方案已应用	Preset applied	方案已套用	適用しました	적용했습니다
+开启自动获取或手动填写后，服务会出现在概览中。	Services appear after you enable updates or enter a value.	開啟自動取得或手動輸入後，服務會顯示於概覽。	自動取得または手入力でサービスが概要に表示されます。	자동 가져오기 또는 직접 입력을 켜면 서비스가 표시됩니다.
+同步状态	Sync status	同步狀態	同期状態	동기화 상태
+主动查询已接入的 Codex 和 DeepSeek。Claude 和 Gemini 在下次对话时更新。	Refresh connected Codex and DeepSeek accounts. Claude and Gemini update on the next turn.	查詢已接入的 Codex 和 DeepSeek。Claude 和 Gemini 於下次對話時更新。	Codex と DeepSeek を更新します。Claude と Gemini は次の会話で更新されます。	Codex와 DeepSeek를 새로 고칩니다. Claude와 Gemini는 다음 대화에서 갱신됩니다.
+刷新全部	Refresh all	全部重新整理	すべて更新	모두 새로 고침
+暂无可主动查询的服务	No connected services to refresh	目前沒有可查詢的服務	更新できるサービスがありません	새로 고칠 서비스가 없습니다
+同步完成	Updated	同步完成	更新しました	동기화 완료
+部分来源查询失败，请检查连接	Check the connection for failed sources	部分來源查詢失敗，請檢查連線	一部を更新できません。接続を確認してください	일부 소스를 갱신하지 못했습니다. 연결을 확인하세요
+低余额提醒（¥，0 关闭）	Low balance (CNY, 0 disables)	低餘額提醒（¥，0 關閉）	残高通知（人民元、0 でオフ）	잔액 부족 알림(CNY, 0은 끔)
+低余额提醒（$，0 关闭）	Low balance (USD, 0 disables)	低餘額提醒（$，0 關閉）	残高通知（米ドル、0 でオフ）	잔액 부족 알림(USD, 0은 끔)
+余额偏低	Low balance	餘額偏低	残高が少なくなっています	잔액 부족
+查看接入说明	Setup help	查看連接說明	連携方法	연결 안내
+五小时额度	5-hour limit	五小時額度	5 時間枠	5시간 한도
+兼容性	Compatibility	相容性	互換性	호환성
+GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	GNOME 47 和 48 為實驗性支援。	GNOME 47 と 48 は試験対応です。	GNOME 47과 48은 실험적으로 지원합니다.
 复制路径	Copy path	複製路徑	パスをコピー	경로 복사
 撤销	Undo	復原	元に戻す	실행 취소
 日程	Agenda	行程	予定	일정

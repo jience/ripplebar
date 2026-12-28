@@ -60,13 +60,9 @@ impl App {
         num: impl Fn(&str, f64) -> f64,
     ) {
         let h = &mut self.tools.hub;
-        h.style.theme = match opt("theme").as_str() {
-            "black" => Theme::Black,
-            "glass" => Theme::Glass,
-            "aura" => Theme::Aura,
-            "vinyl" => Theme::Vinyl,
-            _ => Theme::Adaptive,
-        };
+        let theme = Theme::parse(&opt("theme"));
+        h.style.theme = theme;
+        h.style.accent = hub::Accent::parse(&opt("accent"));
         h.style.duet = flag("duet");
         h.style.lite = flag("lightMotion");
         h.style.spinning = flag("spinCover");
@@ -74,21 +70,22 @@ impl App {
         self.ui.motion.speed = h.style.speed;
         h.home = opt("home");
         h.idle = opt("idle");
-        h.more_cursor = None;
-        h.tabs = hub::TABS
+        let mut tabs: Vec<_> = hub::TABS
             .into_iter()
             .filter(|p| num(&format!("{}Rank", p.key()), 1.) > 0.)
             .collect();
-        h.tabs
-            .sort_by_key(|p| num(&format!("{}Rank", p.key()), 1.) as u32);
-        if h.tabs.is_empty() {
-            h.tabs.push(Panel::Files);
+        tabs.sort_by_key(|p| num(&format!("{}Rank", p.key()), 1.) as u32);
+        if tabs.is_empty() {
+            tabs.push(Panel::Files);
         }
-        h.focus.work = (num("workMinutes", 25.).clamp(1., 180.) * 60.) as u64;
-        h.focus.rest = (num("breakMinutes", 5.).clamp(1., 60.) * 60.) as u64;
-        if !h.focus.started {
-            h.focus.reset();
+        if h.tabs != tabs {
+            h.tabs = tabs;
+            h.more_cursor = None;
         }
+        h.focus.configure(
+            (num("workMinutes", 25.).clamp(1., 180.) * 60.) as u64,
+            (num("breakMinutes", 5.).clamp(1., 60.) * 60.) as u64,
+        );
         h.focus.quiet = !flag("focusSound");
         h.focus.dnd = flag("focusQuiet");
         h.clip_enabled = flag("clipboard");
@@ -201,6 +198,10 @@ impl App {
         let h = &mut self.tools.hub;
         h.more_cursor = None;
         h.style.changed = now();
+        h.style.previous_panel = self
+            .ui
+            .panel
+            .filter(|old| p.is_some() && Some(*old) != p && !h.sharing);
         h.style.direction = if self.ui.panel.is_some() {
             if self
                 .ui
@@ -377,7 +378,9 @@ impl App {
             && self.ui.prefs.animate
             && !s.lite
             && self.ui.allowed
-            && (t - s.changed < 0.32
+            && ((t - s.changed) * s.speed < 0.25
+                || (t - s.cover_at) * s.speed < 0.30
+                || s.hovered.is_some() && (t - s.hover_at) * s.speed < 0.14
                 || s.clicked.is_some_and(|(_, _, a)| t - a < 0.25)
                 || t - s.added < 0.4
                 || self.tools.hub.toast.as_ref().is_some_and(|v| v.3 - t > 3.7)
@@ -407,6 +410,10 @@ impl App {
             .retain(|e| at.saturating_sub(e.at) < h.history_age);
         h.page(Panel::Inbox, 0);
         let mut redraw = matches!(self.ui.motion.shape.layout, Layout::Pair(_))
+            || matches!(self.mode, Mode::Expanded | Mode::Compact)
+                && self.ui.motion.shape.h > 0.
+                && (!self.animate || !self.ui.prefs.animate || h.style.lite)
+            || self.ui.ai_alert.is_some()
             || h.focus.running
             || h.toast.is_some()
             || self.ui.panel.is_some_and(|p| {
@@ -485,6 +492,11 @@ impl App {
         let at = usage::now();
         let h = &mut self.tools.hub;
         match kind {
+            "usage-ready" if self.ui.allowed => {
+                self.refresh_usage(true);
+                self.wake();
+                return;
+            }
             "keys" if self.ui.allowed => {
                 if self.ui.panel.is_some() {
                     self.panel(None);

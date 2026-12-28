@@ -292,6 +292,8 @@ pub struct Shape {
     pub h: f64,
     pub detail: f64,
     pub note: f64,
+    pub split: f64,
+    pub seam: (f64, f64),
     pub opacity: f64,
 }
 
@@ -320,6 +322,8 @@ impl Shape {
             h,
             detail: (mode == Mode::Expanded) as u8 as f64,
             note: (mode == Mode::Notice) as u8 as f64,
+            split: 0.,
+            seam: (0., 0.),
             opacity: (mode != Mode::Hidden) as u8 as f64,
         }
     }
@@ -353,7 +357,7 @@ impl Shape {
 pub struct Motion {
     pub shape: Shape,
     pub speed: f64,
-    velocity: [f64; 6],
+    velocity: [f64; 7],
     last: f64,
 }
 impl Default for Motion {
@@ -361,7 +365,7 @@ impl Default for Motion {
         Self {
             shape: Shape::for_mode(Mode::Hidden),
             speed: 1.,
-            velocity: [0.; 6],
+            velocity: [0.; 7],
             last: 0.,
         }
     }
@@ -375,16 +379,20 @@ impl Motion {
         self.last = now;
         if !animate {
             self.shape = goal;
-            self.velocity = [0.; 6];
+            self.velocity = [0.; 7];
             return false;
         }
         let s = &mut self.shape;
+        if let Layout::Pair(pair) = goal.layout {
+            s.seam = pair.seam();
+        }
         s.layout = goal.layout;
         let (omega, damping) = match effect {
             Effect::Jelly => (17.0, 1.12),
             Effect::Aurora => (12.5, 1.67),
             Effect::Ripple => (14., 1.53),
             Effect::Sparks => (16., 1.52),
+            Effect::None if goal.note > 0. && s.note < 0.98 => (21., 1.41),
             Effect::None => (if goal.h > s.h { 22. } else { 27. }, 1.65),
         };
         let mut moving = false;
@@ -395,6 +403,7 @@ impl Motion {
             (&mut s.note, goal.note),
             (&mut s.opacity, goal.opacity),
             (&mut s.scale, goal.scale),
+            (&mut s.split, goal.split),
         ]
         .into_iter()
         .enumerate()
@@ -422,13 +431,14 @@ impl Motion {
         s.h = s.h.max(0.);
         // Keep spring overshoot inside the logical canvas, including both shoulders.
         let max_width = match s.layout {
-            Layout::Standard => 398.,
+            Layout::Standard => 398. + (CANVAS_WIDTH - 426.) * s.split.clamp(0., 1.),
             Layout::Pair(_) => CANVAS_WIDTH,
             _ => CANVAS_WIDTH - 28.,
         };
         s.w = s.w.min(max_width);
         s.h = s.h.min(CANVAS_HEIGHT - 1.);
         s.scale = s.scale.clamp(MIN_SCALE, MAX_SCALE);
+        s.split = s.split.clamp(0., 1.);
         moving
     }
 }
@@ -729,16 +739,18 @@ impl Ui {
         goal.scale = self.prefs.scale_for(mode);
         let effect = self.clock.pulse.map_or(Effect::None, |p| p.effect);
         let moving = self.motion.step(goal, now, animate && self.allowed, effect);
+        if hub.is_some_and(|h| h.style.lite) {
+            self.motion.shape.split = goal.split;
+        }
         self.motion.shape.radius = self.prefs.radius;
         let active = moving
-            || self.ai_alert.is_some()
             || self.clock.pulse.is_some()
             || (self.clock.open && !self.clock.inside && !self.hovering)
             || (matches!(mode, Mode::Compact | Mode::Expanded)
-                && (self.hovering != self.expanded
+                && (!self.clock.open && self.hovering != self.expanded
                     || self.track(now).is_some_and(|t| {
                         if t.playing {
-                            (animate && !inline) || self.expanded || self.clock.open
+                            animate && !inline && !hub.is_some_and(|h| h.style.lite)
                         } else {
                             self.demo.is_none() && self.players.chosen.as_deref() != Some(&t.owner)
                         }

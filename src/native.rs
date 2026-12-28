@@ -15,6 +15,7 @@ pub unsafe fn text(s: Str) -> String {
     }
 }
 #[repr(C)]
+#[derive(PartialEq, Eq, Debug)]
 pub struct Rect {
     pub x: i32,
     pub y: i32,
@@ -241,6 +242,7 @@ unsafe extern "C" {
     pub fn cairo_destroy(cr: Ptr);
     pub fn cairo_save(cr: Ptr);
     pub fn cairo_restore(cr: Ptr);
+    pub fn cairo_rectangle(cr: Ptr, x: f64, y: f64, width: f64, height: f64);
     pub fn cairo_translate(cr: Ptr, x: f64, y: f64);
     pub fn cairo_rotate(cr: Ptr, angle: f64);
     pub fn cairo_curve_to(cr: Ptr, x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64);

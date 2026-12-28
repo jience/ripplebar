@@ -39,6 +39,32 @@ fn quiet_clock_expands_and_returns_to_native_clock() {
 }
 
 #[test]
+fn split_and_merge_move_the_gap_and_preserve_primary_hit_targets() {
+    let mut ui = player();
+    let mut t = Tools::default();
+    ui.clock_hover(true, 0., 1., false);
+    set(&mut ui, &t, 1.);
+    t.hub.focus.started = true;
+    ui.update_view(1.04, true, Some(&t.hub));
+    let s = ui.motion.shape;
+    assert!(s.split > 0. && s.split < 1.);
+    let (sx, sy) = s.transform();
+    let ctl = PlayerControls::new(s.layout).unwrap();
+    let x = CX + (ctl.center + s.card_shift(0) - CX) * sx;
+    let y = ctl.y * sy;
+    assert_eq!(click(&ui, &t, Mode::Expanded, x, y), Some(Hit::Toggle));
+    set(&mut ui, &t, 1.3);
+    t.hub.focus.started = false;
+    ui.update_view(1.32, true, Some(&t.hub));
+    let s = ui.motion.shape;
+    let (l, r) = s.closing_gap().unwrap();
+    assert!(!s.contains((l + r) / 2., 80.));
+    assert!(s.contains(l - 2., 80.) && s.contains(r + 2., 80.));
+    set(&mut ui, &t, 1.6);
+    assert!(ui.motion.shape.closing_gap().is_none());
+}
+
+#[test]
 fn active_focus_and_music_have_distinct_click_targets() {
     let mut ui = player();
     let mut t = Tools::default();

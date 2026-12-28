@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk?version=4.0';
+import GLib from 'gi://GLib';
 import Prefs from './prefs.js';
 import {loadConfig, saveConfig} from './config.js';
 
@@ -16,6 +17,12 @@ const language = [...walk(window)].find(w => w instanceof Adw.ComboRow && w.titl
 if (!language)
     throw new Error('Language selector missing');
 const rows = [...walk(window)];
+const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 10);
+if (order.length !== 10)
+    throw new Error('Expected ten navigation rows');
+const picture = rows.find(w => w instanceof Gtk.Picture && w.name === 'island-preview');
+if (!picture || !rows.some(w => w instanceof Adw.ExpanderRow))
+    throw new Error('Preview or expandable groups missing');
 const preset = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Expanded preset');
 const expanded = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Expanded size (%)');
 if (!preset || !expanded || preset.selected !== 1 || expanded.value !== 125)
@@ -35,5 +42,17 @@ for (const [key, lang] of [[1, 'zh-CN'], [3, 'zh-TW'], [4, 'ja'], [5, 'ko'], [2,
 }
 if (!(window instanceof Gtk.Window))
     throw new Error('GTK window missing');
-window.destroy();
+window.present();
+const loop = new GLib.MainLoop(null, false);
+const guard = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 6000, () => {
+    loop.quit();
+    return GLib.SOURCE_REMOVE;
+});
+picture.connect('notify::paintable', () => loop.quit());
+if (!picture.paintable)
+    loop.run();
+if (picture.paintable?.get_intrinsic_width() !== 832)
+    throw new Error('Preferences did not display the native preview');
+GLib.source_remove(guard);
+window.close();
 print('Real libadwaita window and language changes passed');

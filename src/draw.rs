@@ -412,6 +412,12 @@ impl View<'_> {
         }
         unsafe {
             cairo_save(ctx);
+            if let Some((left, right)) = s.closing_gap() {
+                cairo_new_path(ctx);
+                cairo_rectangle(ctx, -32., 0., left + 32., s.h);
+                cairo_rectangle(ctx, right, 0., WIDTH as f64 + 32. - right, s.h);
+                cairo_clip(ctx);
+            }
             cairo_new_path(ctx);
             let height = s.h.ceil() as usize;
             for i in 0..=height {
@@ -532,7 +538,10 @@ impl View<'_> {
         let (warm, cool) = self
             .cover
             .map_or((AMBER, (0.03, 0.48, 0.56)), |a| (a.color, a.secondary));
-        let accent = (0.4 + 0.6 * warm.0, 0.4 + 0.6 * warm.1, 0.4 + 0.6 * warm.2);
+        let accent = self.accent(
+            (0.4 + 0.6 * warm.0, 0.4 + 0.6 * warm.1, 0.4 + 0.6 * warm.2),
+            false,
+        );
         let left = CX - s.w * 0.5;
         let ax = left + mix(15., 21.);
         let size = mix(28., 78.);
@@ -575,6 +584,7 @@ impl View<'_> {
                 Picture::Music
             },
         );
+        self.dissolve_cover(c, |old| c.picture(Some(old), ax, ay, size, Picture::Music));
         unsafe {
             cairo_restore(c.0);
         }
@@ -780,6 +790,8 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("ai-summary", Mode::AiSummary),
         ("ai-auto", Mode::Panel(Panel::Usage)),
         ("ai-auto-list", Mode::Panel(Panel::Usage)),
+        ("ai-windows", Mode::Panel(Panel::Detail(1))),
+        ("ai-low-balance", Mode::AiAlert(3)),
         ("ai-balance", Mode::Panel(Panel::Detail(3))),
         ("summary", Mode::Summary),
         ("notification", Mode::Notice),
@@ -824,11 +836,24 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                             .copied()
                     }),
                     updated: 0,
+                    weekly: None,
                 }),
             ];
         }
         if name == "ai-auto" {
+            for service in &mut tools.usage.services {
+                service.auto = true;
+            }
+            tools.usage.at = 600;
+            for r in tools.usage.records.iter_mut().flatten() {
+                r.updated = 480;
+            }
             let records = &mut tools.usage.records;
+            let codex = records[1].as_mut().unwrap();
+            codex.unit = Unit::Session;
+            codex.reset = 12660;
+            codex.weekly = Some((61., 186000));
+            codex.history[23..].copy_from_slice(&[22., 28., 55., 36., 72., 40., 42.].map(Some));
             records[0].as_mut().unwrap().unit = Unit::Context;
             records[2].as_mut().unwrap().unit = Unit::Turns;
             let balance = records[3].as_mut().unwrap();

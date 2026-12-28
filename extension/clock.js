@@ -67,12 +67,18 @@ export class Clock {
     }
 
     configure(enabled, settings) {
-        this.cancel();
-        this._enabled = enabled && !!this._left;
+        enabled = enabled && !!this._left;
+        const old = this._settings;
+        const rebuild = this._enabled !== enabled || !old || old.layout !== settings.layout;
+        if (rebuild || old.clockHover !== settings.clockHover)
+            this.cancel();
+        this._enabled = enabled;
         this._settings = settings;
         this._inline = this.enabled && settings.layout === 'inline';
-        if (this._left)
+        if (this._left && rebuild)
             this.update('', '');
+        else if (this._left && ['theme','animate','lightMotion','accentColor','colorMode'].some(key => old[key] !== settings[key]))
+            this.update(this._kind, this._value);
     }
 
     _hover() {
@@ -173,10 +179,22 @@ export class Clock {
         this._endFlash();
     }
 
+    _accent(fallback) {
+        const s = this._settings;
+        if (s.colorMode === 'art' && this._artAccent)
+            return this._artAccent;
+        return s.colorMode === 'custom' && /^#[0-9a-f]{6}$/i.test(s.accentColor)
+            ? s.accentColor : fallback;
+    }
+
+    setArtAccent(value) {
+        this._artAccent = /^#[0-9a-f]{6}$/i.test(value) ? value : null;
+    }
+
     _wave(playing) {
         const wave = new St.BoxLayout({style: 'spacing: 2px;'});
-        const tint = this._settings.theme === 'adaptive' ? '#70efcf' :
-            this._settings.theme === 'vinyl' ? '#ff803d' : '#ffb36e';
+        const tint = this._accent(this._settings.theme === 'adaptive' ? '#70efcf' :
+            this._settings.theme === 'vinyl' ? '#ff803d' : '#ffb36e');
         const bars = Array.from({length: 5}, () => {
             const bar = new St.Widget({width: 2, height: 14, y_align: Clutter.ActorAlign.CENTER,
                 style: 'background-color: ' + tint + '; border-radius: 1px;'});
@@ -216,7 +234,7 @@ export class Clock {
         const [, y] = this._menu.get_transformed_position();
         const [, height] = this._menu.get_transformed_size();
         if (!this._progress) {
-            const color = this._settings.theme === 'vinyl' ? '#ff803d' : '#70efcf';
+            const color = this._accent(this._settings.theme === 'vinyl' ? '#ff803d' : '#70efcf');
             this._progress = new St.Widget({reactive: false, height: 2, clip_to_allocation: true,
                 style: 'background-color: rgba(255,255,255,0.10);', layout_manager: new Clutter.FixedLayout()});
             this._fill = new St.Widget({reactive: false, height: 2, style: 'background-color: ' + color + ';'});
@@ -229,6 +247,7 @@ export class Clock {
     }
 
     update(kind, value) {
+        this._value = value;
         if (!this._left)
             return;
         this.progress('');

@@ -41,6 +41,7 @@ pub enum Action {
     Preview,
     CopyPath,
     History,
+    RefreshUsage,
 }
 #[derive(Default)]
 pub struct Shelf {
@@ -220,6 +221,9 @@ impl Tools {
                     return Some(action);
                 }
             }
+            if panel == Panel::Usage && (379. ..406.).contains(&x) && self.usage.configured() {
+                return Some(Action::RefreshUsage);
+            }
             if (350. ..406.).contains(&x) {
                 return Some(Action::Settings);
             }
@@ -237,6 +241,12 @@ impl Tools {
             return Some(Action::History);
         }
         if panel == Panel::Usage {
+            if let Some(slot) = self.usage.setup_slot() {
+                let (left, top, w, h) = self.usage.rect(slot);
+                if (left..left + w).contains(&x) && (top + 3. ..top + h - 3.).contains(&y) {
+                    return Some(Action::Settings);
+                }
+            }
             if !self.usage.configured() {
                 return ((170. ..205.).contains(&y) && (CX - 70. ..CX + 70.).contains(&x))
                     .then_some(Action::Settings);

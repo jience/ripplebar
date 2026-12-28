@@ -147,6 +147,10 @@ fn usage_tabs_details_and_preemption() {
     let mut t = crate::tools::Tools::default();
     assert_eq!(t.hit(Panel::Usage, CX, 186.), Some(Action::Settings));
     t.usage.records[0] = Some(crate::usage::Record::manual(68.));
+    t.usage.hide_empty = true;
+    assert_eq!(t.hit(Panel::Usage, 392., 21.), Some(Action::RefreshUsage));
+    assert_eq!(t.hit(Panel::Usage, 305., 70.), Some(Action::Settings));
+    t.usage.hide_empty = false;
     assert_eq!(t.hit(Panel::Files, 285., 20.), Some(Action::More));
     t.hub.toggle_more(Panel::Files);
     assert_eq!(

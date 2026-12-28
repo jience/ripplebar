@@ -69,6 +69,34 @@ impl View<'_> {
     pub(super) fn motion_enabled(&self) -> bool {
         self.animate && !self.tools.hub.style.lite
     }
+    pub(super) fn hover_scale(&self, hit: Hit) -> f64 {
+        if self.hot != Some(hit) || !self.motion_enabled() {
+            return 1.;
+        }
+        let style = &self.tools.hub.style;
+        let u = ((self.time - style.hover_at) * style.speed / 0.13).clamp(0., 1.);
+        1. + 0.065 * (1. - (1. - u).powi(3))
+    }
+    pub(super) fn dissolve_cover(&self, c: &Canvas, draw: impl FnOnce(&Art)) {
+        let style = &self.tools.hub.style;
+        if let Some(previous) = style
+            .previous_cover
+            .as_ref()
+            .filter(|_| self.motion_enabled())
+        {
+            let f = ((self.time - style.cover_at) * style.speed / 0.27).clamp(0., 1.);
+            if f < 1. {
+                unsafe {
+                    cairo_push_group(c.0);
+                }
+                draw(previous);
+                unsafe {
+                    cairo_pop_group_to_source(c.0);
+                    cairo_paint_with_alpha(c.0, 1. - f * f * (3. - 2. * f));
+                }
+            }
+        }
+    }
     pub(super) fn art_tile(&self, c: &Canvas, t: &Track, x: f64, y: f64, size: f64) {
         if let Some(a) = self.cover {
             c.cover(
@@ -90,6 +118,7 @@ impl View<'_> {
                 },
             );
         }
+        self.dissolve_cover(c, |old| c.cover(old, (x, y, size, size), size * 0.21, 0.5));
     }
     pub(super) fn title<'b>(&self, t: &'b Track) -> &'b str {
         if t.title.trim().is_empty() {
@@ -190,7 +219,7 @@ impl View<'_> {
             let hot = self.hot == Some(hit);
             let alpha = if enabled { 1. } else { 0.33 };
             if hit == Hit::Toggle {
-                let r = if hot { 22. } else { 20. };
+                let r = 20. * self.hover_scale(hit);
                 c.color(fill, alpha);
                 c.pill(x - r, y - r, r * 2., r * 2.);
                 c.color(icon, alpha);
@@ -201,7 +230,7 @@ impl View<'_> {
                 }
                 c.color(text, alpha);
             }
-            c.transport(hit, x, y, t.playing, 1.);
+            c.transport(hit, x, y, t.playing, self.hover_scale(hit));
         }
     }
     pub(super) fn timeline(&self, c: &Canvas, t: &Track, ctl: PlayerControls, col: Rgb, back: Rgb) {
@@ -235,7 +264,7 @@ impl View<'_> {
         if t.length > 0. {
             c.color(WHITE, 0.10);
             c.pill(x + 54., 33., 110., 1.6);
-            c.color(JADE, 0.95);
+            c.color(self.accent(JADE, false), 0.95);
             c.pill(x + 54., 33., 110. * self.fraction(t), 1.6);
         }
     }
@@ -251,6 +280,7 @@ impl View<'_> {
             c.color(WHITE, 0.16);
             c.centered("♪", CX + 102., 90., 148., 85., true);
         }
+        self.dissolve_cover(c, |old| c.cover(old, (x, 0., 438., 212.), 0., 0.53));
         c.gradient(
             (x, 0.),
             (x + 438., 0.),
@@ -274,7 +304,10 @@ impl View<'_> {
             ],
         );
         c.fill_box(x, 0., 438., 212., 0.);
-        if self.motion_enabled() && self.tools.hub.style.cover_at > 0. {
+        if self.motion_enabled()
+            && self.tools.hub.style.cover_at > 0.
+            && self.tools.hub.style.previous_cover.is_none()
+        {
             let elapsed = (self.time - self.tools.hub.style.cover_at) * self.tools.hub.style.speed;
             c.color(NIGHT, 0.70 * (1. - elapsed / 0.27).clamp(0., 1.));
             c.fill_box(x, 0., 438., 212., 0.);
@@ -309,8 +342,8 @@ impl View<'_> {
             if self.motion_enabled() { self.time } else { 0. },
             t.playing,
         );
-        self.player_buttons(c, t, ctl, (WHITE, CREAM, NIGHT));
-        self.timeline(c, t, ctl, (1., 0.82, 0.58), WHITE);
+        self.player_buttons(c, t, ctl, (WHITE, self.accent(CREAM, false), NIGHT));
+        self.timeline(c, t, ctl, self.accent((1., 0.82, 0.58), false), WHITE);
         let (start, end) = self.times(t);
         c.color(WHITE, 1.);
         c.text(&start, x + 24., ctl.seek_y - 0.5, 44., 12., true);

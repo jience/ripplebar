@@ -20,6 +20,7 @@ class Widget {
         this.signals.set(key, () => { previous?.(); return fn(); });
     }
     add(child) { this.children.push(child); }
+    add_row(child) { this.add(child); }
     set_default_size() {}
     grab_focus() { this.focused = true; }
     add_toast(child) { this.toast = child; }
@@ -58,7 +59,10 @@ try {
     monitors.get_item = i => ({get_connector: () => connectors[i],
         get_geometry: () => ({width: 1920, height: 1080})});
     monitors.disconnect = () => monitors.signals.delete('items-changed');
+    let applied, previews = 0;
     const variables = {
+        mountLooks: (_group, _current, apply) => { applied = apply; },
+        mountPreview: () => ({refresh() { previews++; }, localize() {}, show() {}}),
         Gio: {
             SubprocessFlags: Gio.SubprocessFlags,
             Subprocess: {new(args, flags) {
@@ -74,7 +78,7 @@ try {
             })})},
         },
         Adw: Object.fromEntries(['PreferencesGroup', 'PreferencesPage', 'SwitchRow', 'SpinRow',
-            'ComboRow', 'EntryRow', 'PasswordEntryRow', 'Toast'].map(key => [key, Widget])),
+            'ComboRow', 'EntryRow', 'PasswordEntryRow', 'ExpanderRow', 'Toast'].map(key => [key, Widget])),
         Gtk: {Button: Widget, Align: {}, StringList: {new: labels => labels}},
         Gdk: {Display: {get_default: () => ({get_monitors: () => monitors})}},
         GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, defaults, providers, modules, translator, sizeKeys,
@@ -88,19 +92,27 @@ try {
     const [appearance, controls, alerts, ai] = window.children;
     check(window.children.length === 6 && ai.title === 'AI' && window.children[4].title==='功能' &&
         window.children[5].title==='关于', 'existing preferences window with features and about');
+    const order = window.children[4].children.at(-1).children[0].children;
+    check(order.length === 10 && order.every((r,i) => r.title === Object.values(modules)[i]), 'all ten navigation rows');
+    order[7].value = 0;
+    check(loadConfig(path).aiRank === 0, 'AI navigation visibility saved');
+    order[7].value = 8;
+    const fold = (page, i) => page.children[i].children[0].children;
     const language = appearance.children[0].children[0];
     language.selected = 2;
     check(appearance.title === 'Appearance' && controls.title === 'Interaction' && alerts.title === 'Alerts', 'translated tabs');
-    check(appearance.children[1].children[0].model[1] === 'B · Stacked', 'translated choices');
-    const theme=appearance.children[1].children.find(row=>row.title==='Theme');
-    const duet=appearance.children[1].children.find(row=>row.title==='Dual islands');
+    check(fold(appearance,1)[0].model[1] === 'B · Stacked', 'translated choices');
+    const theme=fold(appearance,4).find(row=>row.title==='Theme');
+    const duet=fold(appearance,1).find(row=>row.title==='Dual islands');
     check(theme.model.includes('Adaptive')&&theme.model.includes('Vinyl')&&duet.active,'new theme controls');
     theme.selected=theme.model.indexOf('Vinyl');
     duet.active=false;
     check(loadConfig(path).theme==='vinyl'&&!loadConfig(path).duet,'theme settings persist');
     check(loadConfig(path).layout === 'stacked' && loadConfig(path).connector === 'HDMI-2', 'retain configuration');
-    const display = appearance.children[2].children[0];
-    const [scope, preset, expanded, compact, notice, inherit, fit] = appearance.children[3].children;
+    applied({theme:'adaptive', duet:true, followSystem:true, lightTheme:'vinyl',colorMode:'custom',accentColor:'#aabbee'});
+    check(loadConfig(path).followSystem && theme.selected===0 && duet.active && previews>0, 'apply appearance');
+    const display = fold(appearance,2)[0];
+    const [scope, preset, expanded, compact, notice, inherit, fit] = fold(appearance,3);
     check(scope.selected===2 && preset.selected===1 && expanded.value===125 &&
         compact.value===100 && notice.value===115 && fit.active, 'sizes on selected monitor');
     preset.selected = 2;
@@ -111,6 +123,7 @@ try {
     check(expanded.value===125 && notice.value===115 && display.selected===2, 'independent scope');
     preset.selected = 3;
     check(expanded.focused,'custom preset focuses size control');
+    saveConfig({displayScales: {...loadConfig(path).displayScales, 'HDMI-2': {scale:1.5,noticeScale:1.2}}}, path);
     expanded.value = 155;
     check(preset.selected===3 && loadConfig(path).displayScales['DP-2'].scale===1.55,'custom scale');
     connectors = ['DP-2'];
@@ -121,7 +134,7 @@ try {
     check(scope.selected===2 && display.selected===1 && expanded.value===155, 'reordered monitors');
     display.selected = 2;
     display.selected = 1;
-    check(scope.selected===1 && expanded.value===140 && notice.value===120, 'placement selects profile');
+    check(scope.selected===1 && expanded.value===150 && notice.value===120, 'retain concurrent HDMI edits while editing DP');
     inherit.signals.get('clicked')();
     check(!inherit.visible && notice.value===115 && expanded.value===125 &&
         loadConfig(path).displayScales['DP-2'].scale===1.55, 'reset only one screen');
@@ -131,8 +144,8 @@ try {
     check(loadConfig(path).scale===1 && loadConfig(path).compactScale===0.9, 'global sizes');
     scope.selected = 2;
     check(expanded.value===155 && compact.value===90, 'partial display override');
-    const [enabled, claudeAuto, manual, used] = ai.children[1].children;
-    const [,chatAuto,chatManual,chatValue,refresh] = ai.children[2].children;
+    const [enabled, claudeAuto, manual, used] = fold(ai,2);
+    const [,chatAuto,chatManual,chatValue,refresh] = fold(ai,3);
     check(refresh.sensitive && refresh.label === 'Refresh Codex limits', 'opt-in refresh');
     await refresh.signals.get('clicked')();
     check(window.toast.title === 'Codex limits updated' && refresh.sensitive, 'refresh success');
@@ -163,7 +176,7 @@ try {
     check(claudeAuto.active && !manual.sensitive && loadConfig(path).ClaudeAuto, 'hook connected');
     await toggleHook(false);
     check(!loadConfig(path).ClaudeAuto && manual.sensitive, 'hook disconnected');
-    const [,deepAuto,,,password,deepRefresh] = ai.children[4].children;
+    const [,deepAuto,,,password,deepRefresh] = fold(ai,5);
     password.text = 'example-key';
     await password.signals.get('apply')();
     check(password.text === '' && window.toast.title === 'Saved to the system keyring' &&
@@ -172,6 +185,13 @@ try {
     deepAuto.active = true;
     await deepRefresh.signals.get('clicked')();
     check(window.toast.title==='API balance updated', 'balance refresh');
+    const refreshAll = ai.children[1].children[0];
+    await refreshAll.signals.get('clicked')();
+    check(window.toast.title==='Updated' && refreshAll.sensitive,'refresh all connected sources');
+    const deepRows=fold(ai,5);
+    deepRows[6].value=30;
+    deepRows[7].value=7;
+    check(loadConfig(path).DeepSeekLowCny===30 && loadConfig(path).DeepSeekLowUsd===7,'currency-specific alerts');
     check(!used.sensitive && enabled.active, 'manual entry disabled by default');
     manual.active = true;
     used.value = 73;

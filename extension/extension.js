@@ -10,7 +10,7 @@ import {Urgency} from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 import {Banners} from './banners.js';
 import {SystemEvents} from './system.js';
-import {defaults, displaySettings, loadConfig, packet, selectMonitor, watchConfig} from './config.js';
+import {defaults, displaySettings, effectiveTheme, loadConfig, packet, selectMonitor, watchConfig} from './config.js';
 import {Clock} from './clock.js';
 import {translator} from './i18n.js';
 
@@ -21,7 +21,7 @@ const PATH = '/io/github/island/Bridge';
 export default class Island extends Extension {
     enable() {
         if (!Meta.is_wayland_compositor())
-            throw new Error('Island requires GNOME 46 on Wayland');
+            throw new Error('RippleBar requires a GNOME Wayland session');
 
         this._signals = [];
         this._usageJobs = new Map();
@@ -67,10 +67,15 @@ export default class Island extends Extension {
         this._connect(global.window_manager, 'map', (_, actor) => this._attach(actor.meta_window));
         this._connect(global.display, 'notify::focus-window', () => this._focus());
         this._connect(global.display, 'in-fullscreen-changed', () => this._sync());
-        this._connect(Main.layoutManager, 'monitors-changed', () => this._applyConfig(this._settings));
+        this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        this._connect(this._interface, 'changed::color-scheme', () => {
+            if (this._baseSettings?.followSystem)
+                this._applyConfig(this._baseSettings);
+        });
+        this._connect(Main.layoutManager, 'monitors-changed', () => this._applyConfig(this._baseSettings ?? this._settings, true));
         this._connect(Main.layoutManager.panelBox, 'notify::height', () => {
             this._sendConfig();
-            this._position();
+            this._position(false);
         });
         this._connect(Main.overview, 'showing', () => {
             this._overview = true;
@@ -233,6 +238,8 @@ export default class Island extends Extension {
                                 proc.wait_finish(result);
                             } finally {
                                 state.child = null;
+                                if (this._usageJobs.get(name) === state && this._owner)
+                                    this._sendDesktop('usage-ready');
                             }
                         });
                     } catch (e) {
@@ -240,6 +247,7 @@ export default class Island extends Extension {
                     }
                     return GLib.SOURCE_CONTINUE;
                 };
+                state.query = query;
                 state.timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 300, query);
                 this._usageJobs.set(name, state);
                 query();
@@ -270,7 +278,14 @@ export default class Island extends Extension {
     }
 
     _action(kind, arg) {
-        if (kind === 'progress') {
+        if (kind === 'refresh-usage') {
+            if (this._allowed()) {
+                for (const job of this._usageJobs.values())
+                    job.query();
+            }
+        } else if (kind === 'art-accent') {
+            this._clock.setArtAccent(arg);
+        } else if (kind === 'progress') {
             this._clock.progress(this._allowed() ? arg : '');
         } else if (kind === 'glass') {
             this._glassSize = arg;
@@ -295,8 +310,12 @@ export default class Island extends Extension {
         }
     }
 
-    _applyConfig(settings) {
-        settings = {...settings, translate: translator(settings.language)};
+    _applyConfig(settings, force = false) {
+        const old = this._settings;
+        this._baseSettings = settings;
+        settings = {...settings, translate: translator(settings.language),
+            theme: effectiveTheme(settings, this._interface.get_string('color-scheme'))};
+        const changed = (...keys) => force || keys.some(key => old[key] !== settings[key]);
         this._settings = settings;
         this._banners.settings = settings;
         this._events.devices = settings.devices;
@@ -315,9 +334,14 @@ export default class Island extends Extension {
         if (this._owner) {
             this._clock.configure(this._monitor()?.index === Main.layoutManager.primaryIndex, settings);
             this._sendConfig();
-            this._desktop?.configure(settings);
+            if (changed('clipboard', 'clipExclude', 'clipMinutes', 'progress', 'screenshots', 'screenshotDir',
+                'calendar', 'calendarFile', 'bluetooth', 'focusQuiet', 'language'))
+                this._desktop?.configure(settings);
             this._privacy();
-            this._position();
+            if (changed('connector', 'layout', 'privacy', 'banners', 'blockApps', 'sharePrivacy', 'history'))
+                this._position();
+            else if (old.theme === 'glass' && settings.theme !== old.theme)
+                this._glass('');
         }
     }
 
@@ -328,7 +352,11 @@ export default class Island extends Extension {
         const top = m?.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0;
         const settings = displaySettings(this._settings, m, top,
             name => global.backend.get_monitor_manager().get_monitor_for_connector(name));
-        this._bus.emit_signal(this._owner, PATH, IFACE, 'Configure', packet(settings, this._clock.enabled));
+        const next = packet(settings, this._clock.enabled);
+        if (this._lastConfig?.equal(next))
+            return;
+        this._bus.emit_signal(this._owner, PATH, IFACE, 'Configure', next);
+        this._lastConfig = next;
     }
 
     _releaseShortcut() {
@@ -353,7 +381,7 @@ export default class Island extends Extension {
             return;
         this._window = win;
         this._unmanaged = win.connect('unmanaged', () => this._detach());
-        this._size = win.connect('size-changed', () => this._position());
+        this._size = win.connect('size-changed', () => this._position(false));
         this._client.hide_from_window_list(win);
         win.stick();
         win.make_above();
@@ -406,7 +434,7 @@ export default class Island extends Extension {
                                 this._banners.reply(member, serial);
                         });
                     this._startDesktop();
-                    this._applyConfig(this._settings);
+                    this._applyConfig(this._baseSettings ?? this._settings, true);
                 } catch (e) {
                     console.warn('Island handshake: ' + e.message);
                 }
@@ -470,6 +498,7 @@ export default class Island extends Extension {
     }
 
     _detach() {
+        this._lastConfig = null;
         this._syncUsage(true);
         this._desktop?.destroy();
         this._glass('');
@@ -507,6 +536,8 @@ export default class Island extends Extension {
         for (const [object, id] of this._signals)
             object.disconnect(id);
         this._signals = [];
+        this._baseSettings = null;
+        this._interface = null;
         this._process?.send_signal(15);
         this._process = null;
         this._client = null;

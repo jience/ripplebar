@@ -2,6 +2,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import {loadConfig, saveConfig, packet, watchConfig, selectMonitor, displaySettings, defaults} from '../extension/config.js';
 import {translator, resolveLanguage} from '../extension/i18n.js';
+import {accent, effectiveTheme, saveLook, savedLooks} from '../extension/config.js';
 
 function check(ok, message) {
     if (!ok)
@@ -11,6 +12,19 @@ const dir = GLib.dir_make_tmp('island-config-XXXXXX');
 const path = dir + '/config.ini';
 try {
     const fallback = loadConfig(path);
+    const look = {...defaults, theme:'vinyl', lightTheme:'glass', followSystem:true, colorMode:'custom',
+        accentColor:'#1023ab', connector:'DP-2', screenshots:true, clipboard:true, radius:38};
+    check(effectiveTheme(look,'prefer-dark')==='vinyl' && effectiveTheme(look,'default')==='glass',
+        'system color scheme');
+    check(accent(look)==='#1023ab' && accent({...look,accentColor:'invalid'})===defaults.accentColor,
+        'validated custom accent');
+    saveLook('日落 · Sunset',look,path);
+    const saved = savedLooks(path).get('日落 · Sunset');
+    check(saved.radius===38 && saved.accentColor==='#1023ab' && saved.theme==='vinyl' &&
+        !('connector' in saved || 'scale' in saved || 'clipboard' in saved || 'screenshots' in saved),
+        'appearance presets exclude personal data and display settings');
+    saveLook('日落 · Sunset',null,path);
+    check(!savedLooks(path).size,'preset removal');
     check(fallback.scale === 1.25 && fallback.noticeScale === 1.15 &&
         fallback.compactScale === 1 && fallback.autoFit, 'expanded, notice and compact defaults');
     check(!fallback.ChatGPTAuto && !fallback.ClaudeAuto && !fallback.GeminiAuto &&

@@ -156,6 +156,21 @@ impl View<'_> {
             c.color(dim, 1.);
             c.centered(tr("在设置的 AI 页中启用服务"), CX, 126., 350., 14., false);
         }
+        if let Some(slot) = u.setup_slot() {
+            let (x, y, w, h) = u.rect(slot);
+            let hot = self.hot == Some(Hit::Tool(Action::Settings));
+            c.color(accent, if hot { 0.16 } else { 0.065 });
+            c.fill_box(x, y + 3., w, h - 6., 13.);
+            c.color(accent, 1.);
+            c.centered(
+                tr("＋ 接入更多服务"),
+                x + w / 2.,
+                y + h / 2.,
+                w - 14.,
+                12.,
+                true,
+            );
+        }
         for (slot, i) in u.visible().enumerate() {
             let (x, y, w, h) = u.rect(slot);
             let highlight = self.hot == Some(Hit::Tool(Action::Select(Panel::Detail(i))))
@@ -182,6 +197,27 @@ impl View<'_> {
                     }
                 },
             );
+            let status = if u.failed[i] {
+                AMBER
+            } else if rec.is_some() {
+                if self.light_panel() {
+                    (0.08, 0.49, 0.34)
+                } else {
+                    PALETTE[1]
+                }
+            } else {
+                dim
+            };
+            let age = rec.filter(|r| r.updated != 0).map(|r| {
+                let minutes = u.at.saturating_sub(r.updated) / 60;
+                if minutes == 0 {
+                    tr("刚刚").to_owned()
+                } else if minutes < 60 {
+                    format!("{minutes}m")
+                } else {
+                    format!("{}h", minutes / 60)
+                }
+            });
             let color = if rec.is_none() {
                 dim
             } else if self.light_panel() || analog {
@@ -199,7 +235,15 @@ impl View<'_> {
                 c.mark(x + 17., mid, 23., i);
                 c.color(text, 1.);
                 c.text(NAMES[i], x + 40., mid - 8., 148., 14., true);
+                if u.services[i].auto {
+                    c.color(status, 1.);
+                    c.pill(x + 119., mid - 11., 6., 6.);
+                    if let Some(age) = &age {
+                        c.text(age, x + 130., mid - 8., 52., 10., false);
+                    }
+                }
                 let caption = match rec {
+                    Some(r) if r.weekly.is_some() => dual_caption(r, self.tools.hub.remaining),
                     Some(r) if r.balance() || r.unit == Unit::Context => label,
                     Some(r) if matches!(r.unit, Unit::Weekly | Unit::Session | Unit::Spend) => {
                         format!("{} · {}", label, r.countdown(u.at))
@@ -240,14 +284,45 @@ impl View<'_> {
                 c.glow(x + 23., y + 23., 56., color, self.glow * 0.16);
                 c.mark(x + 21., y + 26., 19., i);
                 c.color(text, 1.);
-                c.text(NAMES[i], x + 35., y + 26., 79., 13., true);
+                let auto = u.services[i].auto;
+                c.text(
+                    NAMES[i],
+                    x + 35.,
+                    y + if auto { 19. } else { 26. },
+                    79.,
+                    13.,
+                    true,
+                );
+                if auto {
+                    c.color(status, 1.);
+                    c.pill(x + 36., y + 32., 5., 5.);
+                    c.color(dim, 1.);
+                    let state = if u.failed[i] {
+                        tr("同步失败")
+                    } else {
+                        age.as_deref().unwrap_or(tr("等待同步"))
+                    };
+                    c.text(state, x + 45., y + 34., 66., 9.5, false);
+                }
                 c.color(dim, 1.);
                 let label_width = if rec.is_some_and(Record::balance) {
                     70.
                 } else {
                     101.
                 };
-                c.text(&label, x + 13., y + 53., label_width, 11.5, false);
+                let label = match rec {
+                    Some(r) if r.weekly.is_some() => dual_caption(r, self.tools.hub.remaining),
+                    None if auto => tr("查看接入说明").into(),
+                    _ => label,
+                };
+                c.text(
+                    &label,
+                    x + 13.,
+                    y + if auto { 57. } else { 53. },
+                    label_width,
+                    11.,
+                    false,
+                );
                 if let Some(r) = rec.filter(|r| r.balance()) {
                     c.color(color, 1.);
                     c.label(&r.numbers(), (x + 84., y + 52., 77.), 14., true, 2);
@@ -281,7 +356,14 @@ impl View<'_> {
         }
         c.mark(122., 22., 21., i);
         c.color(WHITE, 1.);
-        c.text(NAMES[i], 139., 22., 123., 14., true);
+        let name = if i == 1
+            && u.records[i].is_some_and(|r| matches!(r.unit, Unit::Session | Unit::Weekly))
+        {
+            "ChatGPT · Codex"
+        } else {
+            NAMES[i]
+        };
+        c.text(name, 139., 22., 129., 14., true);
         let Some(r) = u.valid(i) else {
             c.centered(
                 tr(if u.failed[i] {
@@ -329,25 +411,52 @@ impl View<'_> {
             }
         };
         c.color(DIM, 1.);
-        c.label(&source, (249., 22., 143.), 11.5, false, 2);
-        if r.balance() {
-            c.mark(131., 94., 56., i);
+        c.label(&source, (271., 22., 121.), 11.5, false, 2);
+        if let Some((week, reset)) = r.weekly {
+            for (row, label, percent, deadline) in [
+                (0., tr("五小时额度"), r.used, r.reset),
+                (1., tr("每周额度"), week, reset),
+            ] {
+                let y = 56. + 46. * row;
+                c.color(WHITE, 1.);
+                c.text(label, 92., y, 135., 12.5, true);
+                c.color(DIM, 1.);
+                c.label(
+                    &Record::until(deadline, u.at),
+                    (219., y, 131.),
+                    11.5,
+                    false,
+                    2,
+                );
+                c.color(PALETTE[i], 1.);
+                c.label(&format!("{percent:.0}%"), (354., y, 61.), 14., true, 2);
+                c.color(WHITE, 0.13);
+                c.pill(92., y + 14., 323., 5.);
+                if percent > 0. {
+                    c.color(PALETTE[i], 1.);
+                    c.pill(92., y + 14., (3.23 * percent).max(5.), 5.);
+                }
+            }
         } else {
-            c.meter(131., 94., 38., i, Some(r));
+            if r.balance() {
+                c.mark(131., 94., 56., i);
+            } else {
+                c.meter(131., 94., 38., i, Some(r));
+            }
+            c.color(DIM, 1.);
+            c.text(&r.caption(i), 198., 65., 225., 12., false);
+            c.color(WHITE, 1.);
+            c.text(&r.numbers(), 197., 91., 233., 18., true);
+            c.color(PALETTE[i], 1.);
+            let info = if r.balance() {
+                tr("可用余额").to_owned()
+            } else if !r.has_period() {
+                format!("{} {}", tr("已用"), percentage(Some(r)))
+            } else {
+                format!("{} {}", tr("重置倒计时"), r.countdown(u.at))
+            };
+            c.text(&info, 198., 119., 228., 12., false);
         }
-        c.color(DIM, 1.);
-        c.text(&r.caption(i), 198., 65., 225., 12., false);
-        c.color(WHITE, 1.);
-        c.text(&r.numbers(), 197., 91., 233., 18., true);
-        c.color(PALETTE[i], 1.);
-        let info = if r.balance() {
-            tr("可用余额").to_owned()
-        } else if !r.has_period() {
-            format!("{} {}", tr("已用"), percentage(Some(r)))
-        } else {
-            format!("{} {}", tr("重置倒计时"), r.countdown(u.at))
-        };
-        c.text(&info, 198., 119., 228., 12., false);
         c.color(WHITE, 0.065);
         c.round(80., 147., 352., 61., 14.);
         c.fill();
@@ -415,6 +524,12 @@ impl View<'_> {
             c.text(NAMES[i], 148., 22., 190., 15., true);
             c.color(DIM, 1.);
             if let Some(r) = u.valid(i) {
+                if r.balance() {
+                    c.color(AMBER, 1.);
+                    c.text(tr("余额偏低"), 148., 46., 140., 12., true);
+                    c.label(&r.numbers(), (270., 34., 136.), 17., true, 2);
+                    return;
+                }
                 let subtitle = if matches!(r.unit, Unit::Cny | Unit::Usd) {
                     let key = if r.limit >= r.used {
                         "剩余"
@@ -443,5 +558,14 @@ impl View<'_> {
                 x += 74.;
             }
         }
+    }
+}
+
+fn dual_caption(r: Record, remaining: bool) -> String {
+    let (week, _) = r.weekly.unwrap();
+    if remaining {
+        format!("{} 7d {week:.0}%", tr("剩余"))
+    } else {
+        format!("5h {:.0}% · 7d {week:.0}%", r.used)
     }
 }

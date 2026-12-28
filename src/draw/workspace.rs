@@ -135,7 +135,13 @@ impl View<'_> {
         if h.style.theme == Theme::Black {
             return;
         }
-        c.glow(CX - 132., 14., 141., color, self.glow * 0.22);
+        c.glow(
+            CX - 132.,
+            14.,
+            141.,
+            self.accent(color, false),
+            self.glow * 0.22,
+        );
         if h.style.theme == Theme::Glass {
             c.glow(CX + 93., 0., 244., LILAC, 0.14);
             c.color(WHITE, 0.17);
@@ -202,6 +208,7 @@ impl View<'_> {
             };
             let x = left + width / 2.;
             let hot = self.hot == Some(Hit::Tool(action));
+            let accent = self.accent(accent, self.light_panel());
             if selected || hot {
                 c.color(
                     if selected { accent } else { foreground },
@@ -219,7 +226,8 @@ impl View<'_> {
                 x - inset / 2.,
                 21.5,
                 width - 8. - inset,
-                if label.chars().count() > 7 { 11. } else { 13. },
+                (if label.chars().count() > 7 { 11. } else { 13. })
+                    * self.hover_scale(Hit::Tool(action)),
                 selected,
             );
             if action == Action::More {
@@ -235,14 +243,30 @@ impl View<'_> {
                 ]);
             }
         }
-        for (x, action, label) in [(372., Action::Settings, "⚙"), (415., Action::Close, "×")] {
+        let refresh = panel == Panel::Usage && self.tools.usage.configured();
+        if refresh {
+            let hot = self.hot == Some(Hit::Tool(Action::RefreshUsage));
+            c.color(foreground, if hot { 1. } else { 0.76 });
+            c.centered("↻", 392., 21., 25., 18., true);
+        }
+        for (x, action, label) in [
+            (if refresh { 364. } else { 372. }, Action::Settings, "⚙"),
+            (419., Action::Close, "×"),
+        ] {
             let hot = self.hot == Some(Hit::Tool(action));
             if hot {
                 c.color(WHITE, 0.12);
                 c.pill(x - 14., 8., 28., 28.);
             }
             c.color(foreground, if hot { 1. } else { 0.69 });
-            c.centered(label, x, 21., 28., 18., false);
+            c.centered(
+                label,
+                x,
+                21.,
+                28.,
+                18. * self.hover_scale(Hit::Tool(action)),
+                false,
+            );
         }
     }
     pub(super) fn more_menu(&self, c: &Canvas, current: Panel) {
@@ -343,6 +367,14 @@ impl View<'_> {
                 cairo_save(c.0);
             }
             if self.animate && !h.style.lite {
+                if enabled && active {
+                    let k = self.hover_scale(Hit::Tool(a));
+                    unsafe {
+                        cairo_translate(c.0, center, 194.);
+                        cairo_scale(c.0, k, k);
+                        cairo_translate(c.0, -center, -194.);
+                    }
+                }
                 if let Some((px, py, at)) = h
                     .style
                     .clicked
@@ -371,6 +403,7 @@ impl View<'_> {
             } else {
                 tint(p)
             };
+            let accent = self.accent(accent, light);
             c.color(
                 if primary { accent } else { foreground },
                 if active {

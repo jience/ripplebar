@@ -6,6 +6,7 @@ import Gio from 'gi://Gio';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import {choices, defaults, loadConfig, saveConfig, providers, modules, sizeKeys} from './config.js';
 import {translator} from './i18n.js';
+import {mountPreview, mountLooks} from './appearance.js';
 
 export default class IslandPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -47,6 +48,23 @@ export default class IslandPreferences extends ExtensionPreferences {
             p.add(g);
             return g;
         };
+        const fold = (p, title, subtitle = '', expanded = false) => {
+            const g = new Adw.PreferencesGroup();
+            const row = new Adw.ExpanderRow({expanded});
+            localize(() => {
+                row.title = t(title);
+                row.subtitle = t(subtitle);
+            });
+            g.add(row);
+            p.add(g);
+            return {add: child => row.add_row(child)};
+        };
+        const toast = title => {
+            if (window.visible)
+                window.add_toast(new Adw.Toast({title: t(title)}));
+        };
+        let preview;
+        const applyRows = new Map();
         let resetting = false;
         const commit = (key, value) => {
             if (resetting || value === undefined || value === initial[key])
@@ -59,6 +77,7 @@ export default class IslandPreferences extends ExtensionPreferences {
                     translateWindow(value);
                     resetting = false;
                 }
+                preview?.refresh();
             } catch (e) {
                 resetting = false;
                 window.add_toast(new Adw.Toast({title: t('保存失败，请检查配置文件权限')}));
@@ -66,6 +85,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         };
         const toggle = (g, key, title, subtitle = '') => {
             const row = new Adw.SwitchRow({active: initial[key]});
+            applyRows.set(key, v => { row.active = v; });
             localize(() => {
                 row.title = t(title);
                 row.subtitle = t(subtitle);
@@ -77,6 +97,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         };
         const spin = (g, key, title, min, max, step, factor = 1) => {
             const row = Adw.SpinRow.new_with_range(min, max, step);
+            applyRows.set(key, v => { row.value = Math.round(v * factor); });
             localize(() => { row.title = t(title); });
             row.value = Math.round(initial[key] * factor);
             row.connect('notify::value', () => commit(key, row.value / factor));
@@ -88,14 +109,24 @@ export default class IslandPreferences extends ExtensionPreferences {
         const style = page('外观', 'preferences-desktop-appearance-symbolic');
         const entry = (g, key, title) => {
             const row = new Adw.EntryRow({text: initial[key], show_apply_button: true});
+            applyRows.set(key, v => { row.text = v; });
             localize(() => { row.title = t(title); });
-            row.connect('apply', () => commit(key, row.text.trim()));
+            row.connect('apply', () => {
+                if (key === 'accentColor' && !/^#[a-f0-9]{6}$/i.test(row.text.trim())) {
+                    row.text = initial[key];
+                    toast('请输入 #RRGGBB 格式的颜色');
+                    return;
+                }
+                commit(key, row.text.trim());
+            });
             bindings.push(() => { row.text = defaults[key]; });
             g.add(row);
+            return row;
         };
         const choose = (g, key, title) => {
             const keys = Object.keys(choices[key]);
             const row = new Adw.ComboRow();
+            applyRows.set(key, v => { row.selected = keys.indexOf(v); });
             localize(() => {
                 const selected = row.model ? row.selected : keys.indexOf(initial[key]);
                 row.title = t(title);
@@ -105,22 +136,23 @@ export default class IslandPreferences extends ExtensionPreferences {
             row.connect('notify::selected', () => commit(key, keys[row.selected]));
             bindings.push(() => { row.selected = keys.indexOf(defaults[key]); });
             g.add(row);
+            return row;
         };
-        choose(group(style, '界面语言'), 'language', '语言 / Language');
-        const fusion = group(style, '时钟与灵动岛',
+        const live = group(style, '实时预览', '示例内容，按所选屏幕的配置等比显示。');
+        const fusion = fold(style, '时钟与灵动岛',
             'A 将封面和音波放在时间两侧，B 在时间下方显示歌名。没有系统时钟的副屏沿用 B。');
+        choose(live, 'language', '语言 / Language');
         choose(fusion, 'layout', '收起布局');
         toggle(fusion, 'clockHover', '悬停时间唤出', '有音乐时展开播放器，空闲时打开系统监控。左键仍打开日历。');
         choose(fusion, 'effect', '唤出动效');
-        choose(fusion, 'theme', '主题');
         toggle(fusion, 'duet', '双岛并行', '自适应主题下并排显示音乐与专注，通知单独显示。');
         choose(fusion, 'idle', '空闲显示');
-        const placement = group(style, '显示位置', '连接的屏幕发生变化时自动重新定位。选定的显示器断开后回到主屏。');
+        const placement = fold(style, '显示位置', '连接的屏幕发生变化时自动重新定位。选定的显示器断开后回到主屏。');
         const monitors = Gdk.Display.get_default().get_monitors();
         const display = new Adw.ComboRow();
         placement.add(display);
 
-        const sizes = group(style, '界面尺寸', '选择全局默认或单独调整一块屏幕。顶栏时钟保持系统尺寸。');
+        const sizes = fold(style, '界面尺寸', '选择全局默认或单独调整一块屏幕。顶栏时钟保持系统尺寸。');
         const scope = new Adw.ComboRow();
         const preset = new Adw.ComboRow();
         const presets = [100, 125, 140];
@@ -142,16 +174,26 @@ export default class IslandPreferences extends ExtensionPreferences {
             preset.selected = index < 0 ? presets.length : index;
             useDefaults.visible = Object.keys(current).length > 0;
             syncing = false;
+            preview?.refresh();
         };
         const setSize = (key, percent) => {
             if (syncing || resetting)
                 return;
             const value = percent / 100;
             if (target) {
-                const updated = {...profile(), [key]: value};
-                commit('displayScales', {...initial.displayScales, [target]: updated});
+                updateDisplay({[key]: value});
             } else {
                 commit(key, value);
+                showSizes();
+            }
+            preview?.show(key);
+        };
+        const updateDisplay = fields => {
+            try {
+                saveConfig({displayScales: {[target]: fields}});
+                initial.displayScales = loadConfig().displayScales;
+            } catch {
+                window.add_toast(new Adw.Toast({title: t('保存失败，请检查配置文件权限')}));
             }
             showSizes();
         };
@@ -163,12 +205,7 @@ export default class IslandPreferences extends ExtensionPreferences {
             row.connect('notify::value', () => setSize(key, row.value));
             sizes.add(row);
         }
-        useDefaults.connect('clicked', () => {
-            const remaining = {...initial.displayScales};
-            delete remaining[target];
-            commit('displayScales', remaining);
-            showSizes();
-        });
+        useDefaults.connect('clicked', () => updateDisplay(null));
         sizes.add(useDefaults);
         toggle(sizes, 'autoFit', '自动适配屏幕', '空间不足时临时缩小，保留桌面边距和已保存的比例。');
         const refreshDisplays = () => {
@@ -229,19 +266,52 @@ export default class IslandPreferences extends ExtensionPreferences {
             refreshDisplays();
         });
 
-        const visual = group(style, '灵动岛外观', '调整后自动保存，可打开灵动岛面板查看效果。');
+        preview = mountPreview(live, window, () => ({...initial, ...profile()}), key => t(key));
+        localize(preview.localize);
+        const visual = fold(style, '主题与外观', '调整后自动保存，可打开灵动岛面板查看效果。', true);
+        const base = choose(visual, 'theme', '主题');
+        const follow = toggle(visual, 'followSystem', '跟随系统明暗模式');
+        const light = choose(visual, 'lightTheme', '浅色模式主题');
+        const mode = choose(visual, 'colorMode', '强调色来源');
+        const color = entry(visual, 'accentColor', '自定义强调色（#RRGGBB）');
+        const visibility = () => {
+            base.title = t(follow.active ? '深色模式主题' : '主题');
+            light.visible = follow.active;
+            color.visible = Object.keys(choices.colorMode)[mode.selected] === 'custom';
+        };
+        localize(visibility);
+        follow.connect('notify::active', visibility);
+        mode.connect('notify::selected', visibility);
         spin(visual, 'radius', '底部圆角（像素）', 8, 40, 1);
         spin(visual, 'opacity', '背景不透明度（%）', 65, 100, 5, 100);
         spin(visual, 'glow', '氛围光强度（%）', 0, 100, 5, 100);
-        toggle(visual, 'animate', '弹簧动画与动态音波', '同时遵循系统的动画设置。');
-        spin(visual, 'motionSpeed', '动画速度（%）', 50, 200, 10, 100);
-        toggle(visual, 'lightMotion', '轻量动画');
+        const movement = fold(style, '动画与特效');
+        toggle(movement, 'animate', '弹簧动画与动态音波', '同时遵循系统的动画设置。');
+        spin(movement, 'motionSpeed', '动画速度（%）', 50, 200, 10, 100);
+        toggle(movement, 'lightMotion', '轻量动画');
+        mountLooks(fold(style, '我的外观方案', '保存主题、布局、颜色与动效。显示器尺寸单独记忆。'),
+            () => initial, values => {
+                try {
+                    saveConfig(values);
+                    resetting = true;
+                    Object.assign(initial, values);
+                    for (const [key, value] of Object.entries(values))
+                        applyRows.get(key)?.(value);
+                    visibility();
+                    preview.refresh();
+                    toast('方案已应用');
+                } catch {
+                    toast('无法保存配置');
+                } finally {
+                    resetting = false;
+                }
+            }, localize, key => t(key), toast);
 
         const controls = page('交互', 'input-mouse-symbolic');
-        const tools = group(controls, '文件暂存与系统监控',
-            '右键点击灵动岛，或按 Super + Shift + I 打开面板。暂存只记录文件位置，结束程序时清空。');
+        const tools = fold(controls, '文件暂存与系统监控',
+            '右键点击灵动岛，或按 Super + Shift + I 打开面板。暂存只记录文件位置，结束程序时清空。', true);
         toggle(tools, 'shortcut', '启用面板快捷键', '快捷键发生冲突时可用 island --files 打开。');
-        const music = group(controls, '音乐播放');
+        const music = fold(controls, '音乐播放');
         choose(tools, 'shortcutKey', '面板快捷键');
         choose(tools, 'home', '默认面板');
         toggle(music, 'spinCover', '旋转封面');
@@ -250,8 +320,8 @@ export default class IslandPreferences extends ExtensionPreferences {
         spin(music, 'leave', '移出收起延迟（毫秒）', 0, 1500, 50);
         toggle(music, 'middle', '鼠标中键播放或暂停');
         toggle(music, 'online', '加载在线专辑封面', '关闭后仅使用本地封面。');
-        const modules = page('提醒', 'preferences-system-notifications-symbolic');
-        const notify = group(modules, '消息通知');
+        const alerts = page('提醒', 'preferences-system-notifications-symbolic');
+        const notify = fold(alerts, '消息通知', '', true);
         toggle(notify, 'banners', '在灵动岛中显示通知', '关闭后由 GNOME 显示系统横幅。');
         toggle(notify, 'privacy', '隐藏通知详情', '仅在灵动岛中显示应用名称与通用提醒。');
         toggle(notify, 'tray', '微信和钉钉托盘提醒', '在没有系统横幅时提示图标闪烁和未读角标。');
@@ -260,7 +330,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         spin(notify, 'noticeSeconds', '托盘提示时长（秒）', 2, 30, 1);
         toggle(notify, 'sharePrivacy', '共享屏幕时隐藏详情');
         entry(notify, 'blockApps', '交给系统显示的应用 ID（逗号分隔）');
-        const devices = group(modules, '设备提示');
+        const devices = fold(alerts, '设备提示');
         toggle(devices, 'levels', '音量和屏幕亮度');
         toggle(devices, 'devices', '耳机切换与电池状态');
 
@@ -269,7 +339,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         choose(overview, 'aiLayout', '概览布局');
         toggle(overview, 'aiAlerts', '用量提醒', '跨过阈值时提醒，低于阈值后重新启用。');
         spin(overview, 'aiThreshold', '提醒阈值（%）', 1, 100, 1);
-        toggle(overview, 'aiHideEmpty', '隐藏未配置的服务');
+        toggle(overview, 'aiHideEmpty', '隐藏未配置的服务', '开启自动获取或手动填写后，服务会出现在概览中。');
         toggle(overview, 'aiRemaining', '概览显示剩余比例');
         const hints = {
             ChatGPT: '每 5 分钟查询已登录的 Codex CLI，仅显示 Codex 额度。',
@@ -303,13 +373,30 @@ export default class IslandPreferences extends ExtensionPreferences {
                 return false;
             }
         };
-        const toast = title => {
-            if (window.visible)
-                window.add_toast(new Adw.Toast({title: t(title)}));
-        };
+        const refreshAll = new Gtk.Button({halign: Gtk.Align.CENTER, sensitive: true});
+        const refreshHint = group(ai, '同步状态', '主动查询已接入的 Codex 和 DeepSeek。Claude 和 Gemini 在下次对话时更新。');
+        localize(() => { refreshAll.label = t('刷新全部'); });
+        refreshAll.connect('clicked', async () => {
+            if (!refreshAll.sensitive)
+                return;
+            const enabled = ['ChatGPT','DeepSeek'].filter(name =>
+                initial.aiRank > 0 && initial[name + 'Enabled'] && initial[name + 'Auto'] && !initial[name + 'Manual']);
+            if (!enabled.length) {
+                toast('暂无可主动查询的服务');
+                return;
+            }
+            refreshAll.sensitive = false;
+            refreshAll.label = t('正在查询…');
+            const results = await Promise.all(enabled.map(name =>
+                runUsage([name === 'ChatGPT' ? 'codex' : 'deepseek', '--auto'])));
+            refreshAll.sensitive = true;
+            refreshAll.label = t('刷新全部');
+            toast(results.every(Boolean) ? '同步完成' : '部分来源查询失败，请检查连接');
+        });
+        refreshHint.add(refreshAll);
         let pendingHooks = 0;
         for (const name of providers) {
-            const provider = group(ai, name, hints[name]);
+            const provider = fold(ai, name, hints[name]);
             toggle(provider, name + 'Enabled', '在概览中显示');
             const key = name + 'Auto';
             const automatic = new Adw.SwitchRow({active: initial[key]});
@@ -404,20 +491,24 @@ export default class IslandPreferences extends ExtensionPreferences {
                 });
                 provider.add(refresh);
             }
+            if (name === 'DeepSeek') {
+                spin(provider, 'DeepSeekLowCny', '低余额提醒（¥，0 关闭）', 0, 100000, 1);
+                spin(provider, 'DeepSeekLowUsd', '低余额提醒（$，0 关闭）', 0, 100000, 1);
+            }
             spin(provider, name + 'Threshold', '独立阈值（0 跟随全局）', 0, 100, 1);
             spin(provider, name + 'Order', '显示顺序', 1, 4, 1);
         }
         const features = page('功能', 'applications-utilities-symbolic');
-        const timer = group(features, '专注计时');
+        const timer = fold(features, '专注计时');
         spin(timer, 'workMinutes', '专注分钟数', 1, 180, 1);
         spin(timer, 'breakMinutes', '休息分钟数', 1, 60, 1);
         toggle(timer, 'focusQuiet', '专注期间启用系统免打扰');
         toggle(timer, 'focusSound', '结束提示音');
-        const clipboard = group(features, '剪贴板', '仅在内存保留，锁屏时清空');
+        const clipboard = fold(features, '剪贴板', '仅在内存保留，锁屏时清空');
         toggle(clipboard, 'clipboard', '记录复制的文本和 PNG 图片');
         spin(clipboard, 'clipMinutes', '保留分钟数', 1, 240, 1);
         entry(clipboard, 'clipExclude', '排除的应用 ID（逗号分隔）');
-        const desktop = group(features, '桌面集成');
+        const desktop = fold(features, '桌面集成');
         toggle(desktop, 'dragWake', '拖动文件靠近时钟时展开');
         toggle(desktop, 'screenshots', '自动暂存新截图');
         entry(desktop, 'screenshotDir', '截图目录（绝对路径）');
@@ -426,11 +517,12 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(desktop, 'calendar', '读取本地日历');
         entry(desktop, 'calendarFile', '日历文件（.ics 绝对路径）');
         spin(desktop, 'eventMinutes', '提前提醒（分钟）', 1, 60, 1);
-        const order = group(features, '导航顺序', '按数字升序排列，0 表示隐藏。超过四项时，前三项常驻，其余收进“更多”。');
+        const order = fold(features, '导航顺序', '按数字升序排列，0 表示隐藏。超过四项时，前三项常驻，其余收进“更多”。', true);
         for (const [key, title] of Object.entries(modules))
             spin(order, key + 'Rank', title, 0, 10, 1);
         const about = page('关于', 'help-about-symbolic');
-        group(about, 'RippleBar', 'Ubuntu 24.04 · GNOME 46 · Wayland · Rust + GTK 4');
+        group(about, 'RippleBar', 'GNOME 46 · Wayland · Rust + GTK 4');
+        group(about, '兼容性', 'GNOME 47 和 48 为实验性支持。');
         const reset = new Gtk.Button({halign: Gtk.Align.CENTER});
         localize(() => { reset.label = t('恢复默认设置'); });
         reset.connect('clicked', () => {

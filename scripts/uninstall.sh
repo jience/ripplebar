@@ -8,6 +8,6 @@ fi
 if [[ "${1:-}" != "--no-disable" ]] && gnome-extensions info island@local >/dev/null 2>&1; then
     gnome-extensions disable island@local
 fi
-rm -f -- "$dest"/{.island-user-install,island,island-usage,extension.js,desktop.js,banners.js,system.js,config.js,prefs.js,clock.js,metadata.json,i18n.js,strings.tsv}
+rm -f -- "$dest"/{.island-user-install,island,island-usage,extension.js,desktop.js,banners.js,system.js,config.js,appearance.js,prefs.js,clock.js,metadata.json,i18n.js,strings.tsv}
 rmdir -- "$dest"
 echo '已卸载，保留用户配置。'

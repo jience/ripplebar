@@ -84,6 +84,16 @@ for method in ['initialize', 'initialized', 'account/rateLimits/read']:
     os.environ['PATH'] = str(home)
     run('codex', '--auto')
     assert fields('ChatGPT', '.auto')[1:3] == ['session', '33']
+    dual = {'rateLimits': {
+        'primary': {'windowDurationMins': 300, 'usedPercent': 23, 'resetsAt': now + 1000},
+        'secondary': {'windowDurationMins': 10080, 'usedPercent': 77, 'resetsAt': now + 172000}}}
+    run('codex','--auto','--stdin',payload=dual)
+    assert fields('ChatGPT','.auto')[:3] == ['v2', 'session', '23']
+    assert fields('ChatGPT','.auto')[6:8] == ['77', str(now + 172000)]
+    dual['rateLimits']['secondary']['usedPercent'] = 110
+    run('codex','--auto','--stdin',payload=dual)
+    assert fields('ChatGPT','.auto')[:3] == ['v1','session','23']
+    assert fields('ChatGPT','.auto')[-1].endswith('=33')
     run('codex', '--auto', '--stdin', payload={'rateLimitsByLimitId': {'codex': {
         'secondary': {'usedPercent': 60, 'windowDurationMins': 10080, 'resetsAt': now + 1000}}}})
     assert fields('ChatGPT', '.auto')[1:3] == ['weekly', '60']
@@ -106,6 +116,12 @@ for method in ['initialize', 'initialized', 'account/rateLimits/read']:
         call = subprocess.run(['/bin/sh', '-c', command], input=json.dumps(payload),
                               text=True, capture_output=True, check=True, timeout=5)
         assert call.stdout.strip() == expected and not call.stderr
+
+    invoke(cmd, {'model':'existing-line','rate_limits':{
+        'five_hour': {'resets_at':now+600,'used_percentage':21},
+        'seven_day': {'resets_at':now+86400,'used_percentage':64}}}, 'existing-line')
+    assert fields('Claude','.auto')[:3] == ['v2','session','21']
+    assert fields('Claude','.auto')[6:8] == ['64', str(now+86400)]
 
     invoke(cmd, {'rate_limits': {'five_hour': {'resets_at': now + 600, 'used_percentage': 27}},
                  'model': 'existing-line', 'unused': 'private-example'}, 'existing-line')

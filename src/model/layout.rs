@@ -151,6 +151,15 @@ impl Card {
     }
 }
 impl Pair {
+    // Keep the dividing line relative to the changing outline during a merge.
+    pub fn seam(self) -> (f64, f64) {
+        let [Some(a), Some(b), _] = self.cards() else {
+            unreachable!()
+        };
+        let gap = b.x - (a.x + a.w);
+        let w = self.size().0;
+        ((b.x - gap / 2. - CX) / w, gap / w)
+    }
     pub fn cards(self) -> [Option<Card>; 3] {
         use Part::*;
         let card = |part, x, y, w, h, r| Some(Card::new(part, x, y, w, h, r));
@@ -228,6 +237,10 @@ impl Shape {
     pub fn presented(mode: Mode, layout: Layout) -> Self {
         let mut s = Self::for_mode(mode);
         s.layout = layout;
+        if let Layout::Pair(pair) = layout {
+            s.split = 1.;
+            s.seam = pair.seam();
+        }
         (s.w, s.h) = match (layout, mode) {
             (Layout::Pair(pair), _) => pair.size(),
             (Layout::Panorama, Mode::Expanded) => (438., 212.),
@@ -249,7 +262,33 @@ impl Shape {
     }
     pub fn logical(self, x: f64, y: f64) -> (f64, f64) {
         let (sx, sy) = self.transform();
-        (CX + (x - CX) / sx.max(0.001), y / sy.max(0.001))
+        let mut lx = CX + (x - CX) / sx.max(0.001);
+        let ly = y / sy.max(0.001);
+        if let Layout::Pair(pair) = self.layout {
+            if self.split < 1. && !(matches!(pair, Pair::Triple) && ly >= 61.) {
+                let divider = CX + self.seam.0 * pair.size().0;
+                lx -= self.card_shift(usize::from(lx >= divider));
+            }
+        }
+        (lx, ly)
+    }
+    pub fn card_shift(self, index: usize) -> f64 {
+        let Layout::Pair(pair) = self.layout else {
+            return 0.;
+        };
+        if self.split >= 1. || index > 1 {
+            return 0.;
+        }
+        let amount = self.seam.1 * pair.size().0 * 0.5 * (1. - self.split);
+        if index == 0 { amount } else { -amount }
+    }
+    pub fn closing_gap(self) -> Option<(f64, f64)> {
+        let width = self.seam.1 * self.w * self.split;
+        if width < 0.75 || matches!(self.layout, Layout::Pair(_)) {
+            return None;
+        }
+        let mid = CX + self.seam.0 * self.w;
+        Some((mid - width / 2., mid + width / 2.))
     }
     pub fn card_at(self, x: f64, y: f64) -> Option<Card> {
         let Layout::Pair(pair) = self.layout else {
@@ -273,12 +312,22 @@ impl Shape {
     pub fn spans(self, y: f64) -> [Option<(f64, f64)>; 3] {
         if let Layout::Pair(pair) = self.layout {
             let (sx, sy) = self.transform();
-            pair.cards().map(|c| {
-                c.and_then(|c| c.span(y / sy.max(0.001)))
-                    .map(|(l, r)| (CX + (l - CX) * sx, CX + (r - CX) * sx))
+            let cards = pair.cards();
+            std::array::from_fn(|i| {
+                let shift = self.card_shift(i);
+                cards[i]
+                    .and_then(|c| c.span(y / sy.max(0.001)))
+                    .map(|(l, r)| (CX + (l + shift - CX) * sx, CX + (r + shift - CX) * sx))
             })
         } else {
             let d = self.half_width(y);
+            if let Some((l, r)) = self.closing_gap() {
+                return [
+                    Some((CX - d, l.min(CX + d))),
+                    Some((r.max(CX - d), CX + d)),
+                    None,
+                ];
+            }
             [Some((CX - d, CX + d)), None, None]
         }
     }

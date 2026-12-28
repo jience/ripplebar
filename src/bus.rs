@@ -664,6 +664,8 @@ unsafe extern "C" fn signal_received(
             let notify = u.alerts;
             u.alerts = dict.flag(c"aiAlerts");
             u.threshold = dict.number(c"aiThreshold", 80.).clamp(1., 100.);
+            u.low_balance = [c"DeepSeekLowCny", c"DeepSeekLowUsd"]
+                .map(|key| dict.number(key, 0.).clamp(0., 100000.));
             u.list = dict.field(c"aiLayout") == "list";
             for (i, name) in crate::usage::NAMES.iter().enumerate() {
                 u.limits[i] = number(&format!("{name}Threshold"), 0.).clamp(0., 100.);

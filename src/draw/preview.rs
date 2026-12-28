@@ -9,6 +9,126 @@ const FRAMES: usize = 90;
 const SCALE: f64 = 1.5;
 const SPEED: f64 = 25.;
 
+/// A single offline frame for the preferences window. No D-Bus or user data.
+pub fn appearance(args: &[String]) -> Result<(), String> {
+    use crate::hub::{Accent, Theme};
+    use std::io::Write;
+    let [scene, theme, scale, radius, opacity, glow, accent, language] = args else {
+        return Err(
+            "Expected scene, theme, scale, radius, opacity, glow, accent and language".into(),
+        );
+    };
+    let number = |s: &str, min, max| {
+        s.parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite() && (min..=max).contains(n))
+            .ok_or_else(|| "Invalid preview value".to_owned())
+    };
+    crate::i18n::select(language);
+    let mut tools = Tools::default();
+    tools.hub.style.theme = Theme::parse(theme);
+    tools.hub.style.accent = Accent::parse(accent);
+    tools.hub.focus.started = scene == "duet";
+    tools.hub.focus.running = tools.hub.focus.started;
+    tools.hub.focus.seconds = 1094;
+    tools.hub.focus.total = 4320;
+    let mode = match scene.as_str() {
+        "duet" | "player" => Mode::Expanded,
+        "notice" => Mode::Notice,
+        "compact" | "inline" => Mode::Compact,
+        "focus" => Mode::Panel(Panel::Focus),
+        _ => return Err("Invalid preview scene".into()),
+    };
+    let mut shape = Shape::presented(
+        mode,
+        tools
+            .hub
+            .layout(mode, matches!(mode, Mode::Expanded | Mode::Compact)),
+    );
+    shape.radius = number(radius, 8., 40.)?;
+    shape.scale = number(scale, 0.85, 1.6)?;
+    let track = Track::demo();
+    let art = Art::demo();
+    let notice = Notice::demo();
+    let view = View {
+        pulse: None,
+        mode,
+        tools: &tools,
+        opacity: number(opacity, 0.65, 1.)?,
+        shape,
+        track: matches!(mode, Mode::Compact | Mode::Expanded).then_some(&track),
+        cover: art.as_ref(),
+        notice: (mode == Mode::Notice).then_some(&notice),
+        chat_badge: None,
+        indicator: None,
+        icon: None,
+        time: 1.,
+        animate: false,
+        drag: None,
+        glow: number(glow, 0., 1.)?,
+        hot: None,
+    };
+    const W: i32 = 832;
+    const H: i32 = 448;
+    unsafe {
+        let surface = cairo_image_surface_create(0, W, H);
+        let cr = cairo_create(surface);
+        let c = Canvas(cr);
+        c.gradient(
+            (0., 0.),
+            (832., 448.),
+            &[
+                (0., (0.15, 0.08, 0.24), 1.),
+                (0.56, (0.37, 0.09, 0.29), 1.),
+                (1., (0.84, 0.26, 0.16), 1.),
+            ],
+        );
+        cairo_paint_with_alpha(cr, 1.);
+        c.color(WHITE, 0.06);
+        c.polygon(&[(0., 158.), (442., 448.), (254., 448.)]);
+        c.color((0., 0., 0.), 0.21);
+        c.polygon(&[(488., 0.), (832., 232.), (832., 0.)]);
+        c.color((0., 0., 0.), 1.);
+        c.fill_box(0., 0., 832., 42., 0.);
+        c.color(WHITE, 1.);
+        c.centered("11:08", 416., 20., 160., 20., true);
+        c.pill(20., 17., 26., 8.);
+        c.pill(789., 16., 23., 11.);
+        cairo_translate(cr, 0., 42.);
+        if scene == "inline" {
+            view.art_tile(&c, &track, 341., -32., 22.);
+            c.color(view.accent(super::player::JADE, false), 1.);
+            c.waveform(470., -21., 1., true);
+            c.pill(381., -2., 26., 2.);
+        } else {
+            view.draw_projected(cr, Surface::MAX.project(shape));
+        }
+        let buf = gdk_pixbuf_get_from_surface(surface, 0, 0, W, H);
+        cairo_destroy(cr);
+        cairo_surface_destroy(surface);
+        if buf.is_null() {
+            return Err("Preview unavailable".into());
+        }
+        let mut data = std::ptr::null_mut();
+        let mut len = 0;
+        let ok = gdk_pixbuf_save_to_buffer(
+            buf,
+            &mut data,
+            &mut len,
+            c"png".as_ptr(),
+            NIL,
+            std::ptr::null::<i8>(),
+        );
+        g_object_unref(buf);
+        if ok == 0 {
+            return Err("Preview encoding failed".into());
+        }
+        let result = io::stdout().write_all(std::slice::from_raw_parts(data, len));
+        g_free(data.cast());
+        result.map_err(|e| e.to_string())
+    }
+}
+
 fn pointer(t: f64) -> (f64, f64) {
     let ease = |x: f64| {
         let n = x.clamp(0., 1.);

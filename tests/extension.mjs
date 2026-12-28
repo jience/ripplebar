@@ -38,7 +38,12 @@ class Widget {
     destroy() {this.gone=true;}
 }
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
-    './config.js': {defaults:{},loadConfig(){},packet(){},selectMonitor(){},watchConfig(){},displaySettings(){}},
+    './config.js': {defaults:{},loadConfig(){},selectMonitor(){},watchConfig(){},
+        packet(settings) {
+            const key=JSON.stringify(settings);
+            return {key, equal: other=>other.key===key};
+        },
+        displaySettings:s=>s,effectiveTheme:s=>s.theme},
     './system.js': {SystemEvents:class{}},'./i18n.js':{translator(){}},
     'gi://Shell':{default:shell},'gi://St':{default:{Widget}},
     'gi://GLib':{default:GLib},'gi://Gio':{default:Gio}};
@@ -113,6 +118,8 @@ assert.equal(timers.size,1);
 timers.get(1)();
 assert.equal(launches.length,1);
 launches[0].done();
+display.get_monitor_in_fullscreen=()=>false;
+island._action('refresh-usage','');
 timers.get(1)();
 assert.equal(launches.length,2);
 island._settings.DeepSeekManual=false;
@@ -129,3 +136,19 @@ island._settings.aiRank=0;
 island._syncUsage(false);
 assert.equal(launches.length,3);
 console.log('Automatic queries, overlapping requests, manual override, privacy and timer cleanup passed');
+const config = new mod.namespace.default();
+let repositions=0,packets=0,desktopChanges=0;
+const base={theme:'adaptive',layout:'inline',scale:1.25};
+Object.assign(config,{
+    _owner:':test',_banners:{},_events:{},_settings:base,
+    _interface:{get_string:()=> 'default'},_clock:{configure(){}},
+    _privacy(){},_position(){repositions++;},_monitor:()=>monitor,
+    _desktop:{configure(){desktopChanges++;}},_bus:{emit_signal(){packets++;}},
+});
+config._applyConfig(base,true);
+config._applyConfig({...base,scale:1.4});
+config._applyConfig({...base,scale:1.4});
+assert.deepEqual([repositions,packets,desktopChanges],[1,2,1]);
+config._applyConfig({...base,scale:1.4,privacy:true,calendar:true});
+assert.deepEqual([repositions,packets,desktopChanges],[2,3,2]);
+console.log('Visual-only settings preserve desktop state and identical packets are skipped');

@@ -10,7 +10,8 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 export XDG_CONFIG_HOME="$stage/config" XDG_DATA_HOME="$stage/data" XDG_STATE_HOME="$stage/state"
 export GDK_BACKEND=x11 GTK_A11Y=none GSETTINGS_BACKEND=memory G_DEBUG=fatal-criticals GSK_RENDERER=cairo
-cp extension/{i18n.js,config.js,strings.tsv} "$stage"
+cp extension/{appearance.js,i18n.js,config.js,strings.tsv} "$stage"
+ln -s "$PWD/target/release/island" "$stage/island"
 # The extension base class only exists inside the GNOME extension preferences process.
 sed '/^import {ExtensionPreferences}/c class ExtensionPreferences {}' extension/prefs.js > "$stage/prefs.js"
 cp tests/fixtures/gtk-window.js "$stage"

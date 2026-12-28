@@ -127,6 +127,14 @@ pub struct Focus {
     pub dnd: bool,
 }
 impl Focus {
+    pub fn configure(&mut self, work: u64, rest: u64) {
+        let previous = self.duration();
+        self.work = work;
+        self.rest = rest;
+        if !self.started && self.duration() != previous {
+            self.reset();
+        }
+    }
     pub fn adjust(&mut self, minutes: i64) {
         self.seconds = self
             .seconds
@@ -253,9 +261,74 @@ pub enum Theme {
     Vinyl,
 }
 
+impl Theme {
+    pub fn parse(name: &str) -> Self {
+        match name {
+            "black" => Self::Black,
+            "glass" => Self::Glass,
+            "aura" => Self::Aura,
+            "vinyl" => Self::Vinyl,
+            _ => Self::Adaptive,
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Debug)]
+pub enum Accent {
+    #[default]
+    Theme,
+    Art,
+    Custom(crate::art::Rgb),
+}
+impl Accent {
+    pub fn parse(s: &str) -> Self {
+        if s == "art" {
+            return Self::Art;
+        }
+        if let Some(hex) = s
+            .strip_prefix('#')
+            .filter(|s| s.len() == 6 && s.bytes().all(|v| v.is_ascii_hexdigit()))
+        {
+            if let Ok(value) = u32::from_str_radix(hex, 16) {
+                let channel = |shift: u32| ((value >> shift) & 255) as f64 / 255.;
+                return Self::Custom((channel(16), channel(8), channel(0)));
+            }
+        }
+        Self::Theme
+    }
+
+    pub fn resolve(
+        self,
+        cover: Option<&Art>,
+        fallback: crate::art::Rgb,
+        light: bool,
+    ) -> crate::art::Rgb {
+        let (r, g, b) = match (self, cover) {
+            (Self::Custom(rgb), _) => rgb,
+            (Self::Art, Some(art)) => art.color,
+            _ => return fallback,
+        };
+        let lum = 0.213 * r + 0.715 * g + 0.072 * b;
+        if light && lum > 0.38 {
+            let k = 0.38 / lum;
+            (k * r, k * g, k * b)
+        } else if !light && lum < 0.62 {
+            let k = 0.38 / (1. - lum);
+            (1. - k * (1. - r), 1. - k * (1. - g), 1. - k * (1. - b))
+        } else {
+            (r, g, b)
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Style {
     pub theme: Theme,
+    pub accent: Accent,
+    pub previous_cover: Option<Art>,
+    pub previous_panel: Option<Panel>,
+    pub hovered: Option<crate::model::Hit>,
+    pub hover_at: f64,
     pub duet: bool,
     pub speed: f64,
     pub lite: bool,

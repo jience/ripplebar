@@ -27,6 +27,9 @@ struct Options {
     online: bool,
 }
 fn run() -> Result<(), String> {
+    if env::args().nth(1).as_deref() == Some("--appearance-preview") {
+        return draw::preview::appearance(&env::args().skip(2).collect::<Vec<_>>());
+    }
     let mut opts = Options {
         tool: None,
         demo: false,

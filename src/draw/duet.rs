@@ -6,6 +6,13 @@ use crate::hub::clock;
 const MUTED: Rgb = (0.36, 0.33, 0.49);
 
 impl View<'_> {
+    pub(super) fn accent(&self, fallback: Rgb, light: bool) -> Rgb {
+        self.tools
+            .hub
+            .style
+            .accent
+            .resolve(self.track.and(self.cover), fallback, light)
+    }
     pub(super) fn light_panel(&self) -> bool {
         matches!(
             self.shape.layout,
@@ -14,11 +21,11 @@ impl View<'_> {
     }
     pub(super) fn panel_ink(&self, accent: Rgb) -> (Rgb, Rgb, Rgb) {
         if self.light_panel() {
-            (INK, MUTED, PURPLE)
+            (INK, MUTED, self.accent(PURPLE, true))
         } else if self.shape.layout == Layout::Vinyl {
-            (WHITE, DIM, AMBER)
+            (WHITE, DIM, self.accent(AMBER, false))
         } else {
-            (WHITE, DIM, accent)
+            (WHITE, DIM, self.accent(accent, false))
         }
     }
     pub(super) fn duet(&self, c: &Canvas, pair: Pair) {
@@ -31,7 +38,7 @@ impl View<'_> {
             cairo_save(cr);
             cairo_translate(cr, CX * (1. - sx), 0.);
             cairo_scale(cr, sx, sy);
-            for card in pair.cards().into_iter().flatten() {
+            for (i, card) in pair.cards().into_iter().flatten().enumerate() {
                 let Card {
                     x,
                     y,
@@ -42,6 +49,7 @@ impl View<'_> {
                 } = card;
                 let light = part != Part::Panel || self.light_panel();
                 cairo_save(cr);
+                cairo_translate(cr, self.shape.card_shift(i), 0.);
                 c.round(x, y, w, h, r);
                 cairo_clip(cr);
                 cairo_push_group(cr);
@@ -129,12 +137,13 @@ impl View<'_> {
             if self.motion_enabled() { self.time } else { 0. },
             t.playing,
         );
-        self.timeline(c, t, ctl, PURPLE, PURPLE);
+        let primary = self.accent(PURPLE, true);
+        self.timeline(c, t, ctl, primary, primary);
         let (a, b) = self.times(t);
         c.color(MUTED, 1.);
         c.text(&a, x + 19., ctl.y, 46., 11.5, true);
         c.label(&b, (x + card.w - 65., ctl.y, 46.), 11.5, true, 2);
-        self.player_buttons(c, t, ctl, (INK, PURPLE, WHITE));
+        self.player_buttons(c, t, ctl, (INK, primary, WHITE));
     }
     fn timer_card(&self, c: &Canvas, card: Card) {
         let Card { x, y, w, h, .. } = card;
