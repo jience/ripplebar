@@ -24,6 +24,10 @@ impl View<'_> {
             self.glow * 0.25,
         );
         self.navigation(c, panel);
+        if self.tools.hub.more_cursor.is_some() {
+            self.more_menu(c, panel);
+            return;
+        }
         let style = &self.tools.hub.style;
         let elapsed = (self.time - style.changed) * style.speed;
         unsafe {
@@ -46,14 +50,6 @@ impl View<'_> {
         }
         unsafe {
             cairo_restore(c.0);
-        }
-        if let Some(Hit::Tool(Action::Select(p))) = self.hot {
-            if p != panel && !matches!(p, Panel::Detail(_)) {
-                c.color((0.15, 0.15, 0.18), 1.);
-                c.pill(CX - 71., 40., 142., 26.);
-                c.color(WHITE, 1.);
-                c.centered(p.title(), CX, 53., 134., 12., true);
-            }
         }
     }
 
@@ -202,9 +198,15 @@ impl View<'_> {
                 11.,
                 false,
             );
-            let hot = self.hot == Some(Hit::Tool(Action::Remove(s.page * PAGE + slot)));
-            c.color(WHITE, if hot { 1. } else { 0.68 });
-            c.text("×", x + 59., 64., 16., 14., false);
+            let index = s.page * PAGE + slot;
+            let hot = self.hot == Some(Hit::Tool(Action::Remove(index)));
+            if hot
+                || self.hot == Some(Hit::Tool(Action::Tile(index)))
+                || (self.tools.hub.keyboard && self.tools.hub.cursor == slot)
+            {
+                c.color(WHITE, if hot { 1. } else { 0.68 });
+                c.text("×", x + 59., 64., 16., 14., false);
+            }
             unsafe {
                 cairo_restore(c.0);
             }
@@ -235,20 +237,22 @@ impl View<'_> {
             },
             1.,
         );
-        c.text(tr("清空"), CX - 42., 151., 42., 12., false);
-        c.color(WHITE, if s.page > 0 { 1. } else { 0.35 });
-        c.text("‹", CX + 75., 149., 18., 20., false);
-        c.color(DIM, 1.);
-        c.text(
-            &format!("{}/{}", s.page + 1, s.pages()),
-            CX + 100.,
-            151.,
-            42.,
-            12.,
-            false,
-        );
-        c.color(WHITE, if s.page + 1 < s.pages() { 1. } else { 0.35 });
-        c.text("›", CX + 145., 149., 18., 20., false);
+        c.centered(tr("清空"), s.clear_center(), 151., 60., 12., false);
+        if s.pages() > 1 {
+            c.color(WHITE, if s.page > 0 { 1. } else { 0.35 });
+            c.text("‹", CX + 75., 149., 18., 20., false);
+            c.color(DIM, 1.);
+            c.text(
+                &format!("{}/{}", s.page + 1, s.pages()),
+                CX + 100.,
+                151.,
+                42.,
+                12.,
+                false,
+            );
+            c.color(WHITE, if s.page + 1 < s.pages() { 1. } else { 0.35 });
+            c.text("›", CX + 145., 149., 18., 20., false);
+        }
         self.actions(c, Panel::Files);
     }
 

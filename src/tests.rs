@@ -126,9 +126,11 @@ fn settings_apply_to_geometry_idle_and_hover() {
     assert_eq!(ui.update(2., true), (Mode::Summary, false));
     ui.prefs.idle_monitor = false;
     assert_eq!(ui.update(2.1, true), (Mode::Hidden, false));
-    let t = crate::tools::Tools::default();
+    let mut t = crate::tools::Tools::default();
+    assert_eq!(t.hit(Panel::Files, 302., 20.), Some(Action::More));
+    t.hub.toggle_more(Panel::Files);
     assert_eq!(
-        t.hit(Panel::Files, CX - 36., 24.),
+        t.hit(Panel::Files, 140., 103.),
         Some(Action::Select(Panel::Monitor))
     );
     assert_eq!(t.hit(Panel::Monitor, CX + 152., 21.), Some(Action::Close));
@@ -143,10 +145,13 @@ fn usage_tabs_details_and_preemption() {
     let mut t = crate::tools::Tools::default();
     assert_eq!(t.hit(Panel::Usage, CX, 186.), Some(Action::Settings));
     t.usage.records[0] = Some(crate::usage::Record::manual(68.));
+    assert_eq!(t.hit(Panel::Files, 285., 20.), Some(Action::More));
+    t.hub.toggle_more(Panel::Files);
     assert_eq!(
-        t.hit(Panel::Files, 285., 20.),
+        t.hit(Panel::Files, 100., 147.),
         Some(Action::Select(Panel::Usage))
     );
+    t.hub.more_cursor = None;
     assert_eq!(t.hit(Panel::Usage, 369., 20.), Some(Action::Settings));
     assert_eq!(
         t.hit(Panel::Usage, 200., 65.),

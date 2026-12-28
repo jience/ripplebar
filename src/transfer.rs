@@ -100,7 +100,7 @@ unsafe extern "C" fn enter(_: Ptr, _: f64, _: f64, _: Ptr) -> u32 {
     app::with(|a| {
         if a.ui.allowed && a.ui.notice.is_none() && a.ui.indicator.is_none() {
             a.tools.shelf.dragging = true;
-            if a.ui.panel != Some(Panel::Files) {
+            if a.ui.panel != Some(Panel::Files) || a.tools.hub.more_cursor.is_some() {
                 a.panel(Some(Panel::Files));
             }
             a.wake();
@@ -120,6 +120,7 @@ unsafe extern "C" fn prepare(source: Ptr, x: f64, y: f64, _: Ptr) -> Ptr {
     app::with(|a| {
         if !a.ui.allowed
             || a.mode != Mode::Panel(Panel::Files)
+            || a.tools.hub.more_cursor.is_some()
             || a.ui.notice.is_some()
             || a.ui.indicator.is_some()
         {

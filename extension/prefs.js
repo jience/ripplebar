@@ -260,7 +260,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(desktop, 'calendar', '读取本地日历');
         entry(desktop, 'calendarFile', '日历文件（.ics 绝对路径）');
         spin(desktop, 'eventMinutes', '提前提醒（分钟）', 1, 60, 1);
-        const order = group(features, '导航顺序', '按数字升序排列，0 表示隐藏');
+        const order = group(features, '导航顺序', '按数字升序排列，0 表示隐藏。超过四项时，前三项常驻，其余收进“更多”。');
         for (const [key, title] of Object.entries(modules))
             spin(order, key + 'Rank', title, 0, 10, 1);
         const about = page('关于', 'help-about-symbolic');

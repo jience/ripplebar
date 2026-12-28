@@ -25,6 +25,7 @@ pub enum Panel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Select(Panel),
+    More,
     Settings,
     Close,
     Remove(usize),
@@ -55,6 +56,13 @@ pub struct Shelf {
 }
 
 impl Shelf {
+    pub fn clear_center(&self) -> f64 {
+        if self.pages() == 1 {
+            CX + 141.
+        } else {
+            CX - 25.
+        }
+    }
     pub fn show_preview(&mut self, index: Option<usize>) {
         self.preview = index;
         self.preview_lines.clear();
@@ -207,16 +215,23 @@ impl Tools {
                     .contains(&x)
                     .then_some(Action::Select(Panel::Usage));
             }
-            if (78. ..348.).contains(&x) {
-                return self
-                    .hub
-                    .tabs
-                    .get(((x - 78.) / 27.) as usize)
-                    .map(|&p| Action::Select(p));
+            for (action, left, width) in self.hub.navigation() {
+                if (left..left + width).contains(&x) {
+                    return Some(action);
+                }
             }
             if (350. ..406.).contains(&x) {
                 return Some(Action::Settings);
             }
+        }
+        if self.hub.more_cursor.is_some() {
+            return self
+                .hub
+                .menu_items(panel)
+                .find_map(|(p, left, top, height)| {
+                    ((left..left + 172.).contains(&x) && (top..top + height).contains(&y))
+                        .then_some(Action::Select(p))
+                });
         }
         if matches!(panel, Panel::Detail(_)) && (144. ..210.).contains(&y) {
             return Some(Action::History);
@@ -245,13 +260,17 @@ impl Tools {
             return Some(Action::Tile(i));
         }
         if (174. ..214.).contains(&y) && (82. ..430.).contains(&x) {
+            if self.shelf.selected.is_empty() {
+                return (!self.shelf.undo.is_empty() && (CX - 60. ..CX + 60.).contains(&x))
+                    .then_some(Action::Undo);
+            }
             return Some(
                 [Action::Pin, Action::Preview, Action::CopyPath, Action::Undo]
                     [((x - 82.) / 87.) as usize],
             );
         }
         if (137. ..168.).contains(&y) {
-            if (CX - 56. ..CX + 6.).contains(&x) && !self.shelf.paths.is_empty() {
+            if (x - self.shelf.clear_center()).abs() < 31. && !self.shelf.paths.is_empty() {
                 return Some(Action::Clear);
             }
             if (CX + 64. ..CX + 94.).contains(&x) && self.shelf.page > 0 {

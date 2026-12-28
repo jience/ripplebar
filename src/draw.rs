@@ -755,6 +755,9 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("expanded", Mode::Expanded),
         ("files", Mode::Panel(Panel::Files)),
         ("files-full", Mode::Panel(Panel::Files)),
+        ("files-selected", Mode::Panel(Panel::Files)),
+        ("more", Mode::Panel(Panel::Files)),
+        ("more-monitor", Mode::Panel(Panel::Monitor)),
         ("monitor", Mode::Panel(Panel::Monitor)),
         ("ai-empty", Mode::Panel(Panel::Usage)),
         ("focus", Mode::Panel(Panel::Focus)),
@@ -817,6 +820,12 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
             ];
         }
         tools.usage.list = name == "ai-list";
+        tools.hub.more_cursor = name.starts_with("more").then_some(0);
+        tools.shelf.selected = if name == "files-selected" {
+            tools.shelf.paths.iter().take(2).cloned().collect()
+        } else {
+            Vec::new()
+        };
         if name == "files-full" {
             tools.shelf.paths = ["旅行计划.pdf", "海边.png", "清单.xlsx", "相册.zip"]
                 .map(Into::into)

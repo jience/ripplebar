@@ -212,7 +212,15 @@ API 月预算	API budget	API 月預算	月間予算	월 예산
 完全隐藏	Hide	完全隱藏	非表示	숨김
 轮播已启用的摘要	Rotate active summaries	輪播已啟用的摘要	概要を順番に表示	활성 요약 순환
 导航顺序	Navigation order	導覽順序	ナビの順序	탐색 순서
-按数字升序排列，0 表示隐藏	Lowest number first. Set to 0 to hide.	依數字遞增排序，0 表示隱藏	小さい数字から表示。0 で非表示	오름차순 정렬, 0은 숨김
+按数字升序排列，0 表示隐藏。超过四项时，前三项常驻，其余收进“更多”。	Lowest number first. Set to 0 to hide. With five or more tools, the first three stay on top and the rest appear under More.	依數字遞增排序，0 表示隱藏。超過四項時，前三項常駐，其餘收進「更多」。	数字順に表示。0 で非表示。5 個以上の場合は先頭 3 個を固定し、残りを「その他」に表示します。	오름차순 정렬, 0은 숨김. 도구가 5개 이상이면 처음 3개를 고정하고 나머지는 더보기에 표시합니다.
+更多	More	更多	その他	더보기
+点击多选，拖出复制	Click to select files. Drag to copy.	點擊多選，拖出複製	クリックで複数選択、ドラッグでコピー	클릭하여 여러 파일 선택, 드래그하여 복사
+文件	Files	檔案	ファイル	파일
+消息	Inbox	訊息	通知	알림
+音乐	Music	音樂	音楽	음악
+监控	Stats	監控	モニター	모니터
+剪贴	Clips	剪貼	クリップ	클립
+设备	Audio	裝置	機器	장치
 连接用量来源	Connect a usage source	連接用量來源	使用量を連携	사용량 연결
 隐藏未配置的服务	Hide unconfigured services	隱藏未設定的服務	未設定のサービスを隠す	미설정 서비스 숨김
 概览显示剩余比例	Show remaining percentages in overview	概覽顯示剩餘比例	概要に残量を表示	개요에 남은 비율 표시

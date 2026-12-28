@@ -5,6 +5,15 @@ impl App {
         let Mode::Panel(p) = self.mode else {
             return;
         };
+        if action == Action::More {
+            // A click on a hover-opened monitor or usage view pins it until dismissal.
+            if self.ui.panel.is_none() {
+                self.panel(Some(p));
+            }
+            self.tools.hub.toggle_more(p);
+            self.describe();
+            return;
+        }
         let h = &mut self.tools.hub;
         let s = &mut self.tools.shelf;
         match (p, action) {
@@ -152,6 +161,31 @@ impl App {
             return;
         };
         let h = &mut self.tools.hub;
+        if let Some(i) = h.more_cursor {
+            let n = h.overflow().len();
+            match key {
+                0xff1b | 0x6d => h.more_cursor = None,
+                0xff0d | 0xff8d => {
+                    if let Some(&target) = h.overflow().get(i) {
+                        self.panel(Some(target));
+                    }
+                }
+                0xff09 | 0xfe20 | 0xff51..=0xff54 if n > 0 => {
+                    let delta = match key {
+                        0xff52 => -2,
+                        0xff54 => 2,
+                        0xff51 | 0xfe20 => -1,
+                        0xff09 if state & 1 != 0 => -1,
+                        _ => 1,
+                    };
+                    h.more_cursor = Some((i as isize + delta).rem_euclid(n as isize) as usize);
+                }
+                _ => {}
+            }
+            self.describe();
+            self.wake();
+            return;
+        }
         if h.editing && p == Panel::Clipboard {
             match key {
                 0xff1b | 0xff0d => h.editing = false,
@@ -178,6 +212,7 @@ impl App {
             _ => 3,
         };
         match key {
+            0x6d => h.toggle_more(p),
             0xff1b if self.tools.shelf.preview.is_some() => self.tools.shelf.show_preview(None),
             0xff1b => self.panel(None),
             0xff09 | 0xfe20 | 0xff51 | 0xff53 => {

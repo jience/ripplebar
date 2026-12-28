@@ -71,6 +71,7 @@ impl App {
         self.ui.motion.speed = h.style.speed;
         h.home = opt("home");
         h.idle = opt("idle");
+        h.more_cursor = None;
         h.tabs = hub::TABS
             .into_iter()
             .filter(|p| num(&format!("{}Rank", p.key()), 1.) > 0.)
@@ -157,22 +158,28 @@ impl App {
         };
         let h = &self.tools.hub;
         let i = h.cursor;
-        let item = match p {
-            Panel::Files => self
-                .tools
-                .shelf
-                .paths
-                .get(self.tools.shelf.page * 4 + i)
-                .and_then(|s| s.file_name())
-                .map(|s| s.to_string_lossy().into_owned()),
-            Panel::Usage => self
-                .tools
-                .usage
-                .visible()
-                .nth(i)
-                .map(|j| usage::NAMES[j].to_owned()),
-            Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
-            _ => h.row(p, i).map(|r| r.title.clone()),
+        let item = if let Some(slot) = h.more_cursor {
+            h.overflow()
+                .get(slot)
+                .map(|tool| format!("{} · {}", tr("更多"), tool.title()))
+        } else {
+            match p {
+                Panel::Files => self
+                    .tools
+                    .shelf
+                    .paths
+                    .get(self.tools.shelf.page * 4 + i)
+                    .and_then(|s| s.file_name())
+                    .map(|s| s.to_string_lossy().into_owned()),
+                Panel::Usage => self
+                    .tools
+                    .usage
+                    .visible()
+                    .nth(i)
+                    .map(|j| usage::NAMES[j].to_owned()),
+                Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
+                _ => h.row(p, i).map(|r| r.title.clone()),
+            }
         };
         let label = string(&format!(
             "RippleBar · {} · {}",
@@ -189,6 +196,7 @@ impl App {
         }
         self.tools.shelf.show_preview(None);
         let h = &mut self.tools.hub;
+        h.more_cursor = None;
         h.style.changed = now();
         h.style.direction = if self.ui.panel.is_some() {
             if self

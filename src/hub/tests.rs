@@ -48,10 +48,29 @@ fn timer_does_not_underflow_and_can_stop() {
 #[test]
 fn tab_geometry_and_visibility() {
     let mut tools = Tools::default();
-    for (i, &p) in TABS.iter().enumerate() {
-        let x = 91.5 + 27. * i as f64;
-        assert_eq!(tools.hit(Panel::Files, x, 20.), Some(Action::Select(p)));
+    for (i, p) in TABS.into_iter().enumerate() {
         assert_eq!(Panel::parse(p.key()), Some(p));
+        if i < 3 {
+            let x = 110. + 64. * i as f64;
+            assert_eq!(tools.hit(Panel::Files, x, 20.), Some(Action::Select(p)));
+        }
+    }
+    assert_eq!(tools.hit(Panel::Files, 307., 20.), Some(Action::More));
+    for panel in TABS {
+        tools.hub.toggle_more(panel);
+        assert_eq!(tools.hub.menu_items(panel).count(), TABS.len() - 3);
+        for ((item, x, y, height), expected) in tools.hub.menu_items(panel).zip(&TABS[3..]) {
+            assert_eq!(item, *expected);
+            assert!(
+                y + height <= crate::model::Shape::for_mode(crate::model::Mode::Panel(panel)).h
+            );
+            assert_eq!(
+                tools.hit(panel, x + 80., y + height / 2.),
+                Some(Action::Select(item))
+            );
+        }
+        tools.hub.toggle_more(panel);
+        assert_eq!(tools.hub.more_cursor, None);
     }
     tools.hub.tabs = vec![Panel::Agenda, Panel::Usage];
     assert_eq!(tools.hub.default_panel(), Panel::Agenda);
@@ -61,6 +80,56 @@ fn tab_geometry_and_visibility() {
     tools.hub.last = Panel::Usage;
     assert_eq!(tools.hub.default_panel(), Panel::Usage);
     assert_eq!(tools.hit(Panel::Usage, 372., 21.), Some(Action::Settings));
+}
+#[test]
+fn short_navigation_and_reranked_tools_are_direct() {
+    let mut t = Tools::default();
+    t.hub.tabs = vec![
+        Panel::Usage,
+        Panel::Clipboard,
+        Panel::Files,
+        Panel::Transfers,
+    ];
+    assert_eq!(
+        t.hit(Panel::Usage, 110., 20.),
+        Some(Action::Select(Panel::Usage))
+    );
+    assert_eq!(
+        t.hit(Panel::Usage, 308., 20.),
+        Some(Action::Select(Panel::Transfers))
+    );
+    t.hub.toggle_more(Panel::Usage);
+    assert_eq!(t.hub.more_cursor, None);
+    t.hub.tabs.push(Panel::Monitor);
+    t.hub.toggle_more(Panel::Monitor);
+    assert_eq!(t.hub.more_cursor, Some(1));
+    assert_eq!(
+        t.hit(Panel::Monitor, 310., 57.),
+        Some(Action::Select(Panel::Monitor))
+    );
+    assert_eq!(t.hit(Panel::Monitor, 310., 88.), None);
+    assert_eq!(t.hit(Panel::Monitor, 415., 21.), Some(Action::Close));
+}
+#[test]
+fn open_menu_captures_input_and_single_pages_hide_paging_controls() {
+    let mut t = Tools::default();
+    t.shelf.paths.push("example.pdf".into());
+    assert_eq!(t.hit(Panel::Files, 108., 93.), Some(Action::Tile(0)));
+    assert_eq!(t.hit(Panel::Files, 103., 194.), None);
+    t.hub.toggle_more(Panel::Files);
+    assert_eq!(
+        t.hit(Panel::Files, 108., 93.),
+        Some(Action::Select(Panel::Monitor))
+    );
+    assert_eq!(t.hit(Panel::Files, 360., 193.), None);
+    assert_eq!(t.hit(Panel::Files, 310., 20.), Some(Action::More));
+    t.hub.toggle_more(Panel::Files);
+    assert_eq!(t.hit(Panel::Files, 108., 93.), Some(Action::Tile(0)));
+    t.shelf.change(Action::Clear);
+    assert_eq!(t.hit(Panel::Files, 256., 193.), Some(Action::Undo));
+    assert_eq!(t.hit(Panel::Inbox, 385., 193.), Some(Action::Button(1)));
+    t.hub.inbox.entries = vec![Entry::default(); 4];
+    assert_eq!(t.hit(Panel::Inbox, 385., 193.), Some(Action::Button(3)));
 }
 #[test]
 fn switching_and_animation_never_exceed_the_wayland_surface() {

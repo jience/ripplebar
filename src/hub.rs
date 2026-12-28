@@ -25,6 +25,20 @@ pub const TABS: [Panel; 10] = [
     Panel::Transfers,
 ];
 impl Panel {
+    pub fn tab_label(self) -> &'static str {
+        tr(match self {
+            Self::Files => "文件",
+            Self::Focus => "专注",
+            Self::Inbox => "消息",
+            Self::Music => "音乐",
+            Self::Agenda => "日程",
+            Self::Monitor => "监控",
+            Self::Clipboard => "剪贴",
+            Self::Usage | Self::Detail(_) => "AI",
+            Self::Devices => "设备",
+            Self::Transfers => "传输",
+        })
+    }
     pub fn key(self) -> &'static str {
         match self {
             Self::Files => "files",
@@ -245,6 +259,8 @@ pub struct Style {
 }
 pub struct Hub {
     pub tabs: Vec<Panel>,
+    /// Index in the open More menu, independent of the active tool's row cursor.
+    pub more_cursor: Option<usize>,
     pub last: Panel,
     pub home: String,
     pub idle: String,
@@ -293,6 +309,7 @@ impl Default for Hub {
         focus.reset();
         Self {
             tabs: TABS.to_vec(),
+            more_cursor: None,
             last: Panel::Files,
             home: "files".into(),
             idle: "auto".into(),
@@ -336,6 +353,58 @@ impl Default for Hub {
     }
 }
 impl Hub {
+    // The fourth slot is a direct tab until there are enough tools to need a menu.
+    pub fn navigation(&self) -> impl Iterator<Item = (Action, f64, f64)> + '_ {
+        self.tabs.iter().take(4).enumerate().map(|(i, &panel)| {
+            let action = if i == 3 && self.tabs.len() > 4 {
+                Action::More
+            } else {
+                Action::Select(panel)
+            };
+            (action, 78. + i as f64 * 64., if i == 3 { 78. } else { 64. })
+        })
+    }
+
+    pub fn overflow(&self) -> &[Panel] {
+        if self.tabs.len() > 4 {
+            &self.tabs[3..]
+        } else {
+            &[]
+        }
+    }
+
+    pub fn toggle_more(&mut self, panel: Panel) {
+        self.more_cursor = if self.more_cursor.is_some()
+            || self.overflow().is_empty()
+            || matches!(panel, Panel::Detail(_))
+        {
+            None
+        } else {
+            Some(
+                self.overflow()
+                    .iter()
+                    .position(|p| *p == panel)
+                    .unwrap_or(0),
+            )
+        };
+    }
+
+    pub fn menu_items(&self, panel: Panel) -> impl Iterator<Item = (Panel, f64, f64, f64)> + '_ {
+        let pitch = if panel == Panel::Monitor { 30. } else { 41. };
+        self.overflow().iter().enumerate().map(move |(i, &p)| {
+            (
+                p,
+                80. + (i % 2) as f64 * 180.,
+                46. + (i / 2) as f64 * pitch,
+                pitch - 4.,
+            )
+        })
+    }
+
+    pub fn has_pages(&self, p: Panel) -> bool {
+        self.rows(p).len() > 3
+    }
+
     pub fn default_panel(&self) -> Panel {
         let preferred = Panel::parse(&self.home).unwrap_or(self.last);
         if self.tabs.contains(&preferred) {
@@ -400,13 +469,14 @@ impl Hub {
         }
     }
     pub fn hit(&self, p: Panel, x: f64, y: f64) -> Option<Action> {
-        if !(82. ..430.).contains(&x) {
+        if p == Panel::Monitor || !(82. ..430.).contains(&x) {
             return None;
         }
         if (174. ..214.).contains(&y) {
-            return Some(Action::Button(((x - 82.) / 87.) as usize));
+            let count = self.action_count(p);
+            return Some(Action::Button(((x - 82.) / (348. / count as f64)) as usize));
         }
-        if matches!(p, Panel::Focus | Panel::Monitor) {
+        if p == Panel::Focus {
             return None;
         }
         if (70. ..172.).contains(&y) {
@@ -425,6 +495,17 @@ impl Hub {
             );
         }
         None
+    }
+    pub fn action_count(&self, p: Panel) -> usize {
+        if matches!(
+            p,
+            Panel::Clipboard | Panel::Inbox | Panel::Agenda | Panel::Devices | Panel::Transfers
+        ) && !self.has_pages(p)
+        {
+            2
+        } else {
+            4
+        }
     }
     pub fn labels(&self, p: Panel) -> [&'static str; 4] {
         let labels = match p {

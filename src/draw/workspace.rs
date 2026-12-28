@@ -42,6 +42,7 @@ impl Canvas {
         let cr = self.0;
         unsafe {
             cairo_save(cr);
+            cairo_new_path(cr);
             cairo_translate(cr, x, y);
             cairo_set_line_cap(cr, 1);
             cairo_set_line_width(cr, 1.45);
@@ -175,37 +176,109 @@ impl View<'_> {
         }
     }
     pub(super) fn navigation(&self, c: &Canvas, panel: Panel) {
-        for (i, &tab) in self.tools.hub.tabs.iter().enumerate() {
-            let x = 91.5 + i as f64 * 27.;
-            let selected = tab == panel;
-            let hot = self.hot == Some(Hit::Tool(Action::Select(tab)));
+        let hub = &self.tools.hub;
+        let open = hub.more_cursor.is_some();
+        for (action, left, width) in hub.navigation() {
+            let (label, selected, accent) = match action {
+                Action::Select(p) => (p.tab_label(), !open && panel == p, tint(p)),
+                Action::More if open => (tr("更多"), true, LILAC),
+                Action::More if hub.overflow().contains(&panel) => {
+                    (panel.tab_label(), true, tint(panel))
+                }
+                Action::More => (tr("更多"), false, DIM),
+                _ => unreachable!(),
+            };
+            let x = left + width / 2.;
+            let hot = self.hot == Some(Hit::Tool(action));
             if selected || hot {
                 c.color(
-                    if selected { tint(tab) } else { WHITE },
-                    if selected { 0.21 } else { 0.12 },
+                    if selected { accent } else { WHITE },
+                    if selected { 0.17 } else { 0.08 },
                 );
-                c.pill(x - 12.5, 8., 25., 26.);
+                c.pill(left + 2., 8., width - 4., 28.);
             }
             c.color(
-                if selected { tint(tab) } else { WHITE },
-                if selected || hot { 1. } else { 0.70 },
+                if selected { accent } else { WHITE },
+                if selected || hot { 1. } else { 0.72 },
             );
-            c.symbol(tab, x, 21.);
+            let inset = if action == Action::More { 14. } else { 0. };
+            c.centered(
+                label,
+                x - inset / 2.,
+                21.5,
+                width - 8. - inset,
+                if label.chars().count() > 7 { 11. } else { 13. },
+                selected,
+            );
+            if action == Action::More {
+                let mid = left + width - 15.;
+                let dy = if open { -1.6 } else { 1.6 };
+                unsafe {
+                    cairo_set_line_width(c.0, 1.4);
+                }
+                c.stroke(&[
+                    (mid - 3.5, 22. - dy),
+                    (mid, 22. + dy),
+                    (mid + 3.5, 22. - dy),
+                ]);
+            }
         }
-        c.color(WHITE, 0.16);
-        c.pill(350., 12., 1., 18.);
-        for (x, action, label) in [(372., Action::Settings, "⚙"), (416., Action::Close, "×")] {
+        for (x, action, label) in [(372., Action::Settings, "⚙"), (415., Action::Close, "×")] {
             let hot = self.hot == Some(Hit::Tool(action));
-            c.color(WHITE, if hot { 0.19 } else { 0.075 });
-            c.pill(x - 14., 7., 28., 28.);
-            c.color(WHITE, 0.87);
-            c.centered(label, x, 20., 28., 18., false);
+            if hot {
+                c.color(WHITE, 0.12);
+                c.pill(x - 14., 8., 28., 28.);
+            }
+            c.color(WHITE, if hot { 1. } else { 0.69 });
+            c.centered(label, x, 21., 28., 18., false);
+        }
+    }
+    pub(super) fn more_menu(&self, c: &Canvas, current: Panel) {
+        let hub = &self.tools.hub;
+        for (i, (tab, x, y, height)) in hub.menu_items(current).enumerate() {
+            let active = tab == current;
+            let hot = self.hot == Some(Hit::Tool(Action::Select(tab)))
+                || (hub.keyboard && hub.more_cursor == Some(i));
+            if active || hot {
+                c.color(tint(tab), if hot { 0.20 } else { 0.10 });
+                c.round(x, y, 172., height, 10.);
+                c.fill();
+            }
+            let cy = y + height / 2.;
+            c.color(tint(tab), 1.);
+            c.symbol(tab, x + 20., cy);
+            c.color(
+                if active { tint(tab) } else { WHITE },
+                if hot || active { 1. } else { 0.87 },
+            );
+            c.text(tab.title(), x + 40., cy, 126., 13., active);
         }
     }
     pub(super) fn actions(&self, c: &Canvas, p: Panel) {
         let h = &self.tools.hub;
         let s = &self.tools.shelf;
-        for (i, mut label) in h.labels(p).into_iter().enumerate() {
+        if p == Panel::Files && s.selected.is_empty() {
+            if s.undo.is_empty() {
+                c.color(DIM, 0.9);
+                c.centered(tr("点击多选，拖出复制"), CX, 193., 330., 12., false);
+            } else {
+                c.color(
+                    AQUA,
+                    if self.hot == Some(Hit::Tool(Action::Undo)) {
+                        0.24
+                    } else {
+                        0.14
+                    },
+                );
+                c.pill(CX - 60., 179., 120., 30.);
+                c.color(AQUA, 1.);
+                c.centered(tr("撤销"), CX, 193.5, 114., 12., true);
+            }
+            return;
+        }
+        let count = h.action_count(p);
+        let width = 348. / count as f64;
+        for (i, mut label) in h.labels(p).into_iter().take(count).enumerate() {
             let mut enabled = true;
             let a = if p == Panel::Files {
                 enabled = if i == 3 {
@@ -252,19 +325,20 @@ impl View<'_> {
             };
             let active = self.hot == Some(Hit::Tool(a))
                 || (h.keyboard && p == Panel::Focus && h.cursor == i);
-            let x = 82. + 87. * i as f64;
+            let x = 82. + width * i as f64;
+            let center = x + width / 2.;
             unsafe {
                 cairo_save(c.0);
             }
             if self.animate && !h.style.lite {
                 if let Some((px, py, at)) = h.style.clicked {
                     let t = (self.time - at) / 0.16;
-                    if (x..x + 87.).contains(&px) && py > 174. && (0. ..1.).contains(&t) {
+                    if (x..x + width).contains(&px) && py > 174. && (0. ..1.).contains(&t) {
                         let k = 1. - 0.09 * (t * PI).sin();
                         unsafe {
-                            cairo_translate(c.0, x + 43.5, 194.);
+                            cairo_translate(c.0, center, 194.);
                             cairo_scale(c.0, k, k);
-                            cairo_translate(c.0, -x - 43.5, -194.);
+                            cairo_translate(c.0, -center, -194.);
                         }
                     }
                 }
@@ -280,16 +354,16 @@ impl View<'_> {
                     0.075
                 },
             );
-            c.pill(x + 2., 179., 83., 30.);
+            c.pill(x + 3., 179., width - 6., 30.);
             c.color(
                 if primary { tint(p) } else { WHITE },
                 if enabled { 1. } else { 0.38 },
             );
             c.centered(
                 label,
-                x + 43.5,
+                center,
                 193.5,
-                78.,
+                width - 9.,
                 if matches!(label, "‹" | "›") {
                     18.
                 } else {
@@ -362,9 +436,12 @@ impl View<'_> {
                     .map_or(String::new(), |v| {
                         format!("{} {:.0}%", tr("音量"), v * 100.)
                     }),
-                _ => h.feed(p).map_or(String::new(), |f| {
-                    format!("{} / {}", f.page + 1, h.rows(p).len().div_ceil(3).max(1))
-                }),
+                _ => h
+                    .feed(p)
+                    .filter(|_| h.has_pages(p))
+                    .map_or(String::new(), |f| {
+                        format!("{} / {}", f.page + 1, h.rows(p).len().div_ceil(3))
+                    }),
             };
             c.color(DIM, 1.);
             c.label(&note, (261., 54., 160.), 11., false, 2);
