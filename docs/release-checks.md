@@ -29,7 +29,8 @@ Record the GNOME version, display layout and results. Use either a user install 
 记录桌面版本、显示布局及结果。已有用户级安装请运行 `bash scripts/update.sh`，记下备份路径，保存工作后注销并重新登录。请勿混装 DEB。
 
 - [ ] Verify clock and calendar on HDMI-2 with DP-2 on the left. Hotplug and swap primary screens at mixed scaling. 确认主屏时钟、日历、负坐标、热插拔和混合缩放。
-- [ ] Open preferences from the gear. Switch languages, themes and animations. Check all tabs at 85% and 120%. 从齿轮打开原设置窗口，检查五种语言、五种主题及两档缩放边界。
+- [ ] Switch languages, themes and animations. Check all tabs at 85% and 160%, plus presets, compact views and notifications. 切换五种语言、主题和动画，检查三档预设、85% 和 160% 边界、收起和通知尺寸。
+- [ ] Set different sizes for HDMI-2 and DP-2. Check reconnect, primary fallback, small displays, mixed scaling and pointer targets. 分别设置两块屏幕，检查拔插、回退主屏、小屏适配、分数缩放与点击位置。
 - [ ] Start a focus timer during playback. Swap the cards and receive a notification. Check the gaps, player buttons and Vinyl dial. 播放期间开启专注计时，交换双岛并接收消息，检查透明区、播放按钮和黑胶旋钮。
 - [ ] Test shortcut focus, keyboard navigation and Escape. Ordinary hover must leave focus with the other application. 检查键盘操作和焦点回到原窗口，确认透明区可穿透。
 - [ ] Drag multiple files, preview, pin, clear and undo. Verify copies and intact originals across screens. Check screenshot opt-in with a dedicated directory. 验证多文件拖放、固定、撤销、原件保留和专用截图目录。

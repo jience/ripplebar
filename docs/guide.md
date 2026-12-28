@@ -85,6 +85,12 @@ Open **Settings** in the tools panel or run `gnome-extensions prefs island@local
 
 **单行融合 · Inline** places cover art and audio bars around the native clock. **双行融合 · Stacked** adds a second row for the title. You can choose Ripple, Aurora, Sparks, Jelly, or a plain reveal. Disable animation entirely in preferences or with the desktop animation setting.
 
+Under **Appearance → Interface size**, choose **Compact (100%)**, **Comfortable (125%)** or **Large (140%)** for expanded panels. Expanded panels, compact views and notifications can each use 85% to 160%. The defaults are 125%, 100% and 115% respectively. A previously saved scale becomes the expanded size. The system clock keeps its own size.
+
+**Apply sizes to** lets you edit one connector without moving the island. Try 140% on HDMI-2 and 100% on DP-2. Unchanged fields inherit the global values. **Use default sizes for this display** removes that display's overrides. If it disconnects, the island uses the primary screen's settings until it returns.
+
+**Fit to display** temporarily limits the island to 90% of the display width and 85% of the height below the top bar. Turning it off removes the margins. The island still fits the screen, and the saved percentages do not change.
+
 **Adaptive** is the default for new installations. Existing theme selections are preserved. Under **Appearance → Theme** select Adaptive or Vinyl to try the new layouts.
 
 - A thin line shows playback progress when duration is known. Hover over the clock for full-width artwork with the title and controls on a shaded background. Missing artwork falls back to a gradient.
