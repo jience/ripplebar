@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://github.com/jience/ripplebar/stargazers"><img src="https://img.shields.io/github/stars/jience/ripplebar?style=flat-square&amp;color=ffb454&amp;logo=github" alt="GitHub Star 数"></a>
   <a href="https://github.com/jience/ripplebar/forks"><img src="https://img.shields.io/github/forks/jience/ripplebar?style=flat-square&amp;color=58a6ff" alt="GitHub Fork 数"></a>
-  <a href="https://github.com/jience/ripplebar/releases"><img src="https://img.shields.io/github/v/release/jience/ripplebar?include_prereleases=true&amp;style=flat-square&amp;color=42d392" alt="最新版本，含预览版"></a>
+  <a href="https://github.com/jience/ripplebar/releases/latest"><img src="https://img.shields.io/github/v/release/jience/ripplebar?style=flat-square&amp;color=42d392" alt="最新稳定版"></a>
   <img src="https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&amp;logo=ubuntu&amp;logoColor=white" alt="Ubuntu 24.04">
   <img src="https://img.shields.io/badge/Rust-1.85%2B-CE422B?style=flat-square&amp;logo=rust" alt="Rust 1.85 或更新版本">
 </p>
@@ -33,7 +33,7 @@
 
 ## 日常怎么用
 
-> 按 **Super + Shift + I** 打开面板。当前源码默认显示「文件」「专注」「消息」，其余工具在「更多」里。滚轮或 Tab 可切换全部已启用的工具。[查看导航设置](docs/guide.zh-CN.md#桌面工具) · [查看「更多」菜单](docs/assets/daily/more.png)
+> 按 **Super + Shift + I** 打开面板，默认显示「文件」「专注」「消息」，其余工具在「更多」里。滚轮或 Tab 可切换全部已启用的工具。[查看导航设置](docs/guide.zh-CN.md#桌面工具) · [查看「更多」菜单](docs/assets/daily/more.png)
 
 <sub>点击效果图可查看大图。灵动岛由 RippleBar 实际绘制，桌面、消息和系统数据为模拟示例。</sub>
 
@@ -57,7 +57,7 @@
 
 | 单行 · 封面和音波融入时钟 | 双行 · 一眼看到歌名 |
 | :--- | :--- |
-| [![顶栏时间左侧显示专辑封面，右侧显示橙色音波](docs/assets/daily/inline.png)](docs/assets/daily/inline.png) | [![时钟下方的小岛显示封面、歌名《落日航线》和音波](docs/assets/daily/stacked.png)](docs/assets/daily/stacked.png) |
+| [![顶栏时钟两侧显示封面和薄荷绿音波，下方有一条细进度线](docs/assets/daily/inline.png)](docs/assets/daily/inline.png) | [![时钟下方的小岛显示封面、歌名《落日航线》和音波](docs/assets/daily/stacked.png)](docs/assets/daily/stacked.png) |
 | 点左侧封面唤起支持此操作的播放器，点右侧音波暂停或继续。 | 播放时，歌名显示在时间下方。电话响了，用鼠标中键点击时钟即可暂停。 |
 
 左键点击时间，照常打开 GNOME 日历。经常误触播放器的话，可以在 **交互** 里调长悬停延迟。
@@ -114,10 +114,10 @@
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 在 [Releases](https://github.com/jience/ripplebar/releases) 的 **Assets** 中下载 `_amd64.deb` 文件。在下载目录执行以下命令，版本号以实际文件名为准。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.1.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.1.0/island-notch_1.1.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.1.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sudo apt install ./island-notch_0.5.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.1.0_amd64.deb
 ```
 
 安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。
@@ -162,6 +162,15 @@ gnome-extensions prefs island@local
 想用示例歌曲体验水波动效？DEB 用户可以运行 `island --demo`，体验后用 `island --end-demo` 退出。源码用户在项目根目录运行时，把 `island` 换成 `target/release/island`。[排查方法](docs/guide.zh-CN.md#构建与检查)
 
 ## 选一种喜欢的展开方式
+
+RippleBar 1.1 默认使用 **自适应** 主题。悬停时钟后，当前专辑封面会铺满播放器。没有封面时显示渐变背景。旧版用户可在 **设置 → 外观 → 主题** 中切换。
+
+| 一边听歌一边专注 | 想要复古的播放器 |
+| :--- | :--- |
+| [![音乐主岛和专注计时侧卡](docs/assets/daily/duet-player.png)](docs/assets/daily/duet-player.png) | [![黑胶播放器、橙色数码管和实体风格按键](docs/assets/daily/vinyl-player.png)](docs/assets/daily/vinyl-player.png) |
+| 点计时卡进入专注页，点侧卡的封面回到播放器。收到消息时，[通知单独显示](docs/assets/daily/duet-three.png)。 | 选择 **黑胶** 主题，播放时唱片随进度转动。专注页的旋钮支持滚轮加减时间。 |
+
+想始终只显示一个面板，可在「外观」关闭 **双岛并行**。示例使用原创日落插画，实际播放时封面来自播放器。
 
 在设置的 **外观 → 时钟与灵动岛** 中，选择[**单行融合**](docs/assets/clock.gif)可以让封面和音波分列时间两侧。想一直看到歌名，可以选择[**双行融合**](docs/assets/stacked.gif)，让歌名留在时钟下方。
 

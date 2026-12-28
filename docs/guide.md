@@ -40,7 +40,7 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.0.0~rc.1_amd64.deb
+sudo apt install ./dist/island-notch_1.1.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
@@ -85,6 +85,13 @@ Open **Settings** in the tools panel or run `gnome-extensions prefs island@local
 
 **单行融合 · Inline** places cover art and audio bars around the native clock. **双行融合 · Stacked** adds a second row for the title. You can choose Ripple, Aurora, Sparks, Jelly, or a plain reveal. Disable animation entirely in preferences or with the desktop animation setting.
 
+**Adaptive** is the default for new installations. Existing theme selections are preserved. Under **Appearance → Theme** select Adaptive or Vinyl to try the new layouts.
+
+- A thin line shows playback progress when duration is known. Hover over the clock for full-width artwork with the title and controls on a shaded background. Missing artwork falls back to a gradient.
+- With **Dual islands** enabled, concurrent playback and focus sessions appear side by side. Click the timer to switch to focus controls, then click the cover to return to playback. Other tools show a running timer or player alongside the panel.
+- When an alert arrives, only its card opens the notification. Click the adjacent music or timer card to pause or resume that activity. Turn off Dual islands to use one panel. The sharing privacy setting also suppresses companion cards when sharing is detected.
+- **Vinyl** adds a record player and a digital timer. Scroll over the dial for one-minute steps or click it to add five minutes. Choose Stacked to see the compact record. Reduced motion disables record rotation.
+
 The default display follows the system primary. Choose a connector such as DP-2 to pin the island. Without a native clock on the selected secondary display, RippleBar uses the stacked layout. Unplugging that display falls back to the primary. The island hides on the lock screen, in the overview, and while the target display is in full-screen mode.
 
 Preferences are stored in `~/.config/island/config.ini` by default. See the [sample configuration](../config.ini). Existing keys in the `[Island]` group remain compatible. Set `online=false` to disable HTTPS artwork downloads. Remote covers use curl and are limited to 4 MiB. The waveform is decorative.
@@ -111,7 +118,7 @@ The monitor samples once per second while visible. It shows the last 40 CPU samp
 
 Use the gear to open **Features → Navigation order**. Lower numbers come first and zero hides a tool. Up to four tools appear directly. With five or more, the first three stay visible and the rest appear under **More**. The menu button shows the selected tool’s name. Click its arrow to reopen it. The file shelf remains available if you hide everything.
 
-Open the panel with the shortcut and press **M** for the menu. Use arrow keys to select a tool, Enter to open it and Esc to go back. Under **Appearance** choose Midnight Black, Liquid Glass or Dynamic Aura. Under **Interaction**, choose the shortcut and default panel. For a source install substitute `target/release/island` for `island`.
+Open the panel with the shortcut and press **M** for the menu. Use arrow keys to select a tool, Enter to open it and Esc to go back. Choose the theme in **Appearance** and the shortcut and default panel in **Interaction**. For a source install substitute `target/release/island` for `island`.
 
 | Panel | How to use it |
 | --- | --- |

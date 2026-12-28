@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://github.com/jience/ripplebar/stargazers"><img src="https://img.shields.io/github/stars/jience/ripplebar?style=flat-square&amp;color=ffb454&amp;logo=github" alt="GitHub stars"></a>
   <a href="https://github.com/jience/ripplebar/forks"><img src="https://img.shields.io/github/forks/jience/ripplebar?style=flat-square&amp;color=58a6ff" alt="GitHub forks"></a>
-  <a href="https://github.com/jience/ripplebar/releases"><img src="https://img.shields.io/github/v/release/jience/ripplebar?include_prereleases=true&amp;style=flat-square&amp;color=42d392" alt="Latest release including previews"></a>
+  <a href="https://github.com/jience/ripplebar/releases/latest"><img src="https://img.shields.io/github/v/release/jience/ripplebar?style=flat-square&amp;color=42d392" alt="Latest stable release"></a>
   <img src="https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&amp;logo=ubuntu&amp;logoColor=white" alt="Ubuntu 24.04">
   <img src="https://img.shields.io/badge/Rust-1.85%2B-CE422B?style=flat-square&amp;logo=rust" alt="Rust 1.85 or later">
 </p>
@@ -33,7 +33,7 @@
 
 ## What you can do
 
-> Press **Super + Shift + I** to open the panel. The current source build shows Files, Focus and Inbox by default. Find the other tools under **More**, or use the wheel or Tab to cycle through all enabled tools. [Customize navigation](docs/guide.md#desktop-tools) · [Preview the menu](docs/assets/daily/more.png)
+> Press **Super + Shift + I** to open the panel. Files, Focus and Inbox appear by default. Find the other tools under **More**, or use the wheel or Tab to cycle through all enabled tools. [Customize navigation](docs/guide.md#desktop-tools) · [Preview the menu](docs/assets/daily/more.png)
 
 <sub>Click a preview to see it full size. RippleBar renders the island on a simulated desktop with sample messages and system data.</sub>
 
@@ -57,7 +57,7 @@ Want the island on the right display? Choose its connector under **外观 → �
 
 | Inline · Music beside the clock | Stacked · Song title below the clock |
 | :--- | :--- |
-| [![Album art on the left of the time and an orange waveform on the right](docs/assets/daily/inline.png)](docs/assets/daily/inline.png) | [![A compact island below the clock shows album art, the track title and a waveform](docs/assets/daily/stacked.png)](docs/assets/daily/stacked.png) |
+| [![Album art, a mint waveform and a thin progress line around the clock](docs/assets/daily/inline.png)](docs/assets/daily/inline.png) | [![A compact island below the clock shows album art, the track title and a waveform](docs/assets/daily/stacked.png)](docs/assets/daily/stacked.png) |
 | Click the cover to bring a supported player forward. Click the waveform to pause or resume. | See the track title while music plays. When a call comes in, middle-click the clock to pause. |
 
 Left-click the time to open the GNOME calendar. If the player pops up too soon, increase the hover delay under **交互** (Interaction).
@@ -114,10 +114,10 @@ Enable **提醒 → 微信和钉钉托盘提醒** (WeChat and DingTalk tray aler
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the `_amd64.deb` file under **Assets** on the [Releases page](https://github.com/jience/ripplebar/releases). Run the command below in the download folder, adjusting the version to match the file. No Rust toolchain is required.
+**Ubuntu 24.04 on amd64?** Download the [v1.1.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.1.0/island-notch_1.1.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.1.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sudo apt install ./island-notch_0.5.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.1.0_amd64.deb
 ```
 
 Log out and back into Wayland, then [enable the extension](#enable-ripplebar).
@@ -162,6 +162,15 @@ gnome-extensions prefs island@local
 To try the ripple effect with a sample track after a DEB install, run `island --demo`. Run `island --end-demo` to return to live playback. [Demo from source](docs/guide.md#try-the-clock) · [Troubleshooting](docs/guide.md#troubleshooting)
 
 ## Make the clock yours
+
+RippleBar 1.1 defaults to **Adaptive**. Hover over the GNOME clock to see your player's artwork fill the island. A gradient appears when artwork is unavailable. Existing installations can switch under **Settings → Appearance → Theme**.
+
+| Listen during a focus session | Put a record on |
+| :--- | :--- |
+| [![Player beside a focus timer](docs/assets/daily/duet-player.png)](docs/assets/daily/duet-player.png) | [![Vinyl player with a turntable, orange digits and tactile buttons](docs/assets/daily/vinyl-player.png)](docs/assets/daily/vinyl-player.png) |
+| Click the timer to bring it forward and the cover to return to the player. [Notifications appear separately](docs/assets/daily/duet-three.png). | Choose **Vinyl** for a rotating record and tactile buttons. Scroll over the focus dial to adjust the time. |
+
+Turn off **Dual islands** in Appearance to keep one panel. The sunset illustration is used for the demo. Live playback uses your player's own artwork.
 
 Choose [**Inline**](docs/assets/clock.gif) to keep the cover and waveform beside the time, or [**Stacked**](docs/assets/stacked.gif) to keep the song title visible below it. Switch layouts under **外观 → 时钟与灵动岛** in preferences.
 

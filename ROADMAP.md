@@ -4,11 +4,11 @@ These are proposed priorities, with no promised release dates. See the [changelo
 
 以下是计划方向，不代表发布日期承诺。已发布功能见[更新日志](CHANGELOG.md)。
 
-## 1.0.0-rc.1 · Validation pending · 待验收
+## 1.1.0 · Desktop validation · 桌面验证
 
-The candidate includes five languages, keyboard navigation, focus sessions, the expanded file shelf, optional local history and new desktop integrations. [Live release checks](docs/release-checks.md) remain open.
+The current priorities are testing Adaptive and Vinyl on real desktops, including keyboard navigation, multi-monitor alignment and notification handling. See the [live release checks](docs/release-checks.md).
 
-候选版已加入五种语言、键盘导航、专注计时、增强文件暂存、可选的本地历史和桌面集成。[真机验收](docs/release-checks.md)仍待完成。
+当前重点是在真实桌面上验证自适应与黑胶主题，覆盖键盘操作、多屏定位和通知交互。详见[真机验收清单](docs/release-checks.md)。
 
 | Goal · 目标 | What success looks like · 验收方式 |
 | --- | --- |
