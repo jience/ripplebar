@@ -37,7 +37,7 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libgtk-4-1 gjs fonts-noto-cjk
+          sudo apt-get install --no-install-recommends -y libgtk-4-1 gjs fonts-noto-cjk gir1.2-adw-1 xvfb xauth dbus-daemon
           rustup component add rustfmt clippy
 
       - name: Check Rust formatting and lints
@@ -57,8 +57,10 @@ jobs:
           gjs -m tests/system.js
           gjs -m tests/config.js
           gjs -m tests/preferences.js
+          gjs -m tests/desktop.js
           python3 tests/usage.py
           node --experimental-vm-modules tests/clock.mjs
+          node --experimental-vm-modules tests/extension.mjs
 
       - name: Build and verify the Debian package
         run: |
@@ -69,6 +71,9 @@ jobs:
           dpkg-deb --info "${packages[0]}"
           sha256sum "${packages[0]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
+
+      - name: Check GTK and libadwaita startup
+        run: bash tests/gtk-smoke.sh
 
       - name: Upload the package and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

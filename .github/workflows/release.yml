@@ -31,11 +31,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          package="island-notch_${GITHUB_REF_NAME#v}_amd64.deb"
+          version="${GITHUB_REF_NAME#v}"
+          package="island-notch_${version/-rc./\~rc.}_amd64.deb"
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
           sha256sum "$package" | diff -u SHA256SUMS -
           gh release create "$GITHUB_REF_NAME" "$package" SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "RippleBar $GITHUB_REF_NAME" \
             --generate-notes \
+            "${flags[@]}" \
             --draft
