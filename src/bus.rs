@@ -681,7 +681,19 @@ unsafe extern "C" fn signal_received(
                 inline: dict.flag(c"inline"),
                 effect: Effect::parse(&dict.field(c"effect")),
                 opacity: dict.number(c"opacity", 1.).clamp(0.65, 1.),
-                scale: dict.number(c"scale", 1.).clamp(0.85, 1.2),
+                scale: dict.number(c"scale", 1.25).clamp(MIN_SCALE, MAX_SCALE),
+                compact_scale: dict.number(c"compactScale", 1.).clamp(MIN_SCALE, MAX_SCALE),
+                notice_scale: dict
+                    .number(c"noticeScale", 1.15)
+                    .clamp(MIN_SCALE, MAX_SCALE),
+                available: Surface {
+                    width: dict
+                        .number(c"availableWidth", SURFACE_WIDTH as f64)
+                        .clamp(1., SURFACE_WIDTH as f64) as i32,
+                    height: dict
+                        .number(c"availableHeight", HEIGHT as f64)
+                        .clamp(1., HEIGHT as f64) as i32,
+                },
                 radius: dict.number(c"radius", 28.).clamp(8., 40.),
                 hover: dict.number(c"hover", 150.).clamp(0., 1000.) / 1000.,
                 leave: dict.number(c"leave", 400.).clamp(0., 1500.) / 1000.,

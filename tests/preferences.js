@@ -3,7 +3,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import {choices, defaults, loadConfig, providers, modules, saveConfig} from '../extension/config.js';
+import {choices, defaults, loadConfig, providers, modules, saveConfig, sizeKeys} from '../extension/config.js';
 import {translator} from '../extension/i18n.js';
 
 function check(ok, message) {
@@ -21,6 +21,7 @@ class Widget {
     }
     add(child) { this.children.push(child); }
     set_default_size() {}
+    grab_focus() { this.focused = true; }
     add_toast(child) { this.toast = child; }
     bind_property(key, other, prop) {
         this.binding = () => { other[prop] = this[key]; };
@@ -51,6 +52,12 @@ try {
     const prefs = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().resolve_relative_path('extension/prefs.js');
     const body = new TextDecoder().decode(prefs.load_contents(null)[1]);
     let executable = '/usr/bin/true';
+    const monitors = new Widget();
+    let connectors = ['DP-2', 'HDMI-2'];
+    monitors.get_n_items = () => connectors.length;
+    monitors.get_item = i => ({get_connector: () => connectors[i],
+        get_geometry: () => ({width: 1920, height: 1080})});
+    monitors.disconnect = () => monitors.signals.delete('items-changed');
     const variables = {
         Gio: {
             SubprocessFlags: Gio.SubprocessFlags,
@@ -69,8 +76,8 @@ try {
         Adw: Object.fromEntries(['PreferencesGroup', 'PreferencesPage', 'SwitchRow', 'SpinRow',
             'ComboRow', 'EntryRow', 'PasswordEntryRow', 'Toast'].map(key => [key, Widget])),
         Gtk: {Button: Widget, Align: {}, StringList: {new: labels => labels}},
-        Gdk: {Display: {get_default: () => ({get_monitors: () => ({get_n_items: () => 0})})}},
-        GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, defaults, providers, modules, translator,
+        Gdk: {Display: {get_default: () => ({get_monitors: () => monitors})}},
+        GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, defaults, providers, modules, translator, sizeKeys,
         loadConfig: () => loadConfig(path), saveConfig: changes => saveConfig(changes, path),
     };
     const Preferences = new Function(...Object.keys(variables), body.replace(/^import .+;$/gm, '')
@@ -92,6 +99,38 @@ try {
     duet.active=false;
     check(loadConfig(path).theme==='vinyl'&&!loadConfig(path).duet,'theme settings persist');
     check(loadConfig(path).layout === 'stacked' && loadConfig(path).connector === 'HDMI-2', 'retain configuration');
+    const display = appearance.children[2].children[0];
+    const [scope, preset, expanded, compact, notice, inherit, fit] = appearance.children[3].children;
+    check(scope.selected===2 && preset.selected===1 && expanded.value===125 &&
+        compact.value===100 && notice.value===115 && fit.active, 'sizes on selected monitor');
+    preset.selected = 2;
+    notice.value = 120;
+    check(expanded.value===140 && inherit.visible && loadConfig(path).displayScales['HDMI-2'].noticeScale===1.2,
+        'preset changes expanded size only');
+    scope.selected = 1;
+    check(expanded.value===125 && notice.value===115 && display.selected===2, 'independent scope');
+    preset.selected = 3;
+    check(expanded.focused,'custom preset focuses size control');
+    expanded.value = 155;
+    check(preset.selected===3 && loadConfig(path).displayScales['DP-2'].scale===1.55,'custom scale');
+    connectors = ['DP-2'];
+    monitors.signals.get('items-changed')();
+    check(display.model[2].includes('disconnected') && expanded.value===155, 'hot unplug retains target');
+    connectors = ['HDMI-2','DP-2'];
+    monitors.signals.get('items-changed')();
+    check(scope.selected===2 && display.selected===1 && expanded.value===155, 'reordered monitors');
+    display.selected = 2;
+    display.selected = 1;
+    check(scope.selected===1 && expanded.value===140 && notice.value===120, 'placement selects profile');
+    inherit.signals.get('clicked')();
+    check(!inherit.visible && notice.value===115 && expanded.value===125 &&
+        loadConfig(path).displayScales['DP-2'].scale===1.55, 'reset only one screen');
+    scope.selected = 0;
+    preset.selected = 0;
+    compact.value = 90;
+    check(loadConfig(path).scale===1 && loadConfig(path).compactScale===0.9, 'global sizes');
+    scope.selected = 2;
+    check(expanded.value===155 && compact.value===90, 'partial display override');
     const [enabled, claudeAuto, manual, used] = ai.children[1].children;
     const [,chatAuto,chatManual,chatValue,refresh] = ai.children[2].children;
     check(refresh.sensitive && refresh.label === 'Refresh Codex limits', 'opt-in refresh');
@@ -141,8 +180,14 @@ try {
     const saved = loadConfig(path);
     check(used.sensitive && saved.ClaudePercent === 73 && saved.ClaudeManual && saved.aiLayout === 'list', 'AI preferences persisted');
     check(controls.title === '操作' && saved.language === 'ja' && saved.effect === 'jelly', 'live language change');
+    check(preset.model[3]==='カスタム' && scope.selected===2 && expanded.value===155 &&
+        saved.displayScales['DP-2'].scale===1.55, 'language change keeps monitor sizes');
     controls.children.at(-1).children[0].signals.get('clicked')();
     check(loadConfig(path).language === 'system' && !used.sensitive && used.value === 0, 'restore defaults');
+    check(preset.selected===1 && expanded.value===125 && compact.value===100 && scope.selected===0 &&
+        !Object.keys(loadConfig(path).displayScales).length,'restore default sizes and clear overrides');
+    window.signals.get('close-request')();
+    check(!monitors.signals.has('items-changed'),'monitor listener removed');
     print('Preferences layout, translation callbacks and AI controls passed');
 } finally {
     Gio.File.new_for_path(path).delete(null);

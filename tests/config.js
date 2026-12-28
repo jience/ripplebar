@@ -1,6 +1,6 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import {loadConfig, saveConfig, packet, watchConfig, selectMonitor} from '../extension/config.js';
+import {loadConfig, saveConfig, packet, watchConfig, selectMonitor, displaySettings, defaults} from '../extension/config.js';
 import {translator, resolveLanguage} from '../extension/i18n.js';
 
 function check(ok, message) {
@@ -11,6 +11,8 @@ const dir = GLib.dir_make_tmp('island-config-XXXXXX');
 const path = dir + '/config.ini';
 try {
     const fallback = loadConfig(path);
+    check(fallback.scale === 1.25 && fallback.noticeScale === 1.15 &&
+        fallback.compactScale === 1 && fallback.autoFit, 'expanded, notice and compact defaults');
     check(!fallback.ChatGPTAuto && !fallback.ClaudeAuto && !fallback.GeminiAuto &&
         !fallback.DeepSeekAuto && fallback.GeminiTarget === 50, 'automatic collection is opt-in');
     saveConfig({GeminiAuto:true,GeminiTarget:12000},path);
@@ -30,9 +32,9 @@ try {
     check(packet(fallback).deepUnpack()[0].inline.unpack(), 'primary integration');
     check(!packet(fallback, false).deepUnpack()[0].inline.unpack(), 'no clock on second monitor');
     check(fallback.glow === 0.6 && !fallback.summary && fallback.connector === '', 'defaults');
-    GLib.file_set_contents(path, '[Island]\nscale=9\nhover=-500\nonline=false\n# keep\ncustom=hello\n');
+    GLib.file_set_contents(path, '[Island]\nscale=9\nhover=-500\nonline=false\n# keep\ncustom=hello\n[Scale DP-2]\nextra=preserved\n');
     const old = loadConfig(path);
-    check(!old.online && old.scale === 1.2 && old.hover === 0, 'old config and limits');
+    check(!old.online && old.scale === 1.6 && old.hover === 0, 'old config and limits');
     saveConfig({summary: true, radius: 34, connector: 'DP-2', layout: 'stacked', effect: 'jelly'}, path);
     const config = loadConfig(path);
     check(config.connector === 'DP-2' && config.summary && !config.online, 'merge');
@@ -62,6 +64,35 @@ try {
     check(selectMonitor(screens, primary, '', () => 0) === primary, 'primary');
     check(selectMonitor(screens, primary, 'DP-2', () => 0) === screens[0], 'secondary');
     check(selectMonitor(screens, primary, 'DP-2', () => -1) === primary, 'unplug');
+    saveConfig({scale: 1.2, compactScale: 0.9, displayScales: {
+        'DP-2': {scale: 1.4, noticeScale: 0.7},
+        'HDMI-2': {scale: 1.3, compactScale: 1.65},
+    }}, path);
+    const profiles = loadConfig(path);
+    const active = {index: 1, width: 1280, height: 800};
+    const secondary = {index: 0, width: 800, height: 600};
+    let connectors = {'HDMI-2': 1, 'DP-2': 0};
+    const lookup = id => connectors[id] ?? -1;
+    const monitorSettings = (m, top = 0) => displaySettings(profiles, m, top, lookup);
+    const dp = monitorSettings(secondary);
+    check(dp.scale === 1.4 && dp.compactScale === 0.9 && dp.noticeScale === 0.85,
+        'independent override and inherited compact size');
+    check(dp.availableWidth === 720 && dp.availableHeight === 510, 'auto-fit uses logical pixels');
+    connectors['DP-2'] = -1;
+    const fallbackScreen = selectMonitor([secondary, active], active, 'DP-2', lookup);
+    const hdmi = packet(monitorSettings(fallbackScreen, 32)).deepUnpack()[0];
+    check(hdmi.scale.unpack() === 1.3 && hdmi.compactScale.unpack() === 1.6 &&
+        hdmi.availableHeight.unpack() === Math.floor(768 * .85) && !hdmi.displayScales,
+        'unplug uses the actual primary display and keeps profiles out of D-Bus');
+    connectors = {'HDMI-2': 0, 'DP-2': 1};
+    check(monitorSettings(active).scale === 1.4, 'reconnect after a change in monitor indices');
+    const fixed = displaySettings({...profiles, autoFit: false}, secondary, 30, () => -1);
+    check(fixed.scale === 1.2 && fixed.availableWidth === 800 && fixed.availableHeight === 570,
+        'without extra margins the display is still a hard limit');
+    saveConfig(defaults, path);
+    check(!Object.keys(loadConfig(path).displayScales).length, 'reset removes per-display overrides');
+    check(new TextDecoder().decode(GLib.file_get_contents(path)[1]).includes('extra=preserved'),
+        'reset preserves unrelated display settings');
     const loop = new GLib.MainLoop(null, false);
     let current = null;
     const stop = watchConfig(data => {

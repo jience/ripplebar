@@ -390,6 +390,16 @@ fn timestamp(seconds: f64) -> String {
 }
 
 impl View<'_> {
+    pub fn draw_projected(&self, ctx: Ptr, projection: Projection) {
+        unsafe {
+            cairo_save(ctx);
+            cairo_translate(ctx, projection.x(0.), 0.);
+            cairo_scale(ctx, projection.scale, projection.scale);
+        }
+        self.draw(ctx);
+        unsafe { cairo_restore(ctx) };
+    }
+
     pub fn draw(&self, ctx: Ptr) {
         let s = self.shape;
         if s.h < 0.5 || s.opacity < 0.001 {

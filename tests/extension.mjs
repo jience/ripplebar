@@ -38,7 +38,7 @@ class Widget {
     destroy() {this.gone=true;}
 }
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
-    './config.js': {defaults:{},loadConfig(){},packet(){},selectMonitor(){},watchConfig(){}},
+    './config.js': {defaults:{},loadConfig(){},packet(){},selectMonitor(){},watchConfig(){},displaySettings(){}},
     './system.js': {SystemEvents:class{}},'./i18n.js':{translator(){}},
     'gi://Shell':{default:shell},'gi://St':{default:{Widget}},
     'gi://GLib':{default:GLib},'gi://Gio':{default:Gio}};
@@ -69,9 +69,19 @@ island._position(false);
 assert.equal(rect.x+rect.width/2,anchor);
 rect.width=512;
 island._position(false);
-island._glass('470,271');
+island._action('glass','470,271');
 assert.equal(backdrop.reactive,false);
 assert.deepEqual(backdrop.position,[2783,152]);
+rect.width=832;
+island._position(false);
+island._action('glass','627,362,45');
+assert.deepEqual(backdrop.size,[537,360]);
+assert.equal(backdrop.position[0],rect.x+Math.round((832-627)/2)+45);
+monitor={index:0,x:-700,y:0,width:700};
+anchor=null;
+island._position(false);
+assert.equal(rect.x+rect.width/2,-350);
+rect.width=512;
 monitor={index:0,x:-1536,y:0,width:1536};
 anchor=null;
 island._glassSize='470,271';

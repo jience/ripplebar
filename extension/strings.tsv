@@ -28,7 +28,21 @@ B · 双行融合	B · Stacked	B · 雙行	B · 2 行	B · 두 줄
 关闭后，空闲时完全隐藏。点击摘要打开系统监控。	Click the summary to open System Monitor. Turn off both summaries to hide the idle island.	點擊摘要開啟系統監控。關閉兩種摘要後閒置時隱藏。	クリックでモニターを開きます。両方の概要をオフにすると待機時は非表示になります。	요약을 클릭해 모니터를 엽니다. 두 요약을 끄면 대기 중 숨겨집니다.
 灵动岛外观	Island appearance	動態島外觀	アイランドの外観	아일랜드 모양
 调整后自动保存，可打开灵动岛面板查看效果。	Changes are saved automatically. Open the panel to preview them.	變更會自動儲存，可開啟面板查看效果。	変更は自動保存されます。パネルで確認できます。	변경 사항은 자동 저장되며 패널에서 확인할 수 있습니다.
-整体尺寸（%）	Scale (%)	整體大小（%）	サイズ（%）	크기 (%)
+界面尺寸	Interface size	介面尺寸	表示サイズ	화면 크기
+选择全局默认或单独调整一块屏幕。顶栏时钟保持系统尺寸。	Choose the default size or adjust one display. The top bar clock keeps its system size.	選擇全域預設或單獨調整一部螢幕。頂列時鐘維持系統尺寸。	全体または画面ごとに設定できます。トップバーの時計の大きさは変わりません。	기본 크기를 설정하거나 디스플레이별로 조절하세요. 상단 시계 크기는 유지됩니다.
+尺寸应用于	Apply sizes to	尺寸套用至	サイズの適用先	크기 적용 대상
+全局默认	All displays (default)	全域預設	全画面の既定値	모든 디스플레이 (기본값)
+展开预设	Expanded preset	展開預設	展開時のプリセット	확장 크기 프리셋
+紧凑 · 100%	Compact · 100%	精簡 · 100%	コンパクト · 100%	작게 · 100%
+舒适 · 125%	Comfortable · 125%	舒適 · 125%	標準 · 125%	보통 · 125%
+宽大 · 140%	Large · 140%	寬大 · 140%	大きめ · 140%	크게 · 140%
+自定义	Custom	自訂	カスタム	사용자 지정
+展开尺寸（%）	Expanded size (%)	展開尺寸（%）	展開時のサイズ（%）	확장 크기 (%)
+收起尺寸（%）	Compact size (%)	收合尺寸（%）	折りたたみ時のサイズ（%）	축소 크기 (%)
+通知与提示尺寸（%）	Notification and alert size (%)	通知與提示尺寸（%）	通知とアラートのサイズ（%）	알림 및 안내 크기 (%)
+此屏幕恢复全局尺寸	Use default sizes for this display	此螢幕恢復全域尺寸	この画面を既定のサイズに戻す	이 디스플레이를 기본 크기로 복원
+自动适配屏幕	Fit to display	自動適應螢幕	画面に合わせる	화면에 맞추기
+空间不足时临时缩小，保留桌面边距和已保存的比例。	Shrink temporarily to leave a margin on small displays. Saved sizes stay unchanged.	空間不足時暫時縮小，保留桌面邊距和已儲存的比例。	小さな画面では余白を残して一時的に縮小します。設定値は変わりません。	공간이 부족하면 여백을 두고 일시적으로 축소합니다. 저장된 크기는 유지됩니다.
 底部圆角（像素）	Bottom corner radius (px)	底部圓角（像素）	下部の角丸（px）	하단 모서리 반경 (px)
 背景不透明度（%）	Background opacity (%)	背景不透明度（%）	背景の不透明度（%）	배경 불투명도 (%)
 氛围光强度（%）	Glow intensity (%)	氛圍光強度（%）	光の強さ（%）	빛 강도 (%)

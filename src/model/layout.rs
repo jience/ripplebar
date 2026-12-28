@@ -6,8 +6,80 @@ use crate::{
     tools::{Action, Panel},
 };
 
-pub const SURFACE_WIDTH: i32 = 624;
-pub const SURFACE_CX: f64 = SURFACE_WIDTH as f64 / 2.;
+pub const MIN_SCALE: f64 = 0.85;
+pub const MAX_SCALE: f64 = 1.6;
+pub const CANVAS_WIDTH: f64 = 520.;
+pub const CANVAS_HEIGHT: f64 = 240.;
+pub const SURFACE_WIDTH: i32 = (CANVAS_WIDTH * MAX_SCALE) as i32;
+pub const HEIGHT: i32 = (CANVAS_HEIGHT * MAX_SCALE) as i32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Surface {
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Surface {
+    pub const MAX: Self = Self {
+        width: SURFACE_WIDTH,
+        height: HEIGHT,
+    };
+
+    // GTK allocations and GNOME monitor geometry are both in logical pixels.
+    // Fit the current outline, not the transparent padding around it.
+    pub fn project(self, shape: Shape) -> Projection {
+        let width = if matches!(shape.layout, Layout::Pair(_)) {
+            shape.w
+        } else {
+            2. * shape.half_width(0.)
+        };
+        Projection {
+            center: self.width as f64 / 2.,
+            scale: shape
+                .scale
+                .min(self.width as f64 / width.max(1.))
+                .min(self.height as f64 / shape.h.max(1.)),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Projection {
+    pub center: f64,
+    pub scale: f64,
+}
+impl Projection {
+    pub fn x(self, x: f64) -> f64 {
+        self.center + (x - CX) * self.scale
+    }
+    pub fn coords(self, x: f64, y: f64) -> (f64, f64) {
+        (CX + (x - self.center) / self.scale, y / self.scale)
+    }
+}
+
+impl super::Preferences {
+    pub fn scale_for(self, mode: Mode) -> f64 {
+        match mode {
+            Mode::Expanded | Mode::Panel(_) => self.scale,
+            Mode::Notice | Mode::Indicator | Mode::Toast(_) | Mode::AiAlert(_) => self.notice_scale,
+            Mode::Hidden
+            | Mode::Compact
+            | Mode::ChatBadge
+            | Mode::Summary
+            | Mode::Live(_)
+            | Mode::AiSummary => self.compact_scale,
+        }
+    }
+
+    // Reserve the largest configured state once, not on every hover or animation tick.
+    pub fn surface(self) -> Surface {
+        let scale = self.scale.max(self.notice_scale).max(self.compact_scale);
+        Surface {
+            width: (2 * (CANVAS_WIDTH * scale / 2.).ceil() as i32).min(self.available.width),
+            height: ((CANVAS_HEIGHT * scale).ceil() as i32).min(self.available.height),
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests;

@@ -77,11 +77,13 @@ fn all_effects_fit_at_maximum_scale_and_stop_when_idle() {
             ..Default::default()
         };
         ui.prefs.effect = effect;
+        ui.prefs.scale = MAX_SCALE;
         ui.clock_hover(true, 0., 1., true);
         for frame in 0..120 {
             let (_, alive) = ui.update(1. + frame as f64 / 60., true);
             let s = ui.motion.shape;
-            assert!(s.h * 1.2 <= HEIGHT as f64);
+            assert!(s.h * MAX_SCALE <= HEIGHT as f64);
+            assert!(s.half_width(0.) * MAX_SCALE <= SURFACE_WIDTH as f64 / 2.);
             assert!(s.half_width(0.) * 1.2 <= CX);
             if frame == 119 {
                 assert!(!alive);
@@ -188,7 +190,7 @@ fn usage_tabs_details_and_preemption() {
     assert_eq!(ui.update(6., false).0, Mode::AiSummary);
     ui.clock_hover(true, 0., 7., false);
     assert_eq!(ui.update(7., false).0, Mode::Panel(Panel::Usage));
-    assert!(ui.motion.shape.h * 1.2 <= HEIGHT as f64);
+    assert!(ui.motion.shape.h * MAX_SCALE <= HEIGHT as f64);
     assert!(ui.motion.shape.half_width(0.) * 1.2 <= CX);
     ui.allowed = false;
     assert_eq!(ui.update(8., false).0, Mode::Hidden);
@@ -474,6 +476,82 @@ fn progress_clamps_to_duration_and_stops_on_pause() {
     assert_eq!(t.elapsed(10.), 92.);
     t.length = 0.;
     assert!(!t.seekable());
+}
+
+#[test]
+fn scaled_cairo_output_matches_clickable_cards_and_gaps() {
+    use crate::{draw::View, native::*, tools::Tools};
+    unsafe extern "C" {
+        fn cairo_surface_flush(surface: Ptr);
+        fn cairo_image_surface_get_data(surface: Ptr) -> *const u32;
+    }
+    let mut tools = Tools::default();
+    tools.hub.focus.started = true;
+    let mut ui = Ui {
+        allowed: true,
+        panel: Some(Panel::Usage),
+        ..Ui::default()
+    };
+    for (scale, available) in [
+        (1.25, Surface::MAX),
+        (MAX_SCALE, Surface::MAX),
+        (
+            MAX_SCALE,
+            Surface {
+                width: 501,
+                height: 213,
+            },
+        ),
+    ] {
+        ui.prefs.scale = scale;
+        ui.prefs.available = available;
+        let mode = ui.update_view(1., false, Some(&tools.hub)).0;
+        let shape = ui.motion.shape;
+        let surface = ui.prefs.surface();
+        let projection = surface.project(shape);
+        let view = View {
+            mode,
+            shape,
+            tools: &tools,
+            opacity: 1.,
+            time: 1.,
+            animate: false,
+            glow: 0.6,
+            pulse: None,
+            track: None,
+            cover: None,
+            notice: None,
+            chat_badge: None,
+            indicator: None,
+            icon: None,
+            drag: None,
+            hot: None,
+        };
+        unsafe {
+            let bitmap = cairo_image_surface_create(0, surface.width, surface.height);
+            let cr = cairo_create(bitmap);
+            view.draw_projected(cr, projection);
+            cairo_surface_flush(bitmap);
+            let pixels = cairo_image_surface_get_data(bitmap);
+            for (x, y, opaque) in [
+                (3., 100., true),
+                (398., 100., false),
+                (509., 100., true),
+                (256., 231., true),
+                (256., 3., false),
+            ] {
+                let px = projection.x(x).floor() as i32;
+                let py = (y * projection.scale).floor() as i32;
+                assert!((0..surface.width).contains(&px) && (0..surface.height).contains(&py));
+                let alpha = *pixels.add((py * surface.width + px) as usize) >> 24;
+                assert_eq!(alpha, if opaque { 255 } else { 0 });
+                let (x, y) = projection.coords(px as f64 + 0.5, py as f64 + 0.5);
+                assert_eq!(shape.contains(x, y), opaque);
+            }
+            cairo_destroy(cr);
+            cairo_surface_destroy(bitmap);
+        }
+    }
 }
 
 #[test]

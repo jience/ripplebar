@@ -181,6 +181,8 @@ fn all_music_layouts_share_capability_checks_and_seek_coordinates() {
 #[test]
 fn real_geometry_keeps_card_gaps_transparent_while_animating() {
     let mut ui = player();
+    ui.prefs.scale = MAX_SCALE;
+    ui.prefs.notice_scale = MAX_SCALE;
     let mut t = Tools::default();
     t.hub.focus.started = true;
     ui.prefs.effect = Effect::Jelly;
@@ -200,20 +202,127 @@ fn real_geometry_keeps_card_gaps_transparent_while_animating() {
         }
         ui.update_view(1. + frame as f64 / 60., true, Some(&t.hub));
         let s = ui.motion.shape;
-        assert!(s.h * 1.2 <= HEIGHT as f64);
+        assert!(s.h * MAX_SCALE <= HEIGHT as f64);
         for y in (0..s.h as usize).step_by(4) {
             let y = y as f64 + 0.5;
             let mut previous = None;
             for (l, r) in s.spans(y).into_iter().flatten() {
                 assert!(
-                    (l - CX).abs() * 1.2 <= SURFACE_CX + 0.01
-                        && (r - CX).abs() * 1.2 <= SURFACE_CX + 0.01
+                    (l - CX).abs() * MAX_SCALE <= SURFACE_WIDTH as f64 / 2. + 0.01
+                        && (r - CX).abs() * MAX_SCALE <= SURFACE_WIDTH as f64 / 2. + 0.01
                 );
                 if let Some(prev) = previous {
                     assert!(!s.contains((prev + l) / 2., y));
                 }
                 assert!(l <= r);
                 previous = Some(r);
+            }
+        }
+    }
+}
+#[test]
+fn compact_expanded_and_alert_sizes_follow_their_own_settings() {
+    let mut ui = player();
+    let t = Tools::default();
+    ui.prefs.inline = false;
+    assert_eq!(set(&mut ui, &t, 0.), Mode::Compact);
+    assert_eq!(ui.motion.shape.scale, 1.);
+    ui.clock_hover(true, 0., 1., true);
+    ui.update_view(1.02, true, Some(&t.hub));
+    assert!((1.0..1.25).contains(&ui.motion.shape.scale));
+    assert_eq!(set(&mut ui, &t, 2.), Mode::Expanded);
+    let shape = ui.motion.shape;
+    assert_eq!(shape.scale, 1.25);
+    assert_eq!((shape.w * shape.scale).round(), 548.);
+    ui.notice = Some(Notice::demo());
+    assert_eq!(set(&mut ui, &t, 3.), Mode::Notice);
+    assert_eq!(ui.motion.shape.scale, 1.15);
+    ui.prefs.compact_scale = 0.85;
+    ui.prefs.notice_scale = 1.35;
+    ui.prefs.scale = 1.4;
+    for mode in [
+        Mode::Live(Panel::Focus),
+        Mode::Compact,
+        Mode::ChatBadge,
+        Mode::AiSummary,
+        Mode::Summary,
+    ] {
+        assert_eq!(ui.prefs.scale_for(mode), 0.85);
+    }
+    for mode in [
+        Mode::Notice,
+        Mode::Toast(Panel::Files),
+        Mode::AiAlert(0),
+        Mode::Indicator,
+    ] {
+        assert_eq!(ui.prefs.scale_for(mode), 1.35);
+    }
+    for mode in [
+        Mode::Expanded,
+        Mode::Panel(Panel::Files),
+        Mode::Panel(Panel::Usage),
+        Mode::Panel(Panel::Detail(2)),
+    ] {
+        assert_eq!(ui.prefs.scale_for(mode), 1.4);
+    }
+}
+
+#[test]
+fn projection_keeps_hits_and_seek_in_sync_on_narrow_displays() {
+    let mut ui = player();
+    let mut t = Tools::default();
+    t.hub.focus.started = true;
+    ui.clock_hover(true, 0., 1., false);
+    for available in [
+        Surface::MAX,
+        Surface {
+            width: 533,
+            height: 281,
+        },
+        Surface {
+            width: 382,
+            height: 167,
+        },
+    ] {
+        ui.prefs.available = available;
+        for scale in [0.85, 1., 1.2, 1.25, 1.4, 1.6] {
+            ui.prefs.scale = scale;
+            let surface = ui.prefs.surface();
+            assert!(surface.width <= available.width && surface.height <= available.height);
+            let mode = set(&mut ui, &t, 2.);
+            let s = ui.motion.shape;
+            let p = surface.project(s);
+            let player = PlayerControls::new(s.layout).unwrap();
+            let at = |x, y| {
+                let (lx, ly) = p.coords(p.x(x), y * p.scale);
+                click(&ui, &t, mode, lx, ly)
+            };
+            assert_eq!(at(player.center, player.y), Some(Hit::Toggle));
+            assert_eq!(at(327., 80.), None);
+            assert_eq!(at(400., 80.), Some(Hit::Companion(Side::Focus)));
+            let seek = p.x(player.seek_x) + player.seek_w * 0.6 * p.scale;
+            assert!((s.fraction(p.coords(seek, 0.).0) - 0.6).abs() < 1e-9);
+            for layout in [
+                Layout::Standard,
+                Layout::Panorama,
+                Layout::Vinyl,
+                Layout::Pair(Pair::Tools(Panel::Usage, Side::Music)),
+            ] {
+                let mut panel = Shape::presented(Mode::Panel(Panel::Usage), layout);
+                panel.scale = scale;
+                let projected = surface.project(panel);
+                assert!(panel.h * projected.scale <= surface.height as f64 + 1e-6);
+                if available == Surface::MAX {
+                    assert_eq!(projected.scale, scale);
+                }
+                for y in 0..panel.h as usize {
+                    for (l, r) in panel.spans(y as f64).into_iter().flatten() {
+                        assert!(
+                            projected.x(l) >= -1e-6
+                                && projected.x(r) <= surface.width as f64 + 1e-6
+                        );
+                    }
+                }
             }
         }
     }

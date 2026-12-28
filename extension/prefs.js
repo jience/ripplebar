@@ -4,7 +4,7 @@ import Gtk from 'gi://Gtk';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
-import {choices, defaults, loadConfig, saveConfig, providers, modules} from './config.js';
+import {choices, defaults, loadConfig, saveConfig, providers, modules, sizeKeys} from './config.js';
 import {translator} from './i18n.js';
 
 export default class IslandPreferences extends ExtensionPreferences {
@@ -117,35 +117,119 @@ export default class IslandPreferences extends ExtensionPreferences {
         choose(fusion, 'idle', '空闲显示');
         const placement = group(style, '显示位置', '连接的屏幕发生变化时自动重新定位。选定的显示器断开后回到主屏。');
         const monitors = Gdk.Display.get_default().get_monitors();
-        const ids = [''];
-        const labels = ['跟随系统主屏'];
-        for (let i = 0; i < monitors.get_n_items(); i++) {
-            const mon = monitors.get_item(i);
-            const connector = mon.get_connector();
-            if (!connector)
-                continue;
-            ids.push(connector);
-            const r = mon.get_geometry();
-            labels.push(connector + '   ' + r.width + ' × ' + r.height);
-        }
-        if (!ids.includes(initial.connector)) {
-            ids.push(initial.connector);
-            labels.push(initial.connector + '（未连接）');
-        }
         const display = new Adw.ComboRow();
-        localize(() => {
-            const selected = display.model ? display.selected : ids.indexOf(initial.connector);
-            display.title = t('显示器');
-            display.model = Gtk.StringList.new(labels.map(label =>
-                t(label).replace('（未连接）', t('（未连接）'))));
-            display.selected = selected;
-        });
-        display.connect('notify::selected', () => commit('connector', ids[display.selected]));
-        bindings.push(() => { display.selected = 0; });
         placement.add(display);
 
+        const sizes = group(style, '界面尺寸', '选择全局默认或单独调整一块屏幕。顶栏时钟保持系统尺寸。');
+        const scope = new Adw.ComboRow();
+        const preset = new Adw.ComboRow();
+        const presets = [100, 125, 140];
+        sizes.add(scope);
+        sizes.add(preset);
+        let ids = [];
+        let target = initial.connector;
+        let syncing = false;
+        const values = {};
+        const useDefaults = new Gtk.Button({halign: Gtk.Align.CENTER});
+        const profile = () => target && Object.hasOwn(initial.displayScales, target)
+            ? initial.displayScales[target] : {};
+        const showSizes = () => {
+            syncing = true;
+            const current = profile();
+            for (const key of sizeKeys)
+                values[key].value = Math.round(100 * (current[key] ?? initial[key]));
+            const index = presets.indexOf(values.scale.value);
+            preset.selected = index < 0 ? presets.length : index;
+            useDefaults.visible = Object.keys(current).length > 0;
+            syncing = false;
+        };
+        const setSize = (key, percent) => {
+            if (syncing || resetting)
+                return;
+            const value = percent / 100;
+            if (target) {
+                const updated = {...profile(), [key]: value};
+                commit('displayScales', {...initial.displayScales, [target]: updated});
+            } else {
+                commit(key, value);
+            }
+            showSizes();
+        };
+        for (const [key, title] of [['scale', '展开尺寸（%）'], ['compactScale', '收起尺寸（%）'],
+            ['noticeScale', '通知与提示尺寸（%）']]) {
+            const row = Adw.SpinRow.new_with_range(85, 160, 5);
+            values[key] = row;
+            localize(() => { row.title = t(title); });
+            row.connect('notify::value', () => setSize(key, row.value));
+            sizes.add(row);
+        }
+        useDefaults.connect('clicked', () => {
+            const remaining = {...initial.displayScales};
+            delete remaining[target];
+            commit('displayScales', remaining);
+            showSizes();
+        });
+        sizes.add(useDefaults);
+        toggle(sizes, 'autoFit', '自动适配屏幕', '空间不足时临时缩小，保留桌面边距和已保存的比例。');
+        const refreshDisplays = () => {
+            syncing = true;
+            const labels = new Map();
+            for (let i = 0; i < monitors.get_n_items(); i++) {
+                const mon = monitors.get_item(i);
+                const id = mon.get_connector();
+                if (id) {
+                    const r = mon.get_geometry();
+                    labels.set(id, id + '   ' + r.width + ' × ' + r.height);
+                }
+            }
+            for (const id of [initial.connector, target, ...Object.keys(initial.displayScales)]) {
+                if (id && !labels.has(id))
+                    labels.set(id, id + t('（未连接）'));
+            }
+            ids = ['', ...labels.keys()];
+            display.title = t('显示器');
+            display.model = Gtk.StringList.new([t('跟随系统主屏'), ...labels.values()]);
+            display.selected = ids.indexOf(initial.connector);
+            scope.title = t('尺寸应用于');
+            scope.model = Gtk.StringList.new([t('全局默认'), ...labels.values()]);
+            scope.selected = ids.indexOf(target);
+            preset.title = t('展开预设');
+            preset.model = Gtk.StringList.new(['紧凑 · 100%', '舒适 · 125%', '宽大 · 140%', '自定义'].map(t));
+            useDefaults.label = t('此屏幕恢复全局尺寸');
+            showSizes();
+        };
+        localize(refreshDisplays);
+        display.connect('notify::selected', () => {
+            if (syncing || resetting || ids[display.selected] === undefined)
+                return;
+            commit('connector', ids[display.selected]);
+            scope.selected = ids.indexOf(initial.connector);
+        });
+        scope.connect('notify::selected', () => {
+            if (!syncing && !resetting && ids[scope.selected] !== undefined) {
+                target = ids[scope.selected];
+                showSizes();
+            }
+        });
+        preset.connect('notify::selected', () => {
+            if (syncing || resetting)
+                return;
+            if (preset.selected < presets.length)
+                setSize('scale', presets[preset.selected]);
+            else
+                values.scale.grab_focus();
+        });
+        const monitorWatch = monitors.connect('items-changed', refreshDisplays);
+        window.connect('close-request', () => {
+            monitors.disconnect(monitorWatch);
+            return false;
+        });
+        bindings.push(() => {
+            target = '';
+            refreshDisplays();
+        });
+
         const visual = group(style, '灵动岛外观', '调整后自动保存，可打开灵动岛面板查看效果。');
-        spin(visual, 'scale', '整体尺寸（%）', 85, 120, 5, 100);
         spin(visual, 'radius', '底部圆角（像素）', 8, 40, 1);
         spin(visual, 'opacity', '背景不透明度（%）', 65, 100, 5, 100);
         spin(visual, 'glow', '氛围光强度（%）', 0, 100, 5, 100);

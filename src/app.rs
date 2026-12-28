@@ -123,10 +123,12 @@ pub struct App {
     animate: bool,
     ticking: bool,
     pointer: Option<(f64, f64)>,
+    surface: Surface,
     press: Option<Press>,
     last_track: Option<Track>,
     mask: (i32, i32),
     mask_layout: Layout,
+    mask_scale: f64,
     ack: Option<u32>,
     indicator_ack: Option<u32>,
     indicator_timer: u32,
@@ -138,7 +140,7 @@ impl App {
     fn over_notification(&self) -> bool {
         self.mode == Mode::Notice
             && self
-                .pointer
+                .pointer_coords()
                 .is_some_and(|(x, y)| matches!(self.hit(x, y), Some(Hit::Open(_))))
     }
     pub fn clock_hover(&mut self, inside: bool, dx: f64) {
@@ -332,15 +334,37 @@ impl App {
             }
         }
     }
+    fn projection(&self) -> Projection {
+        let shape = self.ui.motion.shape;
+        let mut projection = self.surface.project(shape);
+        // The old allocation can remain in use until the compositor acknowledges a resize.
+        if self.surface.width > self.ui.prefs.available.width
+            || self.surface.height > self.ui.prefs.available.height
+        {
+            projection.scale = projection
+                .scale
+                .min(self.ui.prefs.available.project(shape).scale);
+        }
+        projection
+    }
     pub fn coords(&self, x: f64, y: f64) -> (f64, f64) {
-        (
-            CX + (x - SURFACE_CX) / self.ui.prefs.scale,
-            y / self.ui.prefs.scale,
-        )
+        self.projection().coords(x, y)
+    }
+    fn pointer_coords(&self) -> Option<(f64, f64)> {
+        self.pointer.map(|(x, y)| self.coords(x, y))
+    }
+    fn seek_at(&self, x: f64) -> f64 {
+        self.ui.motion.shape.fraction(self.coords(x, 0.).0)
     }
     pub fn configure(&mut self, prefs: Preferences, online: bool, glow: f64) {
         self.header = None;
         self.ui.clock = ClockHover::default();
+        let surface = prefs.surface();
+        if surface != self.ui.prefs.surface() {
+            self.press = None;
+            self.ui.drag = None;
+            unsafe { gtk_window_set_default_size(self.window, surface.width, surface.height) };
+        }
         self.ui.prefs = prefs;
         self.options.glow = glow;
         if self.options.online != online {
@@ -609,7 +633,8 @@ impl App {
 
     fn input(&mut self) {
         let shape = self.ui.motion.shape;
-        let scale = self.ui.prefs.scale;
+        let projection = self.projection();
+        let scale = projection.scale;
         let size = if shape.opacity < 0.05 {
             (0, 0)
         } else {
@@ -618,12 +643,17 @@ impl App {
                 (shape.h * scale).round() as i32,
             )
         };
-        if self.mask == size && self.mask_layout == shape.layout {
+        if self.mask == size && self.mask_layout == shape.layout && self.mask_scale == scale {
             return;
         }
         if self.tools.hub.style.theme == crate::hub::Theme::Glass || self.mask == (-1, -1) {
             let text = if self.tools.hub.style.theme == crate::hub::Theme::Glass {
-                format!("{},{}", size.0, size.1)
+                format!(
+                    "{},{},{}",
+                    size.0,
+                    size.1,
+                    (shape.radius * scale).ceil() as i32
+                )
             } else {
                 String::new()
             };
@@ -640,8 +670,8 @@ impl App {
                     .into_iter()
                     .flatten()
                     .filter_map(move |(l, r)| {
-                        let left = (SURFACE_CX + (l - CX) * scale).round() as i32;
-                        let right = (SURFACE_CX + (r - CX) * scale).round() as i32;
+                        let left = projection.x(l).round() as i32;
+                        let right = projection.x(r).round() as i32;
                         (right > left).then_some(Rect {
                             x: left,
                             y,
@@ -658,21 +688,20 @@ impl App {
         }
         self.mask = size;
         self.mask_layout = shape.layout;
+        self.mask_scale = scale;
     }
     fn hit(&self, x: f64, y: f64) -> Option<Hit> {
         self.ui.surface_hit(&self.tools, self.mode, now(), x, y)
     }
     fn paint(&mut self, cr: Ptr) {
         let shape = self.ui.motion.shape;
-        let hot = self.pointer.and_then(|(x, y)| self.hit(x, y));
-        let scale = self.ui.prefs.scale;
-        unsafe {
-            cairo_save(cr);
-            cairo_translate(cr, SURFACE_CX - CX * scale, 0.);
-            cairo_scale(cr, scale, scale);
-        }
+        let hot = self.pointer_coords().and_then(|(x, y)| self.hit(x, y));
+        let projection = self.projection();
         View {
-            pulse: self.ui.clock.pulse,
+            pulse: self.ui.clock.pulse.map(|mut pulse| {
+                pulse.x *= self.ui.prefs.scale / projection.scale;
+                pulse
+            }),
             mode: self.mode,
             tools: &self.tools,
             opacity: self.ui.prefs.opacity,
@@ -693,10 +722,7 @@ impl App {
             },
             hot,
         }
-        .draw(cr);
-        unsafe {
-            cairo_restore(cr);
-        }
+        .draw_projected(cr, projection);
         if self.mode == Mode::Notice && shape.h >= 20. {
             if let Some(serial) = self.ack.take() {
                 bus::send(self.conn, c"Painted", serial);
@@ -867,11 +893,20 @@ unsafe extern "C" fn tick(_: Ptr, _: Ptr, _: Ptr) -> i32 {
 unsafe extern "C" fn paint(_: Ptr, cr: Ptr, _: i32, _: i32, _: Ptr) {
     with(|a| a.paint(cr));
 }
+unsafe extern "C" fn resize(_: Ptr, width: i32, height: i32, _: Ptr) {
+    if width > 0 && height > 0 {
+        with(|a| {
+            a.surface = Surface { width, height };
+            a.mask = (-1, -1);
+            a.input();
+        });
+    }
+}
 unsafe extern "C" fn motion(_: Ptr, x: f64, y: f64, _: Ptr) {
     with(|a| {
-        let (x, y) = a.coords(x, y);
         let held = a.over_notification();
         a.pointer = Some((x, y));
+        let (x, y) = a.coords(x, y);
         if a.over_notification() != held {
             bus::desktop(a.conn, "hover", if held { "off" } else { "on" });
         }
@@ -903,13 +938,14 @@ unsafe extern "C" fn leave(_: Ptr, _: Ptr) {
 }
 unsafe extern "C" fn begin(_: Ptr, x: f64, y: f64, _: Ptr) {
     with(|a| {
+        let start = x;
         let (x, y) = a.coords(x, y);
         let Some(hit) = a.hit(x, y) else {
             return;
         };
         let track = a.ui.track(now());
         a.press = Some(Press {
-            start: x,
+            start,
             hit,
             owner: track.map(|t| t.owner.clone()).unwrap_or_default(),
             track_id: track.map(|t| t.id.clone()).unwrap_or_default(),
@@ -925,7 +961,7 @@ unsafe extern "C" fn drag(_: Ptr, dx: f64, _: f64, _: Ptr) {
     with(|a| {
         if let Some(p) = &a.press {
             if matches!(p.hit, Hit::Seek(_)) {
-                a.ui.drag = Some(a.ui.motion.shape.fraction(p.start + dx / a.ui.prefs.scale));
+                a.ui.drag = Some(a.seek_at(p.start + dx));
                 a.wake();
             }
         }
@@ -938,7 +974,7 @@ unsafe extern "C" fn end(_: Ptr, dx: f64, dy: f64, _: Ptr) {
         };
         a.ui.drag = None;
         let action = if matches!(p.hit, Hit::Seek(_)) {
-            Hit::Seek(a.ui.motion.shape.fraction(p.start + dx / a.ui.prefs.scale))
+            Hit::Seek(a.seek_at(p.start + dx))
         } else if dx.hypot(dy) < 12. {
             p.hit
         } else {
@@ -1134,7 +1170,8 @@ unsafe fn activate(application: Ptr, data: Ptr) {
         gtk_window_set_title(window, c"RippleBar".as_ptr());
         gtk_window_set_decorated(window, 0);
         gtk_window_set_resizable(window, 0);
-        gtk_window_set_default_size(window, SURFACE_WIDTH, HEIGHT);
+        let surface = Preferences::default().surface();
+        gtk_window_set_default_size(window, surface.width, surface.height);
         gtk_widget_set_focusable(window, 0);
         gtk_widget_set_focusable(area, 0);
         gtk_widget_add_css_class(window, c"island".as_ptr());
@@ -1144,6 +1181,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
         g_object_unref(css);
         gtk_window_set_child(window, area);
         gtk_drawing_area_set_draw_func(area, paint, NIL, NIL);
+        connect(area, c"resize", resize as *const (), NIL);
 
         let mouse = gtk_event_controller_motion_new();
         connect(mouse, c"enter", motion as *const (), NIL);
@@ -1200,8 +1238,10 @@ unsafe fn activate(application: Ptr, data: Ptr) {
             options,
             media: Media::default(),
             mode: Mode::Hidden,
+            surface,
             mask: (-1, -1),
             mask_layout: Layout::Standard,
+            mask_scale: 0.,
             cover: Covers::new(options.online),
             icon: None,
             press: None,

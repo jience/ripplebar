@@ -133,19 +133,21 @@ fn open_menu_captures_input_and_single_pages_hide_paging_controls() {
 }
 #[test]
 fn switching_and_animation_never_exceed_the_wayland_surface() {
-    use crate::model::{CX, HEIGHT};
+    use crate::model::{CX, HEIGHT, MAX_SCALE, SURFACE_WIDTH};
     for speed in [0.5, 1., 2.] {
         let mut ui = Ui {
             allowed: true,
             ..Ui::default()
         };
         ui.motion.speed = speed;
+        ui.prefs.scale = MAX_SCALE;
         for (idx, tab) in TABS.into_iter().enumerate() {
             ui.panel = Some(tab);
             for f in 0..65 {
                 ui.update(idx as f64 * 1.3 + f as f64 / 60., true);
                 let s = ui.motion.shape;
-                assert!(s.h * 1.2 <= HEIGHT as f64);
+                assert!(s.h * MAX_SCALE <= HEIGHT as f64);
+                assert!(s.half_width(0.) * MAX_SCALE <= SURFACE_WIDTH as f64 / 2.);
                 assert!(s.half_width(0.) * 1.2 <= CX);
             }
         }

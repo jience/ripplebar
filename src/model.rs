@@ -4,7 +4,6 @@ mod layout;
 pub use layout::*;
 
 pub const WIDTH: i32 = 512;
-pub const HEIGHT: i32 = 286;
 pub const CX: f64 = WIDTH as f64 / 2.;
 pub const SEEK_X: f64 = CX - 80.;
 pub const SEEK_W: f64 = 243.;
@@ -287,6 +286,7 @@ impl ClockHover {
 #[derive(Clone, Copy, Debug)]
 pub struct Shape {
     pub layout: Layout,
+    pub scale: f64,
     pub radius: f64,
     pub w: f64,
     pub h: f64,
@@ -314,6 +314,7 @@ impl Shape {
         };
         Self {
             layout: Layout::Standard,
+            scale: 1.,
             radius: 28.,
             w,
             h,
@@ -352,7 +353,7 @@ impl Shape {
 pub struct Motion {
     pub shape: Shape,
     pub speed: f64,
-    velocity: [f64; 5],
+    velocity: [f64; 6],
     last: f64,
 }
 impl Default for Motion {
@@ -360,7 +361,7 @@ impl Default for Motion {
         Self {
             shape: Shape::for_mode(Mode::Hidden),
             speed: 1.,
-            velocity: [0.; 5],
+            velocity: [0.; 6],
             last: 0.,
         }
     }
@@ -374,7 +375,7 @@ impl Motion {
         self.last = now;
         if !animate {
             self.shape = goal;
-            self.velocity = [0.; 5];
+            self.velocity = [0.; 6];
             return false;
         }
         let s = &mut self.shape;
@@ -393,6 +394,7 @@ impl Motion {
             (&mut s.detail, goal.detail),
             (&mut s.note, goal.note),
             (&mut s.opacity, goal.opacity),
+            (&mut s.scale, goal.scale),
         ]
         .into_iter()
         .enumerate()
@@ -418,14 +420,15 @@ impl Motion {
             }
         }
         s.h = s.h.max(0.);
-        // Leave space for both 14px shoulders even at the 120% scale limit.
+        // Keep spring overshoot inside the logical canvas, including both shoulders.
         let max_width = match s.layout {
-            Layout::Standard => WIDTH as f64 / 1.2 - 28.,
-            Layout::Pair(_) => SURFACE_WIDTH as f64 / 1.2,
-            _ => SURFACE_WIDTH as f64 / 1.2 - 28.,
+            Layout::Standard => 398.,
+            Layout::Pair(_) => CANVAS_WIDTH,
+            _ => CANVAS_WIDTH - 28.,
         };
         s.w = s.w.min(max_width);
-        s.h = s.h.min(HEIGHT as f64 / 1.2 - 1.);
+        s.h = s.h.min(CANVAS_HEIGHT - 1.);
+        s.scale = s.scale.clamp(MIN_SCALE, MAX_SCALE);
         moving
     }
 }
@@ -481,6 +484,9 @@ pub struct Preferences {
     pub opacity: f64,
     pub radius: f64,
     pub scale: f64,
+    pub compact_scale: f64,
+    pub notice_scale: f64,
+    pub available: Surface,
     pub hover: f64,
     pub leave: f64,
     pub animate: bool,
@@ -496,7 +502,10 @@ impl Default for Preferences {
             effect: Effect::Ripple,
             opacity: 1.,
             radius: 28.,
-            scale: 1.,
+            scale: 1.25,
+            compact_scale: 1.,
+            notice_scale: 1.15,
+            available: Surface::MAX,
             hover: 0.15,
             leave: 0.4,
             animate: true,
@@ -712,11 +721,12 @@ impl Ui {
             h.layout(mode, self.track(now).is_some())
         });
         let inline = self.inline_mode(mode) && !matches!(layout, Layout::Pair(_));
-        let goal = if inline {
+        let mut goal = if inline {
             Shape::for_mode(Mode::Hidden)
         } else {
             Shape::presented(mode, layout)
         };
+        goal.scale = self.prefs.scale_for(mode);
         let effect = self.clock.pulse.map_or(Effect::None, |p| p.effect);
         let moving = self.motion.step(goal, now, animate && self.allowed, effect);
         self.motion.shape.radius = self.prefs.radius;

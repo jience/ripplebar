@@ -3,6 +3,8 @@ import Gio from 'gi://Gio';
 import {languages, resolveLanguage} from './i18n.js';
 
 export const providers = ['Claude', 'ChatGPT', 'Gemini', 'DeepSeek'];
+export const sizeKeys = ['scale', 'compactScale', 'noticeScale'];
+const scaleGroup = /^Scale ([A-Za-z0-9_.:-]+)$/;
 export const modules = {files: '文件暂存', focus: '专注计时', inbox: '最近提醒', music: '音乐播放',
     agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输'};
 
@@ -21,7 +23,8 @@ export const defaults = Object.freeze({
         [name + 'Enabled', true], [name + 'Auto', false], [name + 'Manual', false], [name + 'Percent', 0],
     ])),
     layout: 'inline', effect: 'ripple', clockHover: true,
-    connector: '', glow: 0.6, opacity: 1, scale: 1, radius: 28, hover: 150, leave: 400,
+    connector: '', glow: 0.6, opacity: 1, radius: 28, hover: 150, leave: 400,
+    scale: 1.25, compactScale: 1, noticeScale: 1.15, autoFit: true, displayScales: Object.freeze({}),
     animate: true, online: true, banners: true, privacy: false, tray: true, middle: true,
     levels: true, devices: true, summary: false, shortcut: true,
 });
@@ -37,7 +40,8 @@ export const choices = {
     layout: {inline: 'A · 单行融合', stacked: 'B · 双行融合'},
     effect: {ripple: '水波涟漪', aurora: '极光流动', sparks: '星尘迸发', jelly: '弹性果冻', none: '仅展开'},
 };
-const ranges = {glow: [0, 1], opacity: [0.65, 1], scale: [0.85, 1.2], radius: [8, 40],
+const ranges = {glow: [0, 1], opacity: [0.65, 1], radius: [8, 40],
+    ...Object.fromEntries(sizeKeys.map(key => [key, [0.85, 1.6]])),
     motionSpeed: [0.5, 2], workMinutes: [1, 180], breakMinutes: [1, 60], clipMinutes: [1, 240],
     eventMinutes: [1, 60], historyMinutes: [1, 120], noticeSeconds: [2, 30],
     ...Object.fromEntries(Object.keys(modules).map(name => [name + 'Rank', [0, 10]])),
@@ -54,14 +58,36 @@ function read(path) {
 
 export const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'island', 'config.ini']);
 
+function readNumber(file, group, key, output) {
+    const [min, max] = ranges[key];
+    const n = file.get_double(group, key);
+    if (Number.isFinite(n))
+        output[key] = Math.max(min, Math.min(max, n));
+}
+
 export function loadConfig(path = configPath) {
-    const settings = {...defaults};
+    const settings = {...defaults, displayScales: Object.create(null)};
     const file = read(path);
+    for (const group of file.get_groups()[0]) {
+        const id = scaleGroup.exec(group)?.[1];
+        if (!id)
+            continue;
+        const profile = {};
+        for (const key of file.get_keys(group)[0].filter(k => sizeKeys.includes(k))) {
+            try {
+                readNumber(file, group, key, profile);
+            } catch (e) {
+                console.warn('Island: invalid display size ' + key);
+            }
+        }
+        if (Object.keys(profile).length)
+            settings.displayScales[id] = profile;
+    }
     if (!file.has_group('Island'))
         return settings;
     const storedKeys = file.get_keys('Island')[0];
     for (const key of storedKeys) {
-        if (!Object.hasOwn(defaults, key))
+        if (!Object.hasOwn(defaults, key) || key === 'displayScales')
             continue;
         try {
             if (typeof defaults[key] === 'boolean')
@@ -72,12 +98,8 @@ export function loadConfig(path = configPath) {
                     settings[key] = value;
             } else if (typeof defaults[key] === 'string')
                 settings[key] = file.get_string('Island', key);
-            else {
-                const [min, max] = ranges[key];
-                const n = file.get_double('Island', key);
-                if (Number.isFinite(n))
-                    settings[key] = Math.max(min, Math.min(max, n));
-            }
+            else
+                readNumber(file, 'Island', key, settings);
         } catch (e) {
             console.warn('Island: invalid setting ' + key);
         }
@@ -92,11 +114,52 @@ export function saveConfig(changes, path = configPath) {
     for (const [key, value] of Object.entries(changes)) {
         if (!Object.hasOwn(defaults, key))
             continue;
+        if (key === 'displayScales') {
+            for (const group of file.get_groups()[0]) {
+                const id = scaleGroup.exec(group)?.[1];
+                if (!id)
+                    continue;
+                // Keep unrecognized settings and comments when clearing an override.
+                for (const field of file.get_keys(group)[0]) {
+                    if (sizeKeys.includes(field) && !Number.isFinite(value[id]?.[field]))
+                        file.remove_key(group, field);
+                }
+                if (!file.get_keys(group)[0].length)
+                    file.remove_group(group);
+            }
+            for (const [id, profile] of Object.entries(value)) {
+                const group = 'Scale ' + id;
+                if (scaleGroup.test(group)) {
+                    for (const field of sizeKeys) {
+                        if (Number.isFinite(profile[field]))
+                            file.set_double(group, field, profile[field]);
+                    }
+                }
+            }
+            continue;
+        }
         const setter = {boolean: 'set_boolean', number: 'set_double', string: 'set_string'}[typeof defaults[key]];
         file[setter]('Island', key, value);
     }
     GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
     file.save_to_file(path);
+}
+
+// Use the connector that actually owns the island, including primary fallback.
+// Shell coordinates already account for fractional scaling.
+export function displaySettings(settings, monitor, panelHeight, lookup) {
+    if (!monitor)
+        return settings;
+    const profiles = settings.displayScales;
+    const id = Object.hasOwn(profiles, settings.connector) && lookup(settings.connector) === monitor.index
+        ? settings.connector : Object.keys(profiles).find(name => lookup(name) === monitor.index);
+    const width = monitor.width;
+    const height = monitor.height - panelHeight;
+    return {
+        ...settings, ...(id ? profiles[id] : {}),
+        availableWidth: Math.max(1, Math.floor(width * (settings.autoFit ? 0.9 : 1))),
+        availableHeight: Math.max(1, Math.floor(height * (settings.autoFit ? 0.85 : 1))),
+    };
 }
 
 export function packet(settings, integrated = true) {

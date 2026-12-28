@@ -10,7 +10,7 @@ import {Urgency} from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 import {Banners} from './banners.js';
 import {SystemEvents} from './system.js';
-import {defaults, loadConfig, packet, selectMonitor, watchConfig} from './config.js';
+import {defaults, displaySettings, loadConfig, packet, selectMonitor, watchConfig} from './config.js';
 import {Clock} from './clock.js';
 import {translator} from './i18n.js';
 
@@ -68,7 +68,10 @@ export default class Island extends Extension {
         this._connect(global.display, 'notify::focus-window', () => this._focus());
         this._connect(global.display, 'in-fullscreen-changed', () => this._sync());
         this._connect(Main.layoutManager, 'monitors-changed', () => this._applyConfig(this._settings));
-        this._connect(Main.layoutManager.panelBox, 'notify::height', () => this._position());
+        this._connect(Main.layoutManager.panelBox, 'notify::height', () => {
+            this._sendConfig();
+            this._position();
+        });
         this._connect(Main.overview, 'showing', () => {
             this._overview = true;
             this._sync();
@@ -166,11 +169,11 @@ export default class Island extends Extension {
     }
 
     _glass(size) {
-        const [w, h] = size.split(',').map(Number);
+        const [w, h, radius] = size.split(',').map(Number);
         const actor = this._window?.get_compositor_private();
         const parent = actor?.get_parent();
         if (!parent || !this._allowed() || this._settings.theme !== 'glass' ||
-            !(w >= 120 && w <= 512 && h > 40 && h <= 286)) {
+            !(w >= 120 && w <= 832 && h > 40 && h <= 384)) {
             this._blur?.destroy();
             this._blur = null;
             return;
@@ -182,7 +185,8 @@ export default class Island extends Extension {
             this._blur = backdrop;
         }
         const rect = this._window.get_frame_rect();
-        const inset = Math.ceil(this._settings.radius * this._settings.scale);
+        const inset = Number.isFinite(radius) ? Math.max(0, Math.min(64, radius)) :
+            Math.ceil(this._settings.radius * this._settings.scale);
         this._blur.set_position(rect.x + Math.round((rect.width - w) / 2) + inset, rect.y);
         this._blur.set_size(Math.max(1, w - 2 * inset), Math.max(1, h - 2));
     }
@@ -310,11 +314,21 @@ export default class Island extends Extension {
         }
         if (this._owner) {
             this._clock.configure(this._monitor()?.index === Main.layoutManager.primaryIndex, settings);
-            this._bus.emit_signal(this._owner, PATH, IFACE, 'Configure', packet(settings, this._clock.enabled));
+            this._sendConfig();
             this._desktop?.configure(settings);
             this._privacy();
             this._position();
         }
+    }
+
+    _sendConfig() {
+        if (!this._owner)
+            return;
+        const m = this._monitor();
+        const top = m?.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0;
+        const settings = displaySettings(this._settings, m, top,
+            name => global.backend.get_monitor_manager().get_monitor_for_connector(name));
+        this._bus.emit_signal(this._owner, PATH, IFACE, 'Configure', packet(settings, this._clock.enabled));
     }
 
     _releaseShortcut() {
@@ -405,7 +419,9 @@ export default class Island extends Extension {
         if (m && win) {
             const rect = win.get_frame_rect();
             const anchor = this._clock.center() ?? m.x + m.width / 2;
-            const x = Math.max(m.x, Math.min(m.x + m.width - rect.width, Math.round(anchor - rect.width / 2)));
+            // A monitor change can arrive before GTK allocates the smaller surface.
+            const x = rect.width > m.width ? Math.round(m.x + (m.width - rect.width) / 2) :
+                Math.max(m.x, Math.min(m.x + m.width - rect.width, Math.round(anchor - rect.width / 2)));
             const top = m.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0;
             if (rect.x !== x || rect.y !== m.y + top)
                 win.move_frame(true, x, m.y + top);
