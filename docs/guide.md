@@ -40,7 +40,7 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_0.4.0_amd64.deb
+sudo apt install ./dist/island-notch_0.5.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
@@ -72,13 +72,14 @@ Players must expose MPRIS controls. If several are playing, the most recently st
 
 ## Preferences
 
-Open **Settings** in the tools panel or run `gnome-extensions prefs island@local`. The interface currently uses Simplified Chinese. Changes are saved automatically.
+Open **Settings** in the tools panel or run `gnome-extensions prefs island@local`. At the top of **Appearance**, choose System default, Simplified Chinese, Traditional Chinese, English, Japanese or Korean. Unsupported locales fall back to English. Changes apply immediately. The GNOME clock, file names, notification content and song titles keep their original language.
 
 | Page | What to look for |
 | --- | --- |
 | 外观 · Appearance | Layout, hover effect, display, idle summary, size, opacity, corners, glow and animation |
 | 交互 · Interaction | Shortcut, hover delays, middle-click, online cover art and restore defaults |
 | 提醒 · Alerts | Notification privacy, chat hints, audio, brightness and power indicators |
+| AI | Service visibility, layout, manual percentages, idle summary and usage alerts |
 
 **单行融合 · Inline** places cover art and audio bars around the native clock. **双行融合 · Stacked** adds a second row for the title. You can choose Ripple, Aurora, Sparks, Jelly, or a plain reveal. Disable animation entirely in preferences or with the desktop animation setting.
 
@@ -93,6 +94,7 @@ Open the shelf before dragging if the island is hidden.
 ```bash
 target/release/island --files
 target/release/island --monitor
+target/release/island --ai
 target/release/island --settings
 target/release/island --close
 ```
@@ -102,6 +104,38 @@ Drop local files or folders on the open panel or visible music island. Switch to
 The shelf keeps four items per page and up to 40 references. Close the panel to keep them for later in the same session. Use **×** to remove a reference or **清空** to clear the list. Disabling the extension, logging out or quitting the app clears it. Remote URLs are unsupported.
 
 The monitor samples once per second while visible. It shows the last 40 CPU samples, memory usage and network transfer rates. CPU and network rates need two readings. Missing values appear as a dash. Network totals exclude loopback and common container bridges. VPNs can cause double counting. Turn on **空闲时显示系统摘要** to keep a summary visible when idle.
+
+## AI usage
+
+Select **AI usage** in the tools panel or run `island --ai`. Choose a list or rings (default) in **Settings → AI**. Click a service for its usage, reset window and seven-day history when available. Turn on **Manual entry** to enter a percentage. It stays until changed. Turn it off to use local records. Restoring defaults resets manual entries and keeps imported records.
+
+The idle summary and alerts are off by default. Valid AI data takes priority over the idle system summary when enabled. Alerts trigger on crossing the threshold (default 80%) and rearm below it. Missing and expired records are marked. RippleBar does not sign you in.
+
+In **Settings → AI → ChatGPT**, turn off manual entry and click **Refresh Codex limits** for a one-time online query using the signed-in CLI. If the desktop session cannot find the CLI on its path, use the terminal command below.
+
+### Connect local records
+
+The optional Python 3 helper is installed as `island-usage` by the DEB. For source installs use `scripts/island-usage` from the checkout or add the extension directory to your shell path.
+
+```bash
+export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/island@local:$PATH"
+```
+
+| Service | What the helper measures |
+| --- | --- |
+| Claude | In your [Claude Code status line script](https://code.claude.com/docs/en/statusline), pass a copy of the JSON input to `island-usage claude`. Keep your normal status line output. The default window is five hours. Use `--weekly` for seven days. Missing rate limits leave the last record intact. |
+| ChatGPT | Run `island-usage codex` with a signed-in [Codex CLI](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md). Add `--watch` to refresh every five minutes until Ctrl+C, or `--weekly` for the weekly window when available. This measures Codex quota only. ChatGPT website activity is outside its scope. |
+| Gemini | Run `island-usage gemini --limit 50` from a [Gemini CLI AfterAgent hook](https://geminicli.com/docs/hooks/reference/). Each invocation counts one turn toward a personal daily goal of 50. Use an absolute path in hooks. |
+| DeepSeek | Pipe each final [API response](https://api-docs.deepseek.com/quick_start/token_usage/) into `island-usage tokens deepseek --limit 100000` for a daily token goal, or add actual expenses as below. |
+
+```bash
+# Run once for an actual ¥0.25 charge against a monthly budget of ¥30
+island-usage add deepseek 0.25 --unit cny --limit 30
+```
+
+The generic commands accept `claude`, `chatgpt`, `gemini` and `deepseek`. Each service tracks one metric at a time. Changing units replaces that service’s record. Quota history records daily peaks. Other entries accumulate, so importing a response twice counts it twice. Requests and tokens reset daily, CNY and USD budgets monthly, all in UTC. Subscription quotas expire at the reported reset time.
+
+The AI panel, summary or alerts read local totals every five seconds while active. Files such as `Claude.usage` under `${XDG_STATE_HOME:-$HOME/.local/state}/island/` store numeric totals, units and timestamps. The helper does not store chats or API keys. The Codex command uses the CLI’s network connection. The other adapters process only supplied data.
 
 ## Notifications and devices
 

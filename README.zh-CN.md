@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/clock.gif" width="768" alt="鼠标悬停在 GNOME 时钟上，水波展开，露出专辑封面、进度条和播放按钮。移开后播放器收回顶栏。"><br>
-  <sub>动图使用 RippleBar 实际绘制代码，桌面顶栏和指针为模拟场景。界面以简体中文为主。</sub>
+  <sub>灵动岛由 RippleBar 实际绘制，顶栏和指针为模拟场景。可在「设置 → 外观 → 界面语言」选择简体中文、繁體中文、English、日本語或 한국어。</sub>
 </p>
 
 ## 日常怎么用
@@ -69,6 +69,12 @@
 
 上传大文件时，打开 **外观 → 空闲时显示系统摘要**，点摘要就能查看整机网速。单个文件的进度仍在上传应用里查看。
 
+### 查看 AI 用量
+
+按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>，点击 **AI 用量**。点服务查看详情，在现有 **设置 → AI** 中切换列表与圆环、开启空闲摘要或阈值提醒。
+
+支持手动填写比例，或通过本地工具接入 Claude Code、Codex、Gemini CLI 和 DeepSeek API 等来源。首次使用没有记录时显示“暂无数据”。[配置用量来源](docs/guide.zh-CN.md#ai-用量)
+
 ### 共享屏幕时隐藏消息详情
 
 | 平时 · 显示通知详情 | 共享屏幕 · 隐藏通知详情 |
@@ -102,7 +108,7 @@
 **Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 在 [Releases](https://github.com/jience/ripplebar/releases) 的 **Assets** 中下载 `_amd64.deb` 文件。在下载目录执行以下命令，版本号以实际文件名为准。
 
 ```bash
-sudo apt install ./island-notch_0.4.0_amd64.deb
+sudo apt install ./island-notch_0.5.0_amd64.deb
 ```
 
 安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。

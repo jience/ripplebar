@@ -17,7 +17,7 @@ RippleBar 面向 Ubuntu 24.04、GNOME Shell 46 和 Wayland。Rust 程序通过 G
 **系统安装**适用于已有 amd64 安装包的用户。源码不附带安装包，可按下文的构建步骤生成。若文件保存在其他位置，请替换下面的路径。
 
 ```bash
-sudo apt install ./dist/island-notch_0.4.0_amd64.deb
+sudo apt install ./dist/island-notch_0.5.0_amd64.deb
 ```
 
 首次安装后，GNOME 如果尚未识别新扩展，请注销并重新登录 Wayland 会话。启用后扩展会随登录启动，无需另加启动项。
@@ -31,7 +31,7 @@ gnome-extensions info island@local
 
 ## 从旧版本升级
 
-已用 `scripts/install.sh` 安装 0.1.x 至 0.3.x 的用户可在项目根目录执行 `./scripts/update.sh`。脚本会先备份旧版，再更新用户级主程序和扩展，保留个人配置。GNOME 会缓存已导入的 JavaScript 模块，升级至 0.4.0 后请保存工作，注销并重新登录一次。通过 apt 安装的用户请使用新版 deb 包升级。
+如果旧版通过 `scripts/install.sh` 安装，请在新版项目根目录执行 `bash scripts/update.sh`。脚本会先备份旧版，再更新用户级主程序和扩展，保留个人配置。GNOME 会缓存已导入的 JavaScript 模块，升级至 0.5.0 后请保存工作，注销并重新登录一次。通过 apt 安装的用户请使用新版 DEB 包升级。
 
 ## 时钟融合和悬停动效
 
@@ -51,6 +51,7 @@ gnome-extensions info island@local
 ```bash
 target/release/island --files
 target/release/island --monitor
+target/release/island --ai
 target/release/island --settings
 target/release/island --close
 ```
@@ -104,6 +105,8 @@ target/release/island --close
 
 点击工具面板的“设置”，或执行 `gnome-extensions prefs island@local`。更改自动保存并实时生效。
 
+- **外观 → 界面语言** 默认跟随系统，支持简体中文、繁体中文、英语、日语、韩语，未支持的语言回退到英语。只切换 RippleBar 的文案，保留 GNOME 时钟格式、通知原文、文件名和曲名。
+- **AI** 可选择服务、概览布局、空闲摘要、提醒阈值和手动用量。恢复默认设置会重置手动值，保留外部用量记录。
 - **外观**可指定一块显示器或跟随系统主屏，调整整体尺寸、不透明度、底部圆角、光晕和动画。所选显示器断开时回退到主屏，重新接入后恢复。
 - **交互**可调整悬停与收起延迟、中键控制、在线封面和全局快捷键。底部提供恢复默认设置按钮。
 - **提醒**可控制灵动岛横幅、消息详情、微信和钉钉托盘提醒、音量与亮度、音频输出和充电提示。隐藏详情只影响灵动岛的显示，系统通知中心和原生横幅继续遵循 GNOME 设置。
@@ -121,6 +124,38 @@ devices=true
 光晕范围为 0 到 1。封面来自播放器提供的本地文件或 HTTPS 链接，限 4 MiB。在线封面通过系统 curl 加载，设置 `online=false` 可关闭。无封面时使用音符。通知文字通过会话总线定向发给已核对进程身份的窗口，不写入历史文件。
 
 设置 `levels=false` 可恢复原生音量和亮度提示。设置 `devices=false` 可关闭耳机和电池提示。两项默认开启，旧配置无需修改。
+
+## AI 用量
+
+打开工具面板，点 **AI 用量**，或运行 `island --ai`。在原有的 GNOME 扩展设置窗口中选择 **AI**，切换列表或圆环（默认），点服务查看使用比例、重置时间和近七天记录。首次使用可打开某个服务的 **手动填写**，输入已用比例。手动值持续有效，关闭后回到本地记录。
+
+空闲摘要和用量提醒默认关闭。开启摘要且存在有效数据时，时钟下方显示用量，优先于空闲系统摘要。主动提醒默认阈值为 80%，用量降回阈值以下后可再次触发。没有记录、已过期或当前来源不提供的数据不会当作零用量。工具不会自动登录任何服务。
+
+在 **设置 → AI → ChatGPT** 关闭手动填写后，点击 **刷新 Codex 额度**，可通过已登录的 Codex CLI 联网刷新一次。若桌面会话找不到终端里的 Codex，可使用下方命令。
+
+### 接入本地记录
+
+以下操作按需选择，辅助工具需要 Python 3。DEB 安装后可直接使用 `island-usage`。源码安装后可在项目根目录运行 `scripts/island-usage`，或在终端中先设置搜索路径。
+
+```bash
+export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/island@local:$PATH"
+```
+
+| 服务 | 数据来源与接入方式 |
+| --- | --- |
+| Claude | 在已有的 [Claude Code 状态行脚本](https://code.claude.com/docs/en/statusline) 内，将同一份标准输入 JSON 传给 `island-usage claude`，继续保留原状态行输出。默认读五小时窗口，可加 `--weekly`。缺少对应的 `rate_limits` 时保留上次记录。 |
+| ChatGPT | 使用已登录的 [Codex CLI](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md)，运行 `island-usage codex` 刷新一次。加 `--watch` 每五分钟查询一次，Ctrl+C 停止。加 `--weekly` 读取可用的周窗口。只代表 Codex 额度，不能推断 ChatGPT 网页对话用量。 |
+| Gemini | 在 [Gemini CLI](https://geminicli.com/docs/hooks/reference/) 的 AfterAgent 钩子中调用 `island-usage gemini --limit 50`。每次触发记一轮，50 是自设每日目标。钩子环境中请写可执行文件绝对路径。 |
+| DeepSeek | 将每次最终 [API 响应](https://api-docs.deepseek.com/quick_start/token_usage/) 的 JSON 传给 `island-usage tokens deepseek --limit 100000` 统计每日 Token，或用下面的命令累计实际支出。 |
+
+```bash
+# 仅在实际支出 0.25 元时执行一次，月预算为 30 元
+island-usage add deepseek 0.25 --unit cny --limit 30
+```
+
+通用命令支持 `claude`、`chatgpt`、`gemini`、`deepseek`。每个服务仅保留一种统计方式，切换计量单位会替换该服务的记录。额度记录取每日峰值，增量记录按日累加，重复导入会重复计数。请求和 Token 每日重置，人民币或美元预算每月重置，均按 UTC 结算。额度按来源提供的时间过期。
+
+面板打开或启用摘要、提醒时，每 5 秒读取本地汇总。记录位于 `${XDG_STATE_HOME:-$HOME/.local/state}/island/`，文件名如 `Claude.usage`。仅保存数值、时间和计量单位，不保存对话或密钥。Codex 查询由已登录的 CLI 联网执行，其他方式只处理传入的数据。
 
 ## 构建与检查
 

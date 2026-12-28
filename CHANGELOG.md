@@ -2,7 +2,16 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v0.4.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v0.5.0...main)
+
+## [0.5.0](https://github.com/jience/ripplebar/releases/tag/v0.5.0)
+
+- **Languages · 界面语言** — Choose the system default or one of five languages in the existing GNOME extension preferences. The system clock keeps its format.
+  在原有 GNOME 扩展设置的「外观」页选择跟随系统、简体中文、繁体中文、英语、日语或韩语。系统时钟格式保持不变。
+- **AI usage · AI 用量** — Open `island --ai` for a list or rings, seven-day history, optional idle summaries and threshold alerts.
+  运行 `island --ai` 查看列表或圆环概览及近七天记录。空闲摘要和阈值提醒可在设置中开启。
+- **Usage sources · 数据来源** — Enter percentages manually or use the optional `island-usage` helper with Claude Code, Codex, Gemini CLI and API clients. The ChatGPT entry reports Codex quota only.
+  可手动填写用量，或通过 `island-usage` 接入 Claude Code、Codex、Gemini CLI 和 DeepSeek 等 API 客户端。ChatGPT 栏的自动数据仅代表 Codex 额度。
 
 - Added release and repository badges plus a DEB installation path to both READMEs.
   中英文首页增加仓库徽章、下载入口和 DEB 安装步骤。

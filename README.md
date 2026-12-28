@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/clock.gif" width="768" alt="A pointer hovers over the GNOME clock. Blue ripples reveal album art, a seek bar and playback controls. Moving away folds them back into the top bar."><br>
-  <sub>RippleBar's renderer with a simulated desktop and pointer. The interface is primarily in Simplified Chinese.</sub>
+  <sub>RippleBar’s renderer with a simulated desktop and pointer. Choose English, 简体中文, 繁體中文, 日本語 or 한국어 in Settings → Appearance → Language.</sub>
 </p>
 
 ## What you can do
@@ -69,6 +69,12 @@ Left-click the time to open the GNOME calendar. If the player pops up too soon, 
 
 Uploading a large file? Enable **外观 → 空闲时显示系统摘要** (Show system summary when idle). Click the summary to check system-wide transfer rates. Check the upload app for individual file progress.
 
+### Check AI usage
+
+Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **AI usage**. Click a service for details. In **Settings → AI**, choose rings or a list, enable the idle summary or set a usage alert.
+
+Enter percentages manually or connect local records from Claude Code, Codex, Gemini CLI or a DeepSeek API client. Services without records show “No data”. [Set up usage sources](docs/guide.md#ai-usage)
+
 ### Hide message details while sharing your screen
 
 | Details visible | Details hidden |
@@ -102,7 +108,7 @@ Enable **提醒 → 微信和钉钉托盘提醒** (WeChat and DingTalk tray aler
 **Ubuntu 24.04 on amd64?** Download the `_amd64.deb` file under **Assets** on the [Releases page](https://github.com/jience/ripplebar/releases). Run the command below in the download folder, adjusting the version to match the file. No Rust toolchain is required.
 
 ```bash
-sudo apt install ./island-notch_0.4.0_amd64.deb
+sudo apt install ./island-notch_0.5.0_amd64.deb
 ```
 
 Log out and back into Wayland, then [enable the extension](#enable-ripplebar).
