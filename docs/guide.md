@@ -40,7 +40,7 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.2.0_amd64.deb
+sudo apt install ./dist/island-notch_1.3.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.

@@ -2,7 +2,9 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.2.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.3.0...main)
+
+## [1.3.0](https://github.com/jience/ripplebar/releases/tag/v1.3.0) · 2026-12-28
 
 - **Appearance · 外观** — Live previews, named presets, cover accents, system light/dark themes and independent per-display sizes. 实时预览、外观方案、封面取色、明暗主题和分屏尺寸。
 - **Interaction · 交互** — Smoother panel, cover and dual-island transitions. Restore all ten navigation rows and preserve timer changes during configuration updates. 优化面板、封面与双岛过渡，恢复十项导航排序，调整外观不再重置待启动的计时。

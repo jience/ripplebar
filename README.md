@@ -84,7 +84,7 @@ Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **More → A
 
 Turn on **Automatic updates** for the services you use. Track Claude Code and Codex limits, daily Gemini CLI turns and your DeepSeek API balance. Manual values and imported records stay available. [Connect a service](docs/guide.md#ai-usage)
 
-The development build shows both five-hour and weekly limits when available. Click **↻** to refresh, or set a DeepSeek low-balance alert in **Settings → AI**.
+When both windows are available, [see five-hour and weekly limits together](docs/assets/daily/ai-windows.png). Click **↻** to refresh connected Codex and DeepSeek accounts. Set a DeepSeek low-balance alert in **Settings → AI**.
 
 <p align="center">
   <img src="docs/assets/daily/ai-auto.png" width="560" alt="AI usage overview with sample Claude context, Codex limits, Gemini turns and DeepSeek balance">
@@ -120,10 +120,10 @@ Enable **提醒 → 微信和钉钉托盘提醒** (WeChat and DingTalk tray aler
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the [v1.2.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.2.0/island-notch_1.2.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.2.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
+**Ubuntu 24.04 on amd64?** Download the [v1.3.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.3.0/island-notch_1.3.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.3.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.2.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.3.0_amd64.deb
 ```
 
 Log out and back into Wayland, then [enable the extension](#enable-ripplebar).
@@ -169,9 +169,9 @@ To try the ripple effect with a sample track after a DEB install, run `island --
 
 ## Make the clock yours
 
-RippleBar 1.2 defaults to **Adaptive**. Hover over the GNOME clock to see your player's artwork fill the island. A gradient appears when artwork is unavailable. Existing installations can switch under **Settings → Appearance → Theme**.
+RippleBar 1.3 defaults to **Adaptive**. Hover over the GNOME clock to see your player's artwork fill the island. A gradient appears when artwork is unavailable. Existing installations can switch under **Settings → Appearance → Theme and appearance**.
 
-In the development build, open **Appearance** to preview a scene, sample an accent from the cover, choose separate light and dark themes, and save your own presets. [Configure appearance and sizing](docs/guide.md#preferences)
+In **Appearance**, [preview a scene](docs/assets/daily/appearance.png), pick colors from the cover, choose separate light and dark themes and save your own presets. Set a different size on each display. [Configure appearance and sizing](docs/guide.md#preferences)
 
 | Listen during a focus session | Put a record on |
 | :--- | :--- |
@@ -188,7 +188,7 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 ## Compatibility and privacy
 
-- The published v1.2.0 package targets **GNOME 46 on Wayland**. The development build adds experimental GNOME 47 and 48 support. X11 is unsupported.
+- RippleBar v1.3.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
 - Online cover art is optional. The waveform is decorative and uses no microphone input. WeChat and DingTalk tray hints can indicate unread activity, but they can’t identify a sender or group.
 - The executable is named `island` and the extension ID is `island@local` for compatibility with existing installs.

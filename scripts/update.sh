@@ -84,7 +84,8 @@ if [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-
         0379dd87506ea5b33eafa3519dc5e7a612ba567bf44a21dd259a4b3c2919b4c2|\
         f10fc7289a248ae2daffa401d4acbf36b54c0be840b110d9b45647d38820373a|\
         71961e5fc48a1c109038468b90e504899bc3996b5ea4f74115faea35f5822134|\
-        8a08bf2e7548beaa0cc5bfb2b696be735bbf229720d1c8b1e016f25ac04f20be) ;;
+        8a08bf2e7548beaa0cc5bfb2b696be735bbf229720d1c8b1e016f25ac04f20be|\
+        483c6367380e994fc476149508881501e9f1b7bb3908a298ec2a76cc81a109e8) ;;
         *) echo "发现未知或已编辑的 island-usage，已保留现有安装。" >&2
            exit 1 ;;
     esac

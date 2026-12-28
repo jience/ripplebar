@@ -84,7 +84,7 @@
 
 为需要的服务开启 **自动获取**，查看 Claude Code 和 Codex 额度、Gemini CLI 每日对话轮次、DeepSeek API 余额。原有的手动值和导入记录都会保留。[接入用量来源](docs/guide.zh-CN.md#ai-用量)
 
-开发版可以同时显示五小时与每周额度，具体取决于来源提供的数据。点击 **↻** 即可刷新，也可以在 **设置 → AI** 设置 DeepSeek 低余额提醒。
+当来源同时提供两个窗口时，可以[同时查看五小时与每周额度](docs/assets/daily/ai-windows.png)。点击 **↻** 即可刷新已接入的 Codex 和 DeepSeek，也可以在 **设置 → AI** 设置 DeepSeek 低余额提醒。
 
 <p align="center">
   <img src="docs/assets/daily/ai-auto.png" width="560" alt="AI 用量概览，示例展示 Claude 上下文占用、Codex 额度、Gemini 轮次与 DeepSeek 余额">
@@ -120,10 +120,10 @@
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.2.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.2.0/island-notch_1.2.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.2.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.3.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.3.0/island-notch_1.3.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.3.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.2.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.3.0_amd64.deb
 ```
 
 安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。
@@ -169,9 +169,9 @@ gnome-extensions prefs island@local
 
 ## 选一种喜欢的展开方式
 
-RippleBar 1.2 默认使用 **自适应** 主题。悬停时钟后，当前专辑封面会铺满播放器。没有封面时显示渐变背景。旧版用户可在 **设置 → 外观 → 主题** 中切换。
+RippleBar 1.3 默认使用 **自适应** 主题。悬停时钟后，当前专辑封面会铺满播放器。没有封面时显示渐变背景。旧版用户可在 **设置 → 外观 → 主题与外观** 中切换。
 
-开发版在 **外观** 里提供实时场景预览、专辑封面取色、明暗主题切换和自定义方案保存。各显示器可以分别设置展开、收起和通知尺寸。
+在 **外观** 里可以[实时预览场景](docs/assets/daily/appearance.png)、从专辑封面取色、切换明暗主题和保存自定义方案。各显示器可以分别设置展开、收起和通知尺寸。
 
 | 一边听歌一边专注 | 想要复古的播放器 |
 | :--- | :--- |
@@ -188,7 +188,7 @@ RippleBar 1.2 默认使用 **自适应** 主题。悬停时钟后，当前专辑
 
 ## 兼容性与隐私
 
-- 已发布的 v1.2.0 面向 **GNOME Shell 46 和 Wayland**。开发版新增 GNOME 47、48 实验性支持。暂不支持 X11。
+- v1.3.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
 - 在线专辑封面可以关闭。音波是装饰动画，不使用麦克风。微信和钉钉只有托盘信号时，只能提示应用有未读消息，无法识别群名或发件人。
 - 为兼容已有安装，程序命令仍是 `island`，扩展标识仍是 `island@local`。
