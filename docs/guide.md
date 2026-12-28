@@ -40,7 +40,7 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_0.5.0_amd64.deb
+sudo apt install ./dist/island-notch_1.0.0~rc.1_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
@@ -79,7 +79,9 @@ Open **Settings** in the tools panel or run `gnome-extensions prefs island@local
 | 外观 · Appearance | Layout, hover effect, display, idle summary, size, opacity, corners, glow and animation |
 | 交互 · Interaction | Shortcut, hover delays, middle-click, online cover art and restore defaults |
 | 提醒 · Alerts | Notification privacy, chat hints, audio, brightness and power indicators |
-| AI | Service visibility, layout, manual percentages, idle summary and usage alerts |
+| AI | Visibility, order, layout, manual values and thresholds for each service |
+| 功能 · Features | Timer settings, opt-in integrations and navigation order |
+| 关于 · About | Application and desktop information |
 
 **单行融合 · Inline** places cover art and audio bars around the native clock. **双行融合 · Stacked** adds a second row for the title. You can choose Ripple, Aurora, Sparks, Jelly, or a plain reveal. Disable animation entirely in preferences or with the desktop animation setting.
 
@@ -89,7 +91,7 @@ Preferences are stored in `~/.config/island/config.ini` by default. See the [sam
 
 ## Files and system activity
 
-Open the shelf before dragging if the island is hidden.
+Drag a local file near the clock to reveal the shelf when the compositor exposes the drag. You can also open the shelf first.
 
 ```bash
 target/release/island --files
@@ -101,15 +103,33 @@ target/release/island --close
 
 Drop local files or folders on the open panel or visible music island. Switch to the destination window, then drag an item out. The receiving app must accept file drops. RippleBar requests a copy and never requests a move.
 
-The shelf keeps four items per page and up to 40 references. Close the panel to keep them for later in the same session. Use **×** to remove a reference or **清空** to clear the list. Disabling the extension, logging out or quitting the app clears it. Remote URLs are unsupported.
+The shelf keeps four items per page and up to 40 local references. Click cards to select multiple items, then drag from a selected card. Use **×** to remove a reference. Clear retains pins. Undo restores the last batch of removed references. Only pinned paths persist after exit. Preview supports small images up to 4 MiB and the first six lines of common text files. Other files show their extension and path.
 
-The monitor samples once per second while visible. It shows the last 40 CPU samples, memory usage and network transfer rates. CPU and network rates need two readings. Missing values appear as a dash. Network totals exclude loopback and common container bridges. VPNs can cause double counting. Turn on **空闲时显示系统摘要** to keep a summary visible when idle.
+The monitor samples once per second while visible. It shows the last 40 CPU samples, memory usage and network transfer rates. CPU and network rates need two readings. Missing values appear as a dash. Network totals exclude loopback and common container bridges. VPNs can cause double counting. Choose **Appearance → Idle display → Monitor** to see the summary.
+
+## Desktop tools
+
+This source tree is a 1.0 release candidate. Use the gear to open GNOME extension preferences. Under **Appearance** choose Midnight Black, Liquid Glass or Dynamic Aura. Under **Features**, order modules by number or set a rank to zero to hide it. The file shelf remains available if you hide everything. Under **Interaction**, choose the shortcut and default panel. For a source install substitute `target/release/island` for `island`.
+
+| Panel | How to use it |
+| --- | --- |
+| `island --focus` | Start a 25-minute session or a 5-minute break. Pause, extend or stop at any time. Start the next interval manually. Daily totals use local dates. Do Not Disturb and the completion sound are optional. |
+| `island --clipboard` | Enable under Features. Holds 20 entries up to 8192 characters or 2 MiB per PNG. Click to copy an item back. Stars last until you clear, lock or exit. Other items expire after 15 minutes by default. |
+| `island --inbox` | Enable under Alerts. Keeps up to 30 alerts for 30 minutes by default. Same-title previews group for a minute. Identical previews within 10 seconds count once. Counts refer to alerts received. |
+| `island --music` | Select a player or click it again to use automatic selection. Star a title and artist locally. Click the waveform in the expanded player to open this page. Use the wheel over the player for volume. Shuffle, repeat and volume require player support. Optional lyrics use your own files in `~/.config/island/lyrics/<track title>.lrc`. |
+| `island --agenda` | Set a 15-minute reminder or enable a local .ics file using an absolute path. Single events for today and tasks appear here. Click to open a supplied HTTPS meeting link or the system calendar. Task completion is session-only. Recurrences are not expanded. |
+| `island --devices` | Choose a system audio output. Enable Bluetooth status for connected devices, reported battery levels and low battery alerts. The × button disconnects a Bluetooth device. |
+| `island --transfers` | Enable launcher progress, .part and .crdownload changes in Downloads, and BlueZ OBEX transfers. Unknown sizes show available data only. Coverage depends on each application. The folder button opens Downloads. |
+
+**Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes a reference, Ctrl+C copies selected paths and Ctrl+Z undoes removal. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
+
+**Privacy** Clipboard, history, screenshot collection, calendar, Bluetooth and transfer monitoring default to off. Use a dedicated screenshot directory because newly created images there can enter the shelf. Clipboard and alert history are memory-only and clear on lock. When Shell reports a new sharing session, the default privacy setting clears both and hides island notification details. Check GNOME’s own banner settings before sharing. Sensitive-format and password manager filters cannot identify every secret. Exclude apps or turn off capture when needed. Pins, favorite titles, focus totals and optional panel memory use the island directory under XDG_STATE_HOME (normally `~/.local/state/island/`). Uninstall retains user data.
 
 ## AI usage
 
 Select **AI usage** in the tools panel or run `island --ai`. Choose a list or rings (default) in **Settings → AI**. Click a service for its usage, reset window and seven-day history when available. Turn on **Manual entry** to enter a percentage. It stays until changed. Turn it off to use local records. Restoring defaults resets manual entries and keeps imported records.
 
-The idle summary and alerts are off by default. Valid AI data takes priority over the idle system summary when enabled. Alerts trigger on crossing the threshold (default 80%) and rearm below it. Missing and expired records are marked. RippleBar does not sign you in.
+Choose AI or rotating summaries under **Appearance → Idle display**. Click the trend chart to switch between 7 and 30 days. Data before collection started cannot be recovered. Per-service thresholds override the global value (default 80%). A threshold of zero inherits the global setting. Enabling alerts also signals when a recorded window expires. Missing records remain unknown. RippleBar does not sign you in.
 
 In **Settings → AI → ChatGPT**, turn off manual entry and click **Refresh Codex limits** for a one-time online query using the signed-in CLI. If the desktop session cannot find the CLI on its path, use the terminal command below.
 
@@ -141,7 +161,7 @@ The AI panel, summary or alerts read local totals every five seconds while activ
 
 Regular banners take priority over playback. Click one to invoke its default action. Critical and forced-expanded banners stay with GNOME. Most interactive and persistent notifications do too. WeChat and DingTalk previews can hand control back to the native banner so you can choose the appropriate action.
 
-Privacy mode hides details in RippleBar. GNOME notification history and native fallbacks follow your system settings. Notification text travels over the session bus to the verified app process. RippleBar does not write its own message history.
+Privacy mode hides details in RippleBar. GNOME notification history and native fallbacks follow your system settings. Notification text travels over the session bus to the verified app process. Optional recent alerts are kept in memory and never written to disk.
 
 If WeChat or DingTalk flashes its tray icon without a banner, RippleBar can show a generic unread hint. Tray signals do not identify a group, sender or message count. The indicator can miss activity that exists only inside the app. Click a hint to open the app or right-click to dismiss. The full hint normally lasts ten seconds. Continued blinking can leave a smaller badge visible until the icon settles.
 

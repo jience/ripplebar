@@ -4,7 +4,11 @@ These are proposed priorities, with no promised release dates. See the [changelo
 
 以下是计划方向，不代表发布日期承诺。已发布功能见[更新日志](CHANGELOG.md)。
 
-## Next · 优先考虑
+## 1.0.0-rc.1 · Validation pending · 待验收
+
+The candidate includes five languages, keyboard navigation, focus sessions, the expanded file shelf, optional local history and new desktop integrations. [Live release checks](docs/release-checks.md) remain open.
+
+候选版已加入五种语言、键盘导航、专注计时、增强文件暂存、可选的本地历史和桌面集成。[真机验收](docs/release-checks.md)仍待完成。
 
 | Goal · 目标 | What success looks like · 验收方式 |
 | --- | --- |
@@ -15,8 +19,7 @@ These are proposed priorities, with no promised release dates. See the [changelo
 ## Exploring · 待评估
 
 - **More GNOME versions** — test each Shell release on a live desktop before adding it to the compatibility list. 扩展 GNOME 适配范围，逐个版本实测后再宣布支持。
-- **Keyboard navigation** — operate playback and the shelf without a mouse. 支持键盘控制播放、切换面板和操作暂存项。
-- **Focus timer** — show time remaining near the clock and allow a quiet finish. 在时钟旁显示专注倒计时，支持安静结束。
+- **Calendar sync** — expand recurring events and sync completed tasks. 展开重复日程，支持待办完成状态同步。
 
 ## Help choose · 参与选择
 

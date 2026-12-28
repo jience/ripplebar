@@ -33,6 +33,8 @@
 
 ## What you can do
 
+> The **1.0 release candidate** adds icon navigation, a focus timer and a clipboard shelf. Open the panel with **Super + Shift + I**. Use the wheel or Tab to change tools. See [desktop tools](docs/guide.md#desktop-tools) for details. Public builds are listed in Releases.
+
 <sub>Click a preview to see it full size. RippleBar renders the island on a simulated desktop with sample messages and system data.</sub>
 
 ### Copy a PDF across screens, even if the target folder is closed
@@ -67,11 +69,18 @@ Left-click the time to open the GNOME calendar. If the player pops up too soon, 
 | [![Expanded player with cover art, a seek bar and previous, pause and next buttons](docs/assets/daily/music.png)](docs/assets/daily/music.png) | [![System Monitor showing a CPU graph, 40% memory usage and live download and upload speeds](docs/assets/daily/monitor.png)](docs/assets/daily/monitor.png) |
 | Hover over the clock and drag the seek bar back. Move away to collapse the player. Controls depend on your player’s MPRIS support. Unavailable buttons appear dimmed. | Right-click the clock and choose **系统监控** (System Monitor). Compare CPU history, memory use and network speeds. A dash may appear until the second network sample arrives. |
 
-Uploading a large file? Enable **外观 → 空闲时显示系统摘要** (Show system summary when idle). Click the summary to check system-wide transfer rates. Check the upload app for individual file progress.
+Choose **Appearance → Idle display → Monitor** to check system-wide transfer rates. Open Transfers to see supported downloads and Bluetooth jobs.
+
+### Focus while writing and collect snippets for later
+
+| Focus timer | Clipboard |
+| :--- | :--- |
+| [![Countdown with today's focus time](docs/assets/daily/focus.png)](docs/assets/daily/focus.png) | [![In-memory clipboard with favorites](docs/assets/daily/clipboard.png)](docs/assets/daily/clipboard.png) |
+| Pause, extend or take a break. Inline mode puts the countdown beside the clock when idle. | Enable history in Settings. Click an item to copy it back, then paste into your destination. |
 
 ### Check AI usage
 
-Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **AI usage**. Click a service for details. In **Settings → AI**, choose rings or a list, enable the idle summary or set a usage alert.
+Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **AI usage**. Set layouts, service order and alerts under **Settings → AI**. Click the chart to switch between 7 and 30 days. Choose an idle summary under **Appearance → Idle display**.
 
 Enter percentages manually or connect local records from Claude Code, Codex, Gemini CLI or a DeepSeek API client. Services without records show “No data”. [Set up usage sources](docs/guide.md#ai-usage)
 
@@ -163,7 +172,7 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 ## Compatibility and privacy
 
 - The Shell integration targets **GNOME 46 on Wayland**. Other Shell versions and X11 are outside the current target.
-- The shelf holds up to **40 local references** in memory. They disappear when the app exits. Moving an original can break its reference.
+- The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
 - Online cover art is optional. The waveform is decorative and uses no microphone input. WeChat and DingTalk tray hints can indicate unread activity, but they can’t identify a sender or group.
 - The executable is named `island` and the extension ID is `island@local` for compatibility with existing installs.
 
