@@ -109,7 +109,9 @@ The monitor samples once per second while visible. It shows the last 40 CPU samp
 
 ## Desktop tools
 
-This source tree is a 1.0 release candidate. Use the gear to open GNOME extension preferences. Under **Appearance** choose Midnight Black, Liquid Glass or Dynamic Aura. Under **Features**, order modules by number or set a rank to zero to hide it. The file shelf remains available if you hide everything. Under **Interaction**, choose the shortcut and default panel. For a source install substitute `target/release/island` for `island`.
+Use the gear to open **Features → Navigation order**. Lower numbers come first and zero hides a tool. Up to four tools appear directly. With five or more, the first three stay visible and the rest appear under **More**. The menu button shows the selected tool’s name. Click its arrow to reopen it. The file shelf remains available if you hide everything.
+
+Open the panel with the shortcut and press **M** for the menu. Use arrow keys to select a tool, Enter to open it and Esc to go back. Under **Appearance** choose Midnight Black, Liquid Glass or Dynamic Aura. Under **Interaction**, choose the shortcut and default panel. For a source install substitute `target/release/island` for `island`.
 
 | Panel | How to use it |
 | --- | --- |
@@ -127,7 +129,7 @@ This source tree is a 1.0 release candidate. Use the gear to open GNOME extensio
 
 ## AI usage
 
-Select **AI usage** in the tools panel or run `island --ai`. Choose a list or rings (default) in **Settings → AI**. Click a service for its usage, reset window and seven-day history when available. Turn on **Manual entry** to enter a percentage. It stays until changed. Turn it off to use local records. Restoring defaults resets manual entries and keeps imported records.
+With the default order, select **More → AI usage** or run `island --ai`. Choose a list or rings (default) in **Settings → AI**. Click a service for its usage, reset window and seven-day history when available. Turn on **Manual entry** to enter a percentage. It stays until changed. Turn it off to use local records. Restoring defaults resets manual entries and keeps imported records.
 
 Choose AI or rotating summaries under **Appearance → Idle display**. Click the trend chart to switch between 7 and 30 days. Data before collection started cannot be recovered. Per-service thresholds override the global value (default 80%). A threshold of zero inherits the global setting. Enabling alerts also signals when a recorded window expires. Missing records remain unknown. RippleBar does not sign you in.
 

@@ -33,7 +33,7 @@
 
 ## What you can do
 
-> The **1.0 release candidate** adds icon navigation, a focus timer and a clipboard shelf. Open the panel with **Super + Shift + I**. Use the wheel or Tab to change tools. See [desktop tools](docs/guide.md#desktop-tools) for details. Public builds are listed in Releases.
+> Press **Super + Shift + I** to open the panel. The current source build shows Files, Focus and Inbox by default. Find the other tools under **More**, or use the wheel or Tab to cycle through all enabled tools. [Customize navigation](docs/guide.md#desktop-tools) · [Preview the menu](docs/assets/daily/more.png)
 
 <sub>Click a preview to see it full size. RippleBar renders the island on a simulated desktop with sample messages and system data.</sub>
 
@@ -49,7 +49,7 @@ Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the shelf and d
 | Open the shelf | Attach files to an email |
 | :--- | :--- |
 | [![An empty shelf with an arrow marking where to drop files and folders](docs/assets/daily/files.png)](docs/assets/daily/files.png) | [![The shelf holds a trip itinerary, a beach photo, a spreadsheet and a ZIP archive](docs/assets/daily/files-full.png)](docs/assets/daily/files-full.png) |
-| Drop in files or folders from different locations. Close the shelf while you write. Your items stay on the shelf. | Reopen the shelf and drag each file into your draft. Click **×** to remove a card. The original file stays in place. |
+| Drop in files or folders from different locations. Close the shelf while you write. Your items stay on the shelf. | Select several cards and drag them into your draft together. Hover over a card and click **×** to remove it. The original file stays in place. |
 
 Want the island on the right display? Choose its connector under **外观 → 显示器** (Appearance → Display). RippleBar falls back to the primary screen when you unplug it and returns when you reconnect it. A display without the GNOME clock uses the stacked layout.
 
@@ -67,7 +67,7 @@ Left-click the time to open the GNOME calendar. If the player pops up too soon, 
 | Replay a line you missed | Find out why a video call is stuttering |
 | :--- | :--- |
 | [![Expanded player with cover art, a seek bar and previous, pause and next buttons](docs/assets/daily/music.png)](docs/assets/daily/music.png) | [![System Monitor showing a CPU graph, 40% memory usage and live download and upload speeds](docs/assets/daily/monitor.png)](docs/assets/daily/monitor.png) |
-| Hover over the clock and drag the seek bar back. Move away to collapse the player. Controls depend on your player’s MPRIS support. Unavailable buttons appear dimmed. | Right-click the clock and choose **系统监控** (System Monitor). Compare CPU history, memory use and network speeds. A dash may appear until the second network sample arrives. |
+| Hover over the clock and drag the seek bar back. Move away to collapse the player. Controls depend on your player’s MPRIS support. Unavailable buttons appear dimmed. | Right-click the clock and choose **More → Monitor**. Compare CPU history, memory use and network speeds. A dash may appear until the second network sample arrives. |
 
 Choose **Appearance → Idle display → Monitor** to check system-wide transfer rates. Open Transfers to see supported downloads and Bluetooth jobs.
 
@@ -80,7 +80,7 @@ Choose **Appearance → Idle display → Monitor** to check system-wide transfer
 
 ### Check AI usage
 
-Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **AI usage**. Set layouts, service order and alerts under **Settings → AI**. Click the chart to switch between 7 and 30 days. Choose an idle summary under **Appearance → Idle display**.
+Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **More → AI usage**. Set layouts, service order and alerts under **Settings → AI**. Click the chart to switch between 7 and 30 days. Choose an idle summary under **Appearance → Idle display**.
 
 Enter percentages manually or connect local records from Claude Code, Codex, Gemini CLI or a DeepSeek API client. Services without records show “No data”. [Set up usage sources](docs/guide.md#ai-usage)
 
