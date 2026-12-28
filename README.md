@@ -82,7 +82,7 @@ Choose **Appearance → Idle display → Monitor** to check system-wide transfer
 
 Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **More → AI usage**. Set layouts, service order and alerts under **Settings → AI**. Click the chart to switch between 7 and 30 days. Choose an idle summary under **Appearance → Idle display**.
 
-Enter percentages manually or connect local records from Claude Code, Codex, Gemini CLI or a DeepSeek API client. Services without records show “No data”. [Set up usage sources](docs/guide.md#ai-usage)
+Turn on **Automatic updates** for the services you use. Track Claude Code and Codex limits, daily Gemini CLI turns and your DeepSeek API balance. Manual values and imported records stay available. [Connect a service](docs/guide.md#ai-usage)
 
 ### Hide message details while sharing your screen
 

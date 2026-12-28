@@ -82,7 +82,7 @@
 
 按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>，选择 **更多 → AI 用量**。在 **设置 → AI** 中选择布局、显示顺序和提醒阈值，点趋势图切换 7 天或 30 天记录。常驻摘要在 **外观 → 空闲显示** 中选择。
 
-支持手动填写比例，或通过本地工具接入 Claude Code、Codex、Gemini CLI 和 DeepSeek API 等来源。首次使用没有记录时显示“暂无数据”。[配置用量来源](docs/guide.zh-CN.md#ai-用量)
+为需要的服务开启 **自动获取**，查看 Claude Code 和 Codex 额度、Gemini CLI 每日对话轮次、DeepSeek API 余额。原有的手动值和导入记录都会保留。[接入用量来源](docs/guide.zh-CN.md#ai-用量)
 
 ### 共享屏幕时隐藏消息详情
 

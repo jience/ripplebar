@@ -136,11 +136,22 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 
 ## AI usage
 
-With the default order, select **More → AI usage** or run `island --ai`. Choose a list or rings (default) in **Settings → AI**. Click a service for its usage, reset window and seven-day history when available. Turn on **Manual entry** to enter a percentage. It stays until changed. Turn it off to use local records. Restoring defaults resets manual entries and keeps imported records.
+Open **Settings → AI** in GNOME extension preferences and turn on **Automatic updates** for each service you want. This turns off manual entry and keeps the saved value. Choose **More → AI usage** or run `island --ai`, then select a service to see the source, update time and history. Automatic updates require Python 3 and are off by default.
+
+| Service | Setup and refresh | Metric |
+| --- | --- | --- |
+| ChatGPT | Sign in to the [Codex CLI](https://developers.openai.com/codex/app-server/). Checks immediately and every 5 minutes. Supports nvm installations. | Codex limits, with a weekly fallback when the primary window is missing. ChatGPT website activity is outside its scope. |
+| Claude | Restart [Claude Code](https://code.claude.com/docs/en/statusline) and send a message. | Five-hour, weekly or gateway spend limit, in that order. Sessions without limits can show context usage under its own label. |
+| Gemini | Restart the [Gemini CLI](https://geminicli.com/docs/hooks/reference/). Each AfterAgent event counts once. | Local turns against a personal daily goal, initially 50. |
+| DeepSeek | Apply a key in **Save or update API key** before enabling. A GNOME session variable named `DEEPSEEK_API_KEY` takes precedence. Checks every 5 minutes. | [Available balance](https://api-docs.deepseek.com/api/get-user-balance/) in CNY or USD. History keeps the last daily reading. Percentage alerts do not apply. |
+
+The Claude and Gemini switches edit the user's CLI `settings.json` files, preserving existing command-based status lines and other hooks. Only standard JSON is supported. Turn the switches off before uninstalling to remove the integrations. If you already invoke `island-usage` from a custom hook, keep using the local records below to avoid double counting.
+
+DeepSeek uses the system keyring through `secret-tool` from `libsecret-tools`. Disabling updates keeps the key. Remove it with `secret-tool clear application ripplebar provider deepseek`. Locking the screen or sharing it with privacy enabled pauses Codex and DeepSeek polling. Retry failed requests with the refresh buttons. Online readings expire after one hour or at the reported reset, whichever comes first. CLI hooks record events independently while their service is enabled.
 
 Choose AI or rotating summaries under **Appearance → Idle display**. Click the trend chart to switch between 7 and 30 days. Data before collection started cannot be recovered. Per-service thresholds override the global value (default 80%). A threshold of zero inherits the global setting. Enabling alerts also signals when a recorded window expires. Missing records remain unknown. RippleBar does not sign you in.
 
-In **Settings → AI → ChatGPT**, turn off manual entry and click **Refresh Codex limits** for a one-time online query using the signed-in CLI. If the desktop session cannot find the CLI on its path, use the terminal command below.
+Turn off **Automatic updates** to use local records or select **Manual entry**. Manual values stay until changed. With manual entry off, **Refresh Codex limits** also supports a one-time query.
 
 ### Connect local records
 
@@ -164,7 +175,7 @@ island-usage add deepseek 0.25 --unit cny --limit 30
 
 The generic commands accept `claude`, `chatgpt`, `gemini` and `deepseek`. Each service tracks one metric at a time. Changing units replaces that service’s record. Quota history records daily peaks. Other entries accumulate, so importing a response twice counts it twice. Requests and tokens reset daily, CNY and USD budgets monthly, all in UTC. Subscription quotas expire at the reported reset time.
 
-The AI panel, summary or alerts read local totals every five seconds while active. Files such as `Claude.usage` under `${XDG_STATE_HOME:-$HOME/.local/state}/island/` store numeric totals, units and timestamps. The helper does not store chats or API keys. The Codex command uses the CLI’s network connection. The other adapters process only supplied data.
+The AI panel, summary or alerts read local totals every five seconds while active. Automatic and imported records use separate files such as `Claude.auto` and `Claude.usage` under `${XDG_STATE_HOME:-$HOME/.local/state}/island/`. These files contain numeric totals, units and timestamps. They never contain chats or API keys.
 
 ## Notifications and devices
 

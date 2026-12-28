@@ -154,11 +154,22 @@ devices=true
 
 ## AI 用量
 
-按默认顺序，打开工具面板后点 **更多 → AI 用量**，或运行 `island --ai`。在原有的 GNOME 扩展设置窗口中选择 **AI**，切换列表或圆环（默认），点服务查看使用比例、重置时间和近七天记录。首次使用可打开某个服务的 **手动填写**，输入已用比例。手动值持续有效，关闭后回到本地记录。
+打开 GNOME 扩展的 **设置 → AI**，为需要的服务开启 **自动获取**。它会关闭该服务的手动填写并保留原值。打开 **更多 → AI 用量** 或运行 `island --ai`，点服务查看数据来源、更新时间和历史。自动获取需要 Python 3，默认关闭。
+
+| 服务 | 启用后如何更新 | 面板显示 |
+| --- | --- | --- |
+| ChatGPT | 登录 [Codex CLI](https://developers.openai.com/codex/app-server/)。启用时查一次，之后每 5 分钟刷新。支持 nvm 安装。 | Codex 当前额度，主窗口不可用时尝试周额度。无法统计 ChatGPT 网页对话。 |
+| Claude | 重启 [Claude Code](https://code.claude.com/docs/en/statusline) 并发送消息。 | 优先显示五小时额度，其次是周额度或网关支出额度。没有额度字段时单独标明上下文占用。 |
+| Gemini | 重启 [Gemini CLI](https://geminicli.com/docs/hooks/reference/)。每次 AfterAgent 触发记一轮。 | 本机轮次占每日目标的比例。默认每天 50 轮，可调整。这是自设目标。 |
+| DeepSeek | 在 **保存或更新 API 密钥** 中输入密钥，点击应用后启用。也可使用 GNOME 会话中的 `DEEPSEEK_API_KEY`，环境变量优先。每 5 分钟刷新。 | [可用余额](https://api-docs.deepseek.com/api/get-user-balance/)，单位为人民币或美元。余额取当天最后一次读数，无百分比提醒。 |
+
+Claude 和 Gemini 的开关会修改各自用户目录下的 `settings.json`，保留已有命令式状态行和其他钩子。仅支持标准 JSON。关闭开关会移除本工具安装的接入，建议卸载前先关闭。已自行配置 `island-usage` 的用户可继续使用下方本地记录模式，避免重复统计。
+
+DeepSeek 密钥经 `secret-tool` 保存到系统密钥环。如缺少该命令，安装 `libsecret-tools`。关闭自动获取时保留密钥，执行 `secret-tool clear application ripplebar provider deepseek` 可删除。锁屏或按隐私设置暂停共享期间会暂停 Codex 和 DeepSeek 轮询。查询失败时可点相应刷新按钮重试，超过一小时的在线读数不再显示。CLI 钩子仅在对应服务开启时记录，和网络轮询独立运行。
 
 在 **外观 → 空闲显示** 中选择 AI 或轮播。点趋势图切换 7 天和 30 天，较早的记录无法追溯补齐。可为每个服务调整顺序及阈值，独立阈值为 0 时使用全局阈值（默认 80%）。开启用量提醒后，来源记录过期时也会提醒。缺失数据不会当作零。工具不会自动登录任何服务。
 
-在 **设置 → AI → ChatGPT** 关闭手动填写后，点击 **刷新 Codex 额度**，可通过已登录的 Codex CLI 联网刷新一次。若桌面会话找不到终端里的 Codex，可使用下方命令。
+关闭 **自动获取** 后，可选择 **手动填写** 或使用本地记录。手动值持续有效，关闭手动填写后会读本地记录。选择 **刷新 Codex 额度** 可以单次查询。
 
 ### 接入本地记录
 
@@ -182,7 +193,7 @@ island-usage add deepseek 0.25 --unit cny --limit 30
 
 通用命令支持 `claude`、`chatgpt`、`gemini`、`deepseek`。每个服务仅保留一种统计方式，切换计量单位会替换该服务的记录。额度记录取每日峰值，增量记录按日累加，重复导入会重复计数。请求和 Token 每日重置，人民币或美元预算每月重置，均按 UTC 结算。额度按来源提供的时间过期。
 
-面板打开或启用摘要、提醒时，每 5 秒读取本地汇总。记录位于 `${XDG_STATE_HOME:-$HOME/.local/state}/island/`，文件名如 `Claude.usage`。仅保存数值、时间和计量单位，不保存对话或密钥。Codex 查询由已登录的 CLI 联网执行，其他方式只处理传入的数据。
+面板打开或启用摘要、提醒时，每 5 秒读取本地汇总。自动记录和导入记录分别保存在 `${XDG_STATE_HOME:-$HOME/.local/state}/island/` 下的 `Claude.auto` 和 `Claude.usage` 等文件中。汇总只保存数值、时间和计量单位，不保存对话或密钥。
 
 ## 构建与检查
 
