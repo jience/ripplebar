@@ -2,7 +2,15 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v0.5.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.0.0-rc.1...main)
+
+## [1.0.0-rc.1](https://github.com/jience/ripplebar/releases/tag/v1.0.0-rc.1) · Release candidate · 候选版
+
+- Icon navigation, keyboard controls, three themes and one idle display selector. 图标导航、键盘操作、三套主题和统一的空闲显示设置。
+- Focus timer, local calendar, media controls and a file shelf with multi-select, previews, pins and undo. 新增专注计时、本地日程、多播放器控制、文件多选、预览、固定和撤销。
+- Optional clipboard history, alert grouping, screenshot collection, transfers and Bluetooth indicators. 剪贴板、通知回看、自动截图暂存、传输和蓝牙状态均可单独开启。
+- Per-service AI thresholds, ordering and 7/30-day charts. 支持独立阈值、服务排序及 7 天和 30 天趋势图。
+- Live GNOME 46 validation is pending. 尚待 GNOME 46 真机验收，未发布稳定版。
 
 ## [0.5.0](https://github.com/jience/ripplebar/releases/tag/v0.5.0)
 

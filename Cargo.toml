@@ -1,6 +1,6 @@
 [package]
 name = "island"
-version = "0.5.0"
+version = "1.0.0-rc.1"
 edition = "2024"
 rust-version = "1.85"
 description = "RippleBar brings music controls, notifications and a file shelf to the GNOME clock"
