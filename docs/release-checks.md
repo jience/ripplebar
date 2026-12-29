@@ -27,6 +27,12 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 
 ## Live GNOME session / 真机测试
 
+- [ ] Switch between fixed display, pointer and focused window. Test a brief crossing, negative monitor coordinates, mixed scales and unplugging the active display. 验证三种位置策略、短暂跨屏、负坐标、分数缩放和热插拔。
+- [ ] Confirm the magnetic halo never intercepts calendar clicks. Check tone, blur, highlight and pinning while playing, pausing and receiving an alert. 检查磁吸光晕、日历点击、玻璃质感、模糊、高光及播放暂停和通知期间的固定状态。
+- [ ] Test all three spectrum styles on a known output. Check the PipeWire graph on sink change, pause, collapse, lock, sharing and exit. Verify there is no microphone link. 验证三种频谱，在切换输出、暂停、收起、锁屏、共享和退出时检查音频连接，确认没有连接麦克风。
+- [ ] Snooze a sample notification, cancel another and check post-lock redaction. Clear local indicators and check that no chat action was invoked. 验证延后、取消和锁屏脱敏，确认清除本地呼吸灯不会触发聊天操作。
+- [ ] Launch an installed application from the island. Reorder six icons, restart the extension and confirm GNOME favorites are unchanged. 检查应用启动、拖动排序和重启后的顺序，确认 GNOME 收藏夹不变。
+
 - [ ] Repeat the clock, calendar, grouped notification fallback, media keys, preferences and multi-display checks on GNOME 47 and 48 before promoting their experimental support. GNOME 47 和 48 仍需分别实测时钟、日历、分组通知回退、多媒体键、设置与多屏。
 - [ ] Verify live preview, custom colors, day/night switching, saved presets, AI dual windows and low balance alerts. 验证实时预览、取色、明暗切换、外观方案、双额度和低余额提醒。
 

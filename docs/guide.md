@@ -40,10 +40,27 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.3.0_amd64.deb
+sudo apt install ./dist/island-notch_1.4.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
+
+## New in 1.4
+
+RippleBar v1.4.0 adds eight ways to use the island. Open settings with `gnome-extensions prefs island@local`. For a per-user installation, use `target/release/island` in the source tree in place of `island` in the commands below.
+
+| Feature | Try it |
+| --- | --- |
+| Liquid Glass | Select **Liquid Glass** in **Appearance → Theme and appearance**. Choose Clear, Soft frost (default) or Dark and set blur from 0 to 48 px (default 22). GNOME Shell blurs the desktop behind the island. Cairo simulates highlights and refraction. |
+| Magnetic clock | With clock hover enabled, move toward the time along the top bar. The halo follows the pointer while the clock stays put. In **Appearance → Motion and effects**, choose off, subtle, natural (default) or strong. Reduced motion disables the effect. |
+| Music spectrum | In **Interaction → Playback**, enable the live spectrum and choose gradient bars, waves or a ring. It is off by default. Play music and expand the player to see it. |
+| Unread light | Under **Alerts → Notifications**, enable the light beside the clock. Green means WeChat, blue means DingTalk. Click the light to open recent alerts. Clearing a local hint leaves the app’s read status unchanged. Tray flashes alone cannot provide a message count. |
+| Remind me later | Choose **5**, **10** or **30 minutes** at the bottom of a notification. Manage reminders in **Inbox** (`island --inbox`). The queue lives in memory only. Reminders respect lock-screen privacy and Do Not Disturb. |
+| Multiple displays | Under **Appearance → Placement**, keep a fixed display (default), follow the pointer or follow the active window. In pointer mode, pause briefly on the other display to move the island. |
+| Pin open | Click the pin at the upper right of the expanded player to keep it open after moving away. Click it again to unpin. You can also pin a panel opened by hovering. Run `island --close` or lock the screen to release it. |
+| Quick launcher | Open **More → Apps** or run `island --launcher`. Choose up to six apps under **Features → Quick launcher**, or leave all slots empty to use GNOME favorites. Drag an icon over another to save a custom order in RippleBar. Click **Use GNOME favorites** to follow the system list again. |
+
+**Spectrum and privacy.** During normal playback, analysis runs only while the expanded player is visible and screen sharing is inactive. The [PipeWire recorder](https://pipewire.pages.freedesktop.org/pipewire/page_man_pw-cat_1.html) reads the default output monitor, including other apps playing through that output. RippleBar never selects a microphone or saves audio. If the spectrum is unavailable, check that PipeWire and WirePlumber are running and that `wpctl` and `pw-record` are installed. On Ubuntu, install missing tools with `sudo apt install wireplumber pipewire-bin`. Demo and preview scenes use sample data.
 
 ## Try the clock
 
@@ -102,7 +119,7 @@ Under **My presets**, enter a new name and press Enter. Apply or delete the sele
 
 The default display follows the system primary. Choose a connector such as DP-2 to pin the island. Without a native clock on the selected secondary display, RippleBar uses the stacked layout. Unplugging that display falls back to the primary. The island hides on the lock screen, in the overview, and while the target display is in full-screen mode.
 
-Preferences are stored in `~/.config/island/config.ini` by default. See the [sample configuration](../config.ini). Existing keys in the `[Island]` group remain compatible. Set `online=false` to disable HTTPS artwork downloads. Remote covers use curl and are limited to 4 MiB. The waveform is decorative.
+Preferences are stored in `~/.config/island/config.ini` by default. See the [sample configuration](../config.ini). Existing keys in the `[Island]` group remain compatible. Set `online=false` to disable HTTPS artwork downloads. Remote covers use curl and are limited to 4 MiB. The default clock waveform is decorative.
 
 ## Files and system activity
 

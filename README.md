@@ -33,6 +33,12 @@
 
 ## What you can do
 
+**New in 1.4** · Pin the player, follow the active display, snooze a message or launch one of six favorite apps from the clock. [Explore all eight features](docs/guide.md#new-in-14)
+
+| Liquid Glass with live spectrum | Quick launcher |
+| --- | --- |
+| [![Player with gradient spectrum bars](docs/assets/daily/spectrum-bars.png)](docs/assets/daily/spectrum-bars.png) | [![Six favorite apps in the island](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
+
 > Press **Super + Shift + I** to open the panel. Files, Focus and Inbox appear by default. Find the other tools under **More**, or use the wheel or Tab to cycle through all enabled tools. [Customize navigation](docs/guide.md#desktop-tools) · [Preview the menu](docs/assets/daily/more.png)
 
 <sub>Click a preview to see it full size. RippleBar renders the island on a simulated desktop with sample messages and system data.</sub>
@@ -120,10 +126,10 @@ Enable **提醒 → 微信和钉钉托盘提醒** (WeChat and DingTalk tray aler
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the [v1.3.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.3.0/island-notch_1.3.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.3.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
+**Ubuntu 24.04 on amd64?** Download the [v1.4.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.4.0/island-notch_1.4.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.4.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.3.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.4.0_amd64.deb
 ```
 
 Log out and back into Wayland, then [enable the extension](#enable-ripplebar).
@@ -169,7 +175,7 @@ To try the ripple effect with a sample track after a DEB install, run `island --
 
 ## Make the clock yours
 
-RippleBar 1.3 defaults to **Adaptive**. Hover over the GNOME clock to see your player's artwork fill the island. A gradient appears when artwork is unavailable. Existing installations can switch under **Settings → Appearance → Theme and appearance**.
+RippleBar 1.4 defaults to **Adaptive**. To try [Liquid Glass](docs/assets/daily/liquid-player.png), open **Settings → Appearance → Theme and appearance**. Choose a finish and adjust the background blur. The live spectrum is optional under **Interaction → Playback**.
 
 In **Appearance**, [preview a scene](docs/assets/daily/appearance.png), pick colors from the cover, choose separate light and dark themes and save your own presets. Set a different size on each display. [Configure appearance and sizing](docs/guide.md#preferences)
 
@@ -188,7 +194,7 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 ## Compatibility and privacy
 
-- RippleBar v1.3.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
+- RippleBar v1.4.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
 - Online cover art is optional. The waveform is decorative and uses no microphone input. WeChat and DingTalk tray hints can indicate unread activity, but they can’t identify a sender or group.
 - The executable is named `island` and the extension ID is `island@local` for compatibility with existing installs.

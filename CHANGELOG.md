@@ -2,7 +2,14 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.3.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.4.0...main)
+
+## [1.4.0](https://github.com/jience/ripplebar/releases/tag/v1.4.0) · 2026-12-29
+
+- **Desktop · 桌面** — Choose a fixed display, follow the pointer or follow the focused window. Pin the expanded player or a hover panel. 固定位置、跟随鼠标或活动窗口，支持临时固定播放器和悬停面板。
+- **Appearance · 外观** — Liquid Glass with three finishes, magnetic clock feedback and an optional PipeWire output spectrum with bars, waves and rings. 液态玻璃、时钟磁吸与三种输出频谱，频谱默认关闭。
+- **Messages · 消息** — Local WeChat and DingTalk indicators and session-only reminders after 5, 10 or 30 minutes. 微信与钉钉本地呼吸灯，支持在本次运行中延后提醒。
+- **Quick launcher · 快捷启动器** — Launch or reorder up to six installed apps without changing GNOME favorites. 可启动、拖动排序最多六个应用，不改动系统收藏夹。
 
 ## [1.3.0](https://github.com/jience/ripplebar/releases/tag/v1.3.0) · 2026-12-28
 
