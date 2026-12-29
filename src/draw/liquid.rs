@@ -28,7 +28,7 @@ impl View<'_> {
             ],
         );
         unsafe { cairo_paint_with_alpha(c.0, 1.) };
-        let tint = self.accent((0.53, 0.64, 1.), false);
+        let tint = self.accent((0.53, 0.64, 1.));
         c.glow(x, y, s.w * 0.49, WHITE, strength);
         c.glow(CX + (CX - x) * 0.6, s.h, s.w * 0.55, tint, strength * 1.15);
         c.glow(x, s.h + 7., 64., WHITE, strength * 1.4);
@@ -45,15 +45,14 @@ impl View<'_> {
         unsafe { cairo_paint_with_alpha(c.0, 1.) };
     }
 
-    pub(super) fn pin_button(&self, c: &Canvas, x: f64, y: f64, light: bool) {
+    pub(super) fn pin_button(&self, c: &Canvas, x: f64, y: f64) {
         let style = &self.tools.hub.style;
         let hit = Hit::Tool(Action::Hold);
         let hot = self.hot == Some(hit);
-        let ink = if light { super::player::INK } else { WHITE };
         let col = if style.pinned {
-            self.accent(super::player::JADE, light)
+            self.accent(super::player::JADE)
         } else {
-            ink
+            WHITE
         };
         c.color(col, if hot || style.pinned { 0.21 } else { 0.085 });
         c.pill(x - 13., y - 13., 26., 26.);
@@ -92,14 +91,19 @@ impl View<'_> {
     }
 
     pub(super) fn studio(&self, c: &Canvas, t: &Track) {
-        let visual = self.shape.layout == Layout::Spectrum;
+        let visual = self.shape.layout.has_spectrum();
         let ctl = PlayerControls::new(self.shape.layout).unwrap();
-        let accent = self.accent(super::player::JADE, false);
-        let art_x = CX - 174.;
+        let top_edge = self.shape.layout.player_bounds().1;
+        let accent = self.accent(super::player::JADE);
+        let art_x = ctl.center - 174.;
+        unsafe {
+            cairo_save(c.0);
+            cairo_translate(c.0, 0., top_edge);
+        }
         let (side, top) = if visual { (46., 13.) } else { (72., 17.) };
         self.art_tile(c, t, art_x, top, side);
         let tx = art_x + side + 15.;
-        let width = CX + 131. - tx;
+        let width = ctl.center + 131. - tx;
         if !visual {
             c.color(accent, 1.);
             c.waveform(
@@ -150,32 +154,35 @@ impl View<'_> {
                 "等待系统音频"
             };
             c.color((0.015, 0.022, 0.06), 0.46);
-            c.fill_box(CX - 177., 66., 354., 78., 14.);
+            c.fill_box(ctl.center - 177., 66., 354., 78., 14.);
             if has_data {
-                self.spectrum(c, (CX - 166., 71., 332., 68.));
+                self.spectrum(c, (ctl.center - 166., 71., 332., 68.));
                 c.color(accent, 0.8);
-                c.text(tr(status), CX - 165., 79., 140., 9., false);
+                c.text(tr(status), ctl.center - 165., 79., 140., 9., false);
             } else {
                 c.color(DIM, 1.);
-                c.centered(tr(status), CX, 105., 300., 12., false);
+                c.centered(tr(status), ctl.center, 105., 300., 12., false);
             }
+        }
+        unsafe {
+            cairo_restore(c.0);
         }
         self.timeline(c, t, ctl, accent, WHITE);
         let (a, b) = self.times(t);
         c.color(WHITE, 0.9);
-        c.text(&a, CX - 175., ctl.seek_y, 43., 11., true);
-        c.label(&b, (CX + 132., ctl.seek_y, 43.), 11., true, 2);
+        c.text(&a, ctl.center - 175., ctl.seek_y, 43., 11., true);
+        c.label(&b, (ctl.center + 132., ctl.seek_y, 43.), 11., true, 2);
         self.player_buttons(c, t, ctl, (WHITE, WHITE, (0.09, 0.08, 0.16)));
         for (x, act, icon, enabled, on) in [
             (
-                CX - 151.,
+                ctl.center - 151.,
                 Action::Shuffle,
                 "⇄",
                 t.shuffle.is_some(),
                 t.shuffle == Some(true),
             ),
             (
-                CX + 151.,
+                ctl.center + 151.,
                 Action::Repeat,
                 if t.repeat == "Track" { "↻¹" } else { "↻" },
                 !t.repeat.is_empty(),

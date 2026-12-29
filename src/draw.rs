@@ -394,6 +394,21 @@ fn timestamp(seconds: f64) -> String {
 }
 
 impl View<'_> {
+    pub(super) fn accent(&self, fallback: Rgb) -> Rgb {
+        self.tools
+            .hub
+            .style
+            .accent
+            .resolve(self.track.and(self.cover), fallback)
+    }
+    pub(super) fn panel_ink(&self, accent: Rgb) -> (Rgb, Rgb, Rgb) {
+        let color = if self.shape.layout == Layout::Vinyl {
+            AMBER
+        } else {
+            accent
+        };
+        (WHITE, DIM, self.accent(color))
+    }
     pub fn draw_projected(&self, ctx: Ptr, projection: Projection) {
         unsafe {
             cairo_save(ctx);
@@ -493,23 +508,9 @@ impl View<'_> {
                 if s.layout == Layout::Vinyl {
                     self.vinyl_notice(&c, n);
                 } else {
-                    let color = self.icon.map_or(BLUE, |i| i.color);
-                    let left = CX - 145.;
-                    c.glow(left + 20., 33., 78., color, self.glow * 0.8 * s.opacity);
-                    let picture = if n.icon == "demo" {
-                        Picture::DemoMessage
-                    } else {
-                        Picture::Message
-                    };
-                    c.picture(self.icon, left, 13., 40., picture);
-                    c.color(WHITE, 1.);
-                    c.text(&n.title, left + 53., 21., 174., 15., true);
-                    c.color(WHITE, 0.93);
-                    c.text(&n.body, left + 53., 44., 232., 14., false);
-                    c.color(DIM, 1.);
-                    c.label(n.stamp(), (CX + 84., 21., 59.), 11., false, 2);
+                    self.notice_text(&c, n, 328.);
                 }
-                self.snooze_row(&c, n, false);
+                self.snooze_row(&c, n);
             } else if let Some(event) = self.indicator {
                 c.indicator(event, self.glow * s.opacity);
             } else if let Mode::Panel(panel) = self.mode {
@@ -546,7 +547,7 @@ impl View<'_> {
                 }
                 if self.mode == Mode::Expanded && s.detail > 0.85 {
                     let (x, y) = s.pin_center();
-                    self.pin_button(&c, x, y, false);
+                    self.pin_button(&c, x, y);
                 }
             }
             if self.tools.shelf.dragging && self.notice.is_none() && self.indicator.is_none() {
@@ -572,10 +573,7 @@ impl View<'_> {
         let (warm, cool) = self
             .cover
             .map_or((AMBER, (0.03, 0.48, 0.56)), |a| (a.color, a.secondary));
-        let accent = self.accent(
-            (0.4 + 0.6 * warm.0, 0.4 + 0.6 * warm.1, 0.4 + 0.6 * warm.2),
-            false,
-        );
+        let accent = self.accent((0.4 + 0.6 * warm.0, 0.4 + 0.6 * warm.1, 0.4 + 0.6 * warm.2));
         let left = CX - s.w * 0.5;
         let ax = left + mix(15., 21.);
         let size = mix(28., 78.);

@@ -32,7 +32,8 @@ export function mountPreview(group, window, settings, translate) {
         if (name === 'compact' && s.layout === 'inline')
             name = 'inline';
         const args = [exe, '--appearance-preview', name, theme, scale, s.radius, s.opacity, s.glow,
-            accent(s), resolveLanguage(s.language), s.liquidTone, s.spectrumStyle].map(String);
+            accent(s), resolveLanguage(s.language), s.liquidTone, s.spectrumStyle,
+            s.spectrum ? 'on' : 'off'].map(String);
         const key = JSON.stringify(args);
         if (last === key)
             return;

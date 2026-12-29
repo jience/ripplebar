@@ -3,8 +3,6 @@ use super::*;
 use crate::hub::clock;
 
 pub(super) const JADE: Rgb = (0.44, 0.94, 0.81);
-pub(super) const INK: Rgb = (0.125, 0.107, 0.235);
-pub(super) const PURPLE: Rgb = (0.36, 0.26, 0.78);
 pub(super) const CREAM: Rgb = (1., 0.94, 0.83);
 const NIGHT: Rgb = (0.016, 0.023, 0.05);
 
@@ -264,26 +262,41 @@ impl View<'_> {
         if t.length > 0. {
             c.color(WHITE, 0.10);
             c.pill(x + 54., 33., 110., 1.6);
-            c.color(self.accent(JADE, false), 0.95);
+            c.color(self.accent(JADE), 0.95);
             c.pill(x + 54., 33., 110. * self.fraction(t), 1.6);
         }
     }
     pub(super) fn panorama_backdrop(&self, c: &Canvas) {
-        let x = CX - 219.;
+        let bounds = self.shape.layout.player_bounds();
+        let (x, y, w, h) = bounds;
         if let Some(art) = self.cover {
             // Preserve the cover's aspect ratio. The edge and lower scrims keep
             // the title and controls legible on light as well as dark artwork.
-            c.cover(art, (x, 0., 438., 212.), 0., 0.53);
+            c.cover(art, bounds, 0., 0.53);
         } else {
-            c.glow(CX + 133., 51., 228., (0.45, 0.29, 0.85), 0.75);
-            c.glow(CX + 14., 205., 240., (0.11, 0.65, 0.78), 0.50);
+            let sx = w / 438.;
+            let sy = h / 212.;
+            c.glow(
+                x + 352. * sx,
+                y + 51. * sy,
+                228. * sy,
+                (0.45, 0.29, 0.85),
+                0.75,
+            );
+            c.glow(
+                x + 233. * sx,
+                y + 205. * sy,
+                240. * sy,
+                (0.11, 0.65, 0.78),
+                0.50,
+            );
             c.color(WHITE, 0.16);
-            c.centered("♪", CX + 102., 90., 148., 85., true);
+            c.centered("♪", x + 321. * sx, y + 90. * sy, 148. * sx, 85. * sy, true);
         }
-        self.dissolve_cover(c, |old| c.cover(old, (x, 0., 438., 212.), 0., 0.53));
+        self.dissolve_cover(c, |old| c.cover(old, bounds, 0., 0.53));
         c.gradient(
-            (x, 0.),
-            (x + 438., 0.),
+            (x, y),
+            (x + w, y),
             &[
                 (0., NIGHT, 0.88),
                 (0.37, NIGHT, 0.70),
@@ -292,10 +305,10 @@ impl View<'_> {
                 (1., NIGHT, 0.04),
             ],
         );
-        c.fill_box(x, 0., 438., 212., 0.);
+        c.fill_box(x, y, w, h, 0.);
         c.gradient(
-            (0., 0.),
-            (0., 212.),
+            (x, y),
+            (x, y + h),
             &[
                 (0., NIGHT, 0.46),
                 (0.19, NIGHT, 0.),
@@ -303,19 +316,22 @@ impl View<'_> {
                 (1., NIGHT, 0.91),
             ],
         );
-        c.fill_box(x, 0., 438., 212., 0.);
+        c.fill_box(x, y, w, h, 0.);
         if self.motion_enabled()
             && self.tools.hub.style.cover_at > 0.
             && self.tools.hub.style.previous_cover.is_none()
         {
             let elapsed = (self.time - self.tools.hub.style.cover_at) * self.tools.hub.style.speed;
             c.color(NIGHT, 0.70 * (1. - elapsed / 0.27).clamp(0., 1.));
-            c.fill_box(x, 0., 438., 212., 0.);
+            c.fill_box(x, y, w, h, 0.);
         }
     }
     pub(super) fn panorama(&self, c: &Canvas, t: &Track) {
-        let x = CX - 219.;
-        let ctl = PlayerControls::new(Layout::Panorama).unwrap();
+        let (x, y, w, _) = self.shape.layout.player_bounds();
+        let ctl = PlayerControls::new(self.shape.layout).unwrap();
+        let narrow = w < 350.;
+        let inset = if narrow { 20. } else { 28. };
+        let wave_x = x + w - if narrow { 53. } else { 60. };
         c.color(CREAM, 0.88);
         c.text(
             tr(if t.playing {
@@ -323,35 +339,68 @@ impl View<'_> {
             } else {
                 "已暂停"
             }),
-            x + 28.,
-            25.,
-            198.,
+            x + inset,
+            y + if narrow { 22. } else { 25. },
+            198_f64.min(w - 125.),
             12.,
             true,
         );
         c.color(CREAM, 1.);
-        self.song_line(c, self.title(t), (x + 25., 62., 216.), 30., true);
+        self.song_line(
+            c,
+            self.title(t),
+            (
+                x + inset - 3.,
+                y + if narrow { 50. } else { 62. },
+                216_f64.min(w * 0.60),
+            ),
+            if narrow { 24. } else { 30. },
+            true,
+        );
         c.color(WHITE, 0.94);
-        c.text(self.subtitle(t), x + 28., 97., 215., 14.5, false);
+        c.text(
+            self.subtitle(t),
+            x + inset,
+            y + if narrow { 76. } else { 97. },
+            215_f64.min(w * 0.60),
+            if narrow { 12.5 } else { 14.5 },
+            false,
+        );
         c.color(NIGHT, 0.56);
-        c.pill(x + 378., 12., 41., 28.);
+        c.pill(wave_x, y + if narrow { 10. } else { 12. }, 41., 28.);
         c.color(CREAM, 1.);
         c.waveform(
-            x + 387.,
-            26.,
+            wave_x + 9.,
+            y + if narrow { 24. } else { 26. },
             if self.motion_enabled() { self.time } else { 0. },
             t.playing,
         );
-        self.player_buttons(c, t, ctl, (WHITE, self.accent(CREAM, false), NIGHT));
-        self.timeline(c, t, ctl, self.accent((1., 0.82, 0.58), false), WHITE);
+        self.player_buttons(c, t, ctl, (WHITE, self.accent(CREAM), NIGHT));
+        self.timeline(c, t, ctl, self.accent((1., 0.82, 0.58)), WHITE);
         let (start, end) = self.times(t);
         c.color(WHITE, 1.);
-        c.text(&start, x + 24., ctl.seek_y - 0.5, 44., 12., true);
-        c.label(&end, (x + 370., ctl.seek_y - 0.5, 44.), 12., true, 2);
+        let pad = if narrow { 16. } else { 24. };
+        let space = ctl.seek_x - x - pad - 4.;
+        c.text(&start, x + pad, ctl.seek_y - 0.5, space, 12., true);
+        c.label(
+            &end,
+            (x + w - pad - space, ctl.seek_y - 0.5, space),
+            12.,
+            true,
+            2,
+        );
+    }
+    pub(super) fn focus_accent(&self) -> Rgb {
+        let base = if self.tools.hub.focus.on_break {
+            (0.73, 0.61, 1.)
+        } else {
+            JADE
+        };
+        self.accent(base)
     }
     pub(super) fn quiet_focus(&self, c: &Canvas) {
         let f = &self.tools.hub.focus;
-        let accent = if f.on_break { (0.73, 0.61, 1.) } else { JADE };
+        let accent = self.focus_accent();
         c.color(accent, 1.);
         c.text(
             tr(if f.on_break {

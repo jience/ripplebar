@@ -111,6 +111,7 @@ fn regions_match_each_original_scanline() {
     let mode = Mode::Panel(Panel::Usage);
     for layout in [
         Layout::Standard,
+        Layout::Pair(Pair::Spectrum),
         Layout::Pair(Pair::Tools(Panel::Usage, Side::Focus)),
         Layout::Pair(Pair::Triple),
     ] {

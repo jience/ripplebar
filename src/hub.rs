@@ -303,22 +303,14 @@ impl Accent {
         Self::Theme
     }
 
-    pub fn resolve(
-        self,
-        cover: Option<&Art>,
-        fallback: crate::art::Rgb,
-        light: bool,
-    ) -> crate::art::Rgb {
+    pub fn resolve(self, cover: Option<&Art>, fallback: crate::art::Rgb) -> crate::art::Rgb {
         let (r, g, b) = match (self, cover) {
             (Self::Custom(rgb), _) => rgb,
             (Self::Art, Some(art)) => art.color,
             _ => return fallback,
         };
         let lum = 0.213 * r + 0.715 * g + 0.072 * b;
-        if light && lum > 0.38 {
-            let k = 0.38 / lum;
-            (k * r, k * g, k * b)
-        } else if !light && lum < 0.62 {
+        if lum < 0.62 {
             let k = 0.38 / (1. - lum);
             (1. - k * (1. - r), 1. - k * (1. - g), 1. - k * (1. - b))
         } else {

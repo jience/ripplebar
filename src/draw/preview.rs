@@ -41,8 +41,9 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     tools.hub.style.accent = Accent::parse(accent);
     tools.hub.style.liquid_tone = extra.first().cloned().unwrap_or_else(|| "mist".into());
     tools.hub.style.spectrum_style = extra.get(1).cloned().unwrap_or_else(|| "bars".into());
-    tools.hub.style.spectrum_enabled = scene == "spectrum";
-    if scene == "spectrum" {
+    tools.hub.style.spectrum_enabled = scene == "spectrum"
+        || (matches!(scene.as_str(), "duet" | "player") && extra.get(2).is_some_and(|v| v == "on"));
+    if tools.hub.style.spectrum_enabled {
         tools.hub.style.spectrum = Some(crate::spectrum::demo(1.));
     }
     if scene == "launcher" {
@@ -138,7 +139,7 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
         cairo_translate(cr, 0., 42.);
         if scene == "inline" {
             view.art_tile(&c, &track, 341., -32., 22.);
-            c.color(view.accent(super::player::JADE, false), 1.);
+            c.color(view.accent(super::player::JADE), 1.);
             c.waveform(470., -21., 1., true);
             c.pill(381., -2., 26., 2.);
         } else {

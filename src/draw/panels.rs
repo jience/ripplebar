@@ -157,11 +157,6 @@ impl View<'_> {
                 "" => ("· · ·", AMBER),
                 _ => (ext.as_str(), (0.98, 0.76, 0.4)),
             };
-            let col = if self.light_panel() {
-                (col.0 * 0.55, col.1 * 0.46, col.2 * 0.58)
-            } else {
-                col
-            };
             c.color(
                 if selected { accent } else { text },
                 if selected {

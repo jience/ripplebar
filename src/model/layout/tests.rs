@@ -434,6 +434,78 @@ fn projection_keeps_hits_and_seek_in_sync_on_narrow_displays() {
     }
 }
 #[test]
+fn spectrum_keeps_the_focus_card_when_expanding_and_preserves_player_actions() {
+    let mut ui = player();
+    let mut t = Tools::default();
+    t.hub.style.spectrum_enabled = true;
+    t.hub.focus.started = true;
+    set(&mut ui, &t, 0.);
+    assert_eq!(ui.motion.shape.layout, Layout::Pair(Pair::Mini));
+    ui.clock_hover(true, 0., 1., false);
+    let mode = set(&mut ui, &t, 1.);
+    let shape = ui.motion.shape;
+    assert_eq!(shape.layout, Layout::Pair(Pair::Spectrum));
+    assert!(shape.layout.has_spectrum());
+    let ctl = PlayerControls::new(shape.layout).unwrap();
+    for available in [
+        Surface::MAX,
+        Surface {
+            width: 501,
+            height: 213,
+        },
+    ] {
+        for scale in [0.85, 1.25, 1.6] {
+            let projection = available.project(Shape { scale, ..shape });
+            let at = |x, y| {
+                let (lx, ly) = projection.coords(projection.x(x), y * projection.scale);
+                click(&ui, &t, mode, lx, ly)
+            };
+            let (x, y) = shape.pin_center();
+            assert_eq!(at(x, y), Some(Hit::Tool(Action::Hold)));
+            assert_eq!(at(ctl.center, ctl.y), Some(Hit::Toggle));
+            assert_eq!(at(ctl.center - ctl.gap, ctl.y), Some(Hit::Previous));
+            assert_eq!(at(ctl.center + ctl.gap, ctl.y), Some(Hit::Next));
+            assert_eq!(
+                at(ctl.center - 151., ctl.y),
+                Some(Hit::Tool(Action::Shuffle))
+            );
+            assert_eq!(
+                at(ctl.center + 151., ctl.y),
+                Some(Hit::Tool(Action::Repeat))
+            );
+            let mid = ctl.seek_x + ctl.seek_w / 2.;
+            assert!(matches!(at(mid,ctl.seek_y),Some(Hit::Seek(f)) if (f-0.5).abs()<1e-8));
+            assert_eq!(at(398., 110.), None);
+            assert_eq!(at(458., 110.), Some(Hit::Companion(Side::Focus)));
+        }
+    }
+    t.hub.style.duet = false;
+    assert_eq!(t.hub.layout(mode, true), Layout::Spectrum);
+    t.hub.style.duet = true;
+    t.hub.focus.started = false;
+    assert_eq!(t.hub.layout(mode, true), Layout::Spectrum);
+    t.hub.focus.started = true;
+    t.hub.sharing = true;
+    assert_eq!(t.hub.layout(mode, true), Layout::Panorama);
+}
+
+#[test]
+fn paired_input_and_clipping_follow_the_configured_corner_radius() {
+    let mut shape = Shape::presented(
+        Mode::Panel(Panel::Files),
+        Layout::Pair(Pair::Tools(Panel::Files, Side::Music)),
+    );
+    for radius in [8., 40.] {
+        shape.radius = radius;
+        let hit = radius == 8.;
+        assert_eq!(shape.contains(6., 14.), hit);
+        assert_eq!(shape.card_at(6., 14.).is_some(), hit);
+        assert_eq!(shape.contains(410., 14.), hit);
+        assert!(!shape.contains(398., 100.));
+    }
+}
+
+#[test]
 fn sharing_single_mode_and_old_themes_do_not_reveal_secondary_activity() {
     let mut h = Hub::default();
     h.focus.started = true;

@@ -103,6 +103,7 @@ pub enum Side {
 pub enum Pair {
     Mini,
     Player,
+    Spectrum,
     Tools(Panel, Side),
     Notice(Side),
     Triple,
@@ -125,14 +126,14 @@ pub struct Card {
     pub r: f64,
 }
 impl Card {
-    fn new(part: Part, x: f64, y: f64, w: f64, h: f64, r: f64) -> Self {
+    fn new(part: Part, x: f64, y: f64, w: f64, h: f64, radius: f64) -> Self {
         Self {
             part,
             x,
             y,
             w,
             h,
-            r,
+            r: radius.min(w.min(h) / 2.),
         }
     }
     pub fn span(&self, y: f64) -> Option<(f64, f64)> {
@@ -155,45 +156,50 @@ impl Card {
 impl Pair {
     // Keep the dividing line relative to the changing outline during a merge.
     pub fn seam(self) -> (f64, f64) {
-        let [Some(a), Some(b), _] = self.cards() else {
+        let [Some(a), Some(b), _] = self.cards(0.) else {
             unreachable!()
         };
         let gap = b.x - (a.x + a.w);
         let w = self.size().0;
         ((b.x - gap / 2. - CX) / w, gap / w)
     }
-    pub fn cards(self) -> [Option<Card>; 3] {
+    pub fn cards(self, radius: f64) -> [Option<Card>; 3] {
         use Part::*;
-        let card = |part, x, y, w, h, r| Some(Card::new(part, x, y, w, h, r));
+        let card = |part, x, y, w, h| Some(Card::new(part, x, y, w, h, radius));
         let side = |s| if s == Side::Focus { Focus } else { Music };
         match self {
             Self::Mini | Self::Triple => [
-                card(Music, 109., 8., 185., 44., 22.),
-                card(Focus, 301., 8., 102., 44., 22.),
-                (self == Self::Triple).then(|| Card::new(Notice, 92., 61., 328., 109., 24.)),
+                card(Music, 109., 8., 185., 44.),
+                card(Focus, 301., 8., 102., 44.),
+                (self == Self::Triple).then(|| Card::new(Notice, 92., 61., 328., 109., radius)),
             ],
             Self::Player => [
-                card(Player, 25.5, 12., 296., 172., 29.),
-                card(Focus, 332.5, 12., 154., 172., 29.),
+                card(Player, 25.5, 12., 296., 172.),
+                card(Focus, 332.5, 12., 154., 172.),
+                None,
+            ],
+            Self::Spectrum => [
+                card(Player, 0., 6., 392., 232.),
+                card(Focus, 404., 6., 108., 232.),
                 None,
             ],
             Self::Tools(p, s) => {
                 let h = Shape::for_mode(Mode::Panel(p)).h;
                 [
-                    card(Panel, 0., 8., 392., h, 27.),
-                    card(side(s), 404., 8., 108., h, 27.),
+                    card(Panel, 0., 8., 392., h),
+                    card(side(s), 404., 8., 108., h),
                     None,
                 ]
             }
             Self::Notice(s) => [
-                card(Notice, 32., 9., 309., 118., 25.),
-                card(side(s), 350., 9., 130., 81., 25.),
+                card(Notice, 32., 9., 309., 118.),
+                card(side(s), 350., 9., 130., 81.),
                 None,
             ],
         }
     }
     pub fn size(self) -> (f64, f64) {
-        self.cards()
+        self.cards(0.)
             .into_iter()
             .flatten()
             .fold((0_f64, 0_f64), |(w, h), c| {
@@ -204,8 +210,13 @@ impl Pair {
 
 impl Hub {
     pub fn layout(&self, mode: Mode, music: bool) -> Layout {
+        let duet = self.style.theme == Theme::Adaptive && self.style.duet && !self.sharing;
         if mode == Mode::Expanded && self.style.spectrum_enabled && !self.sharing {
-            return Layout::Spectrum;
+            return if duet && self.focus.started && music {
+                Layout::Pair(Pair::Spectrum)
+            } else {
+                Layout::Spectrum
+            };
         }
         match self.style.theme {
             Theme::Vinyl => return Layout::Vinyl,
@@ -218,7 +229,7 @@ impl Hub {
         } else {
             Layout::Standard
         };
-        if !self.style.duet || self.sharing {
+        if !duet {
             return solo;
         }
         let focus = self.focus.started;
@@ -236,6 +247,24 @@ impl Hub {
             Mode::Notice if music => Layout::Pair(Pair::Notice(Side::Music)),
             _ => solo,
         }
+    }
+}
+
+impl Layout {
+    pub fn has_spectrum(self) -> bool {
+        matches!(self, Self::Spectrum | Self::Pair(Pair::Spectrum))
+    }
+
+    // Player content and controls share the same bounds, including the offset
+    // of the left card. The outer split animation is handled by Shape::logical.
+    pub fn player_bounds(self) -> (f64, f64, f64, f64) {
+        if let Self::Pair(pair) = self {
+            if let Some(card) = pair.cards(0.)[0].filter(|c| c.part == Part::Player) {
+                return (card.x, card.y, card.w, card.h);
+            }
+        }
+        let s = Shape::presented(Mode::Expanded, self);
+        (CX - s.w / 2., 0., s.w, s.h)
     }
 }
 
@@ -303,7 +332,7 @@ impl Shape {
             return None;
         };
         let (x, y) = self.logical(x, y);
-        pair.cards()
+        pair.cards(self.radius)
             .into_iter()
             .flatten()
             .find(|c| c.contains(x, y))
@@ -320,7 +349,7 @@ impl Shape {
     pub fn spans(self, y: f64) -> [Option<(f64, f64)>; 3] {
         if let Layout::Pair(pair) = self.layout {
             let (sx, sy) = self.transform();
-            let cards = pair.cards();
+            let cards = pair.cards(self.radius);
             std::array::from_fn(|i| {
                 let shift = self.card_shift(i);
                 cards[i]
@@ -354,25 +383,32 @@ pub struct PlayerControls {
 impl PlayerControls {
     pub fn new(layout: Layout) -> Option<Self> {
         Some(match layout {
-            Layout::Liquid | Layout::Spectrum => {
-                let spectrum = layout == Layout::Spectrum;
+            Layout::Liquid | Layout::Spectrum | Layout::Pair(Pair::Spectrum) => {
+                let (x, top, w, _) = layout.player_bounds();
+                let center = x + w / 2.;
+                let spectrum = layout.has_spectrum();
                 Self {
-                    center: CX,
+                    center,
                     gap: 68.,
-                    y: if spectrum { 201. } else { 155. },
-                    seek_x: CX - 128.,
-                    seek_y: if spectrum { 158. } else { 108. },
+                    y: top + if spectrum { 201. } else { 155. },
+                    seek_x: center - 128.,
+                    seek_y: top + if spectrum { 158. } else { 108. },
                     seek_w: 256.,
                 }
             }
-            Layout::Panorama => Self {
-                center: CX - 219. + 91.,
-                gap: 52.,
-                y: 144.,
-                seek_x: CX - 147.,
-                seek_y: 186.5,
-                seek_w: 294.,
-            },
+            Layout::Panorama | Layout::Pair(Pair::Player) => {
+                let (x, y, w, h) = layout.player_bounds();
+                let narrow = w < 350.;
+                let inset = if narrow { 58. } else { 72. };
+                Self {
+                    center: x + if narrow { 77. } else { 91. },
+                    gap: if narrow { 44. } else { 52. },
+                    y: y + h - if narrow { 62. } else { 68. },
+                    seek_x: x + inset,
+                    seek_y: y + h - if narrow { 22. } else { 25.5 },
+                    seek_w: w - 2. * inset,
+                }
+            }
             Layout::Vinyl => Self {
                 center: CX - 220. + 321.,
                 gap: 70.,
@@ -380,14 +416,6 @@ impl PlayerControls {
                 seek_x: CX - 220. + 279.,
                 seek_y: 122.,
                 seek_w: 89.,
-            },
-            Layout::Pair(Pair::Player) => Self {
-                center: 25.5 + 148.,
-                gap: 48.,
-                y: 12. + 134.,
-                seek_x: 25.5 + 23.,
-                seek_y: 12. + 100.,
-                seek_w: 249.,
             },
             _ => return None,
         })
@@ -422,7 +450,7 @@ impl Shape {
         let (x, y, w) = match self.layout {
             Layout::Pair(p) => {
                 let Some(n) = p
-                    .cards()
+                    .cards(self.radius)
                     .into_iter()
                     .flatten()
                     .find(|c| c.part == Part::Notice)
@@ -458,9 +486,15 @@ impl Shape {
     pub fn pin_center(self) -> (f64, f64) {
         match self.layout {
             Layout::Panorama => (CX + 127., 26.),
-            Layout::Pair(Pair::Player) => (291., 38.),
+            Layout::Pair(Pair::Player) => {
+                let (x, y, w, _) = self.layout.player_bounds();
+                (x + w - 78., y + 24.)
+            }
             Layout::Vinyl => (CX + 108., 25.),
-            Layout::Liquid | Layout::Spectrum => (CX + 161., 32.),
+            Layout::Liquid | Layout::Spectrum | Layout::Pair(Pair::Spectrum) => {
+                let (x, y, w, _) = self.layout.player_bounds();
+                (x + w / 2. + 161., y + 32.)
+            }
             _ => (CX + 155., 25.),
         }
     }
@@ -475,16 +509,16 @@ impl Shape {
             return Some(Hit::Tool(Action::Hold));
         }
         if let Some(p) = PlayerControls::new(self.layout) {
-            if matches!(self.layout, Layout::Liquid | Layout::Spectrum) {
+            if self.layout == Layout::Liquid || self.layout.has_spectrum() {
                 if (y - p.y).abs() <= 19. {
-                    if (x - CX + 151.).abs() < 20. && t.shuffle.is_some() {
+                    if (x - p.center + 151.).abs() < 20. && t.shuffle.is_some() {
                         return Some(Hit::Tool(Action::Shuffle));
                     }
-                    if (x - CX - 151.).abs() < 20. && !t.repeat.is_empty() {
+                    if (x - p.center - 151.).abs() < 20. && !t.repeat.is_empty() {
                         return Some(Hit::Tool(Action::Repeat));
                     }
                 }
-                if y < 64. {
+                if y < self.layout.player_bounds().1 + 64. {
                     return Some(Hit::Tool(Action::Select(Panel::Music)));
                 }
                 return p.hit(t, x, y);

@@ -142,13 +142,7 @@ impl View<'_> {
         if h.style.theme == Theme::Black {
             return;
         }
-        c.glow(
-            CX - 132.,
-            14.,
-            141.,
-            self.accent(color, false),
-            self.glow * 0.22,
-        );
+        c.glow(CX - 132., 14., 141., self.accent(color), self.glow * 0.22);
         if h.style.theme == Theme::Glass {
             c.glow(CX + 93., 0., 244., LILAC, 0.14);
             c.color(WHITE, 0.17);
@@ -190,11 +184,7 @@ impl View<'_> {
     }
     pub(super) fn navigation(&self, c: &Canvas, panel: Panel) {
         let hub = &self.tools.hub;
-        let foreground = if self.light_panel() {
-            super::player::INK
-        } else {
-            WHITE
-        };
+        let foreground = WHITE;
         let open = hub.more_cursor.is_some();
         for (action, left, width) in hub.navigation() {
             let (label, selected, accent) = match action {
@@ -206,16 +196,14 @@ impl View<'_> {
                 Action::More => (tr("更多"), false, DIM),
                 _ => unreachable!(),
             };
-            let accent = if self.light_panel() {
-                super::player::PURPLE
-            } else if self.shape.layout == Layout::Vinyl {
+            let accent = if self.shape.layout == Layout::Vinyl {
                 AMBER
             } else {
                 accent
             };
             let x = left + width / 2.;
             let hot = self.hot == Some(Hit::Tool(action));
-            let accent = self.accent(accent, self.light_panel());
+            let accent = self.accent(accent);
             if selected || hot {
                 c.color(
                     if selected { accent } else { foreground },
@@ -267,7 +255,7 @@ impl View<'_> {
             }
             c.color(foreground, if hot { 1. } else { 0.69 });
             if action == Action::Close && hub.style.hover_panel {
-                self.pin_button(c, x, 21., self.light_panel());
+                self.pin_button(c, x, 21.);
                 continue;
             }
             c.centered(
@@ -403,18 +391,15 @@ impl View<'_> {
                 }
             }
             let primary = i == 0 && enabled;
-            let light = self.light_panel();
-            let foreground = if light { super::player::INK } else { WHITE };
-            let accent = if light {
-                super::player::PURPLE
-            } else if self.shape.layout == Layout::Vinyl {
+            let foreground = WHITE;
+            let accent = if self.shape.layout == Layout::Vinyl {
                 AMBER
             } else if p == Panel::Focus && h.style.theme == Theme::Adaptive {
                 super::player::JADE
             } else {
                 tint(p)
             };
-            let accent = self.accent(accent, light);
+            let accent = self.accent(accent);
             c.color(
                 if primary { accent } else { foreground },
                 if active {
@@ -461,9 +446,7 @@ impl View<'_> {
         let h = &self.tools.hub;
         let f = &h.focus;
         let color = tint(p);
-        if self.light_panel() && p == Panel::Focus {
-            self.focus_with_music(c);
-        } else if p == Panel::Focus && self.shape.layout == Layout::Vinyl {
+        if p == Panel::Focus && self.shape.layout == Layout::Vinyl {
             self.vinyl_focus(c);
         } else if p == Panel::Focus && self.tools.hub.style.theme == Theme::Adaptive {
             self.quiet_focus(c);

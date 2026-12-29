@@ -219,7 +219,7 @@ impl View<'_> {
         let f = self.fraction(t);
         for i in 0..19 {
             c.color(
-                self.accent(ORANGE, false),
+                self.accent(ORANGE),
                 if (i as f64) < 19. * f { 1. } else { 0.23 },
             );
             c.fill_box(ctl.seek_x + i as f64 * ctl.seek_w / 19., 115., 3., 14., 0.9);

@@ -267,7 +267,7 @@ impl App {
             let cover = self.cover.image.as_ref().filter(|_| !self.cover.waiting);
             let tone = cover
                 .map(|art| {
-                    let (r, g, b) = crate::hub::Accent::Art.resolve(Some(art), art.color, false);
+                    let (r, g, b) = crate::hub::Accent::Art.resolve(Some(art), art.color);
                     format!(
                         "#{:02x}{:02x}{:02x}",
                         (255. * r) as u8,
@@ -673,7 +673,7 @@ impl App {
             && !self.audio_blocked
             && !self.tools.hub.sharing
             && mode == Mode::Expanded
-            && self.ui.motion.shape.layout == Layout::Spectrum
+            && self.ui.motion.shape.layout.has_spectrum()
             && self.ui.track(at).is_some_and(|t| t.playing);
         let levels = self
             .spectrum

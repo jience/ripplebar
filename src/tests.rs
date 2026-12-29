@@ -547,8 +547,13 @@ fn scaled_cairo_output_matches_clickable_cards_and_gaps() {
                 let px = projection.x(x).floor() as i32;
                 let py = (y * projection.scale).floor() as i32;
                 assert!((0..surface.width).contains(&px) && (0..surface.height).contains(&py));
-                let alpha = *pixels.add((py * surface.width + px) as usize) >> 24;
+                let pixel = *pixels.add((py * surface.width + px) as usize);
+                let alpha = pixel >> 24;
                 assert_eq!(alpha, if opaque { 255 } else { 0 });
+                // The outer edges of both cards keep Adaptive's dark base.
+                if opaque {
+                    assert!([0, 8, 16].iter().all(|shift| (pixel >> shift) & 255 < 100));
+                }
                 let (x, y) = projection.coords(px as f64 + 0.5, py as f64 + 0.5);
                 assert_eq!(shape.contains(x, y), opaque);
             }

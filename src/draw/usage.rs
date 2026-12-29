@@ -200,11 +200,7 @@ impl View<'_> {
             let status = if u.failed[i] {
                 AMBER
             } else if rec.is_some() {
-                if self.light_panel() {
-                    (0.08, 0.49, 0.34)
-                } else {
-                    PALETTE[1]
-                }
+                PALETTE[1]
             } else {
                 dim
             };
@@ -220,7 +216,7 @@ impl View<'_> {
             });
             let color = if rec.is_none() {
                 dim
-            } else if self.light_panel() || analog {
+            } else if analog {
                 accent
             } else {
                 PALETTE[i]
@@ -326,19 +322,6 @@ impl View<'_> {
                 if let Some(r) = rec.filter(|r| r.balance()) {
                     c.color(color, 1.);
                     c.label(&r.numbers(), (x + 84., y + 52., 77.), 14., true, 2);
-                } else if self.light_panel() {
-                    c.color(accent, 0.16);
-                    c.ring(x + 139., y + 38., 22., 1., 3.4);
-                    c.color(accent, 1.);
-                    c.ring(
-                        x + 139.,
-                        y + 38.,
-                        22.,
-                        rec.map_or(0., |r| (r.percent() / 100.).min(1.)),
-                        3.4,
-                    );
-                    c.color(text, 1.);
-                    c.centered(&percentage(rec), x + 139., y + 38., 44., 11., true);
                 } else {
                     c.meter(x + 139., y + 38., 22., i, rec);
                 }
