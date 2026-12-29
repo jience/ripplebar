@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+  <defs>
+    <linearGradient id="rbq-p-frame" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dfdcff"/></linearGradient>
+    <linearGradient id="rbq-p-sky" x2="0" y2="1"><stop stop-color="#6767df"/><stop offset=".68" stop-color="#ffa4ae"/><stop offset="1" stop-color="#ffca8f"/></linearGradient>
+    <clipPath id="rbq-p-window"><rect x="11" y="19" width="42" height="31" rx="2.5"/></clipPath>
+  </defs>
+  <g transform="rotate(-12 32 32)">
+    <rect x="10" y="8" width="47" height="42" rx="6" fill="#a68eed"/>
+    <rect x="10" y="7" width="47" height="42" rx="6" fill="#e0ceff"/>
+    <rect x="14" y="11" width="39" height="34" rx="3" fill="#9c66df"/>
+  </g>
+  <g transform="rotate(8 32 34)">
+    <rect x="7" y="17" width="50" height="40" rx="6" fill="#9395cf"/>
+    <rect x="7" y="15" width="50" height="40" rx="6" fill="url(#rbq-p-frame)"/>
+    <g clip-path="url(#rbq-p-window)">
+      <rect x="11" y="19" width="42" height="31" fill="url(#rbq-p-sky)"/>
+      <circle cx="41" cy="28.5" r="5.2" fill="#fff0ab"/>
+      <path fill="#5ddabe" d="M8 45l12-13q2-2 4 0l15 14H8Z"/>
+      <path fill="#1775b0" d="M5 52l23-12q4-2 7 0l26 10v8H6Z"/>
+      <path fill="#35449f" d="M17 52l27-17q2-1.5 4 0l8 6v12Z"/>
+    </g>
+  </g>
+</svg>

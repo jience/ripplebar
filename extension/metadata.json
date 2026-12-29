@@ -3,5 +3,5 @@
   "name": "RippleBar",
   "description": "A clock companion with media controls, file shelf, focus timer, desktop events and AI usage. Press Super + Shift + I to open the tools.",
   "shell-version": ["46", "47", "48"],
-  "version": 9
+  "version": 10
 }

@@ -40,6 +40,8 @@ impl Track {
             title: "落日航线".into(),
             artist: "南岸".into(),
             art: "demo".into(),
+            shuffle: Some(false),
+            repeat: "None".into(),
             playing: true,
             can_pause: true,
             can_next: true,
@@ -303,7 +305,7 @@ impl Shape {
             Mode::Hidden => (160., 0.),
             Mode::Compact => (220., 40.),
             Mode::Expanded => (380., 166.),
-            Mode::Notice => (328., 66.),
+            Mode::Notice => (328., 103.),
             Mode::ChatBadge => (170., 40.),
             Mode::Indicator => (296., 60.),
             Mode::Panel(crate::tools::Panel::Monitor) => (392., 177.),
@@ -527,6 +529,7 @@ impl Default for Preferences {
 }
 #[derive(Default)]
 pub struct Ui {
+    pub pinned: Option<String>,
     pub live: Option<crate::tools::Panel>,
     pub toast: Option<crate::tools::Panel>,
     pub ai_summary: bool,
@@ -538,6 +541,7 @@ pub struct Ui {
     pub demo: Option<Track>,
     pub notice: Option<Notice>,
     pub chat_badge: Option<crate::chat::Client>,
+    pub unread: Option<crate::chat::Client>,
     pub indicator: Option<Indicator>,
     pub allowed: bool,
     pub expanded: bool,
@@ -547,6 +551,10 @@ pub struct Ui {
     pub motion: Motion,
 }
 impl Ui {
+    pub fn badge(&self) -> Option<crate::chat::Client> {
+        self.chat_badge
+            .or(self.unread.filter(|_| !self.prefs.inline))
+    }
     /// Shell has already applied the clock dwell delay. Keep the island
     /// reachable while the pointer crosses between Shell and GTK surfaces.
     pub fn clock_hover(&mut self, inside: bool, x: f64, now: f64, animate: bool) {
@@ -611,6 +619,7 @@ impl Ui {
 
     // A preview changes only what is displayed. Keep receiving real MPRIS events.
     pub fn preview(&mut self, enabled: bool, now: f64) {
+        self.pinned = None;
         self.reset();
         self.demo = enabled.then(|| Track {
             sampled: now,
@@ -621,7 +630,21 @@ impl Ui {
         }
     }
     pub fn track(&self, now: f64) -> Option<&Track> {
-        self.demo.as_ref().or_else(|| self.players.current(now))
+        self.demo
+            .as_ref()
+            .or_else(|| self.players.current(now))
+            .or_else(|| {
+                self.players
+                    .get(self.pinned.as_deref()?)
+                    .filter(|t| t.paused)
+            })
+    }
+    pub fn toggle_pin(&mut self, at: f64) {
+        if self.pinned.take().is_none() {
+            self.pinned = self.track(at).map(|t| t.owner.clone());
+        }
+        self.expanded = true;
+        self.hover_at = at;
     }
     pub fn pointer(&mut self, inside: bool, now: f64) {
         if inside != self.hovering {
@@ -650,6 +673,15 @@ impl Ui {
             self.ai_alert = None;
         }
         let animate = animate && self.prefs.animate;
+        if !self.allowed
+            || self.panel.is_some()
+            || self
+                .pinned
+                .as_ref()
+                .is_some_and(|owner| self.track(now).is_none_or(|t| &t.owner != owner))
+        {
+            self.pinned = None;
+        }
         if !self.allowed
             || self.panel.is_some()
             || self.notice.is_some()
@@ -682,10 +714,12 @@ impl Ui {
             Mode::AiAlert(i)
         } else if let Some(p) = self.toast {
             Mode::Toast(p)
+        } else if self.pinned.is_some() {
+            Mode::Expanded
         } else if self.clock.open {
             if self.track(now).is_some() {
                 Mode::Expanded
-            } else if self.chat_badge.is_some() {
+            } else if self.badge().is_some() {
                 Mode::ChatBadge
             } else if let Some(p) = self.live {
                 Mode::Panel(p)
@@ -695,7 +729,7 @@ impl Ui {
                 Mode::Panel(crate::tools::Panel::Monitor)
             }
         } else if self.track(now).is_none() {
-            if self.chat_badge.is_some() {
+            if self.badge().is_some() {
                 Mode::ChatBadge
             } else if let Some(p) = self.live {
                 Mode::Live(p)
@@ -747,12 +781,14 @@ impl Ui {
             || self.clock.pulse.is_some()
             || (self.clock.open && !self.clock.inside && !self.hovering)
             || (matches!(mode, Mode::Compact | Mode::Expanded)
-                && (!self.clock.open && self.hovering != self.expanded
+                && (self.pinned.is_none() && !self.clock.open && self.hovering != self.expanded
                     || self.track(now).is_some_and(|t| {
                         if t.playing {
                             animate && !inline && !hub.is_some_and(|h| h.style.lite)
                         } else {
-                            self.demo.is_none() && self.players.chosen.as_deref() != Some(&t.owner)
+                            self.pinned.is_none()
+                                && self.demo.is_none()
+                                && self.players.chosen.as_deref() != Some(&t.owner)
                         }
                     })));
         (mode, active)

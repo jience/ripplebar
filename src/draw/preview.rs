@@ -13,7 +13,18 @@ const SPEED: f64 = 25.;
 pub fn appearance(args: &[String]) -> Result<(), String> {
     use crate::hub::{Accent, Theme};
     use std::io::Write;
-    let [scene, theme, scale, radius, opacity, glow, accent, language] = args else {
+    let [
+        scene,
+        theme,
+        scale,
+        radius,
+        opacity,
+        glow,
+        accent,
+        language,
+        extra @ ..,
+    ] = args
+    else {
         return Err(
             "Expected scene, theme, scale, radius, opacity, glow, accent and language".into(),
         );
@@ -28,12 +39,39 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     let mut tools = Tools::default();
     tools.hub.style.theme = Theme::parse(theme);
     tools.hub.style.accent = Accent::parse(accent);
+    tools.hub.style.liquid_tone = extra.first().cloned().unwrap_or_else(|| "mist".into());
+    tools.hub.style.spectrum_style = extra.get(1).cloned().unwrap_or_else(|| "bars".into());
+    tools.hub.style.spectrum_enabled = scene == "spectrum";
+    if scene == "spectrum" {
+        tools.hub.style.spectrum = Some(crate::spectrum::demo(1.));
+    }
+    if scene == "launcher" {
+        let examples: [(&str, &[u8]); 6] = [
+            ("文件", include_bytes!("demo/files.svg")),
+            ("浏览器", include_bytes!("demo/web.svg")),
+            ("音乐", include_bytes!("demo/music.svg")),
+            ("相册", include_bytes!("demo/photos.svg")),
+            ("便笺", include_bytes!("demo/notes.svg")),
+            ("日历", include_bytes!("demo/calendar.svg")),
+        ];
+        for (i, (name, image)) in examples.into_iter().enumerate() {
+            tools.launcher.add(
+                NIL,
+                &format!("example{i}.desktop"),
+                &format!("{}\n", tr(name)),
+            );
+            if let Some(entry) = tools.launcher.entries.last_mut() {
+                entry.icon = Art::decode(image);
+            }
+        }
+    }
     tools.hub.focus.started = scene == "duet";
     tools.hub.focus.running = tools.hub.focus.started;
     tools.hub.focus.seconds = 1094;
     tools.hub.focus.total = 4320;
     let mode = match scene.as_str() {
-        "duet" | "player" => Mode::Expanded,
+        "duet" | "player" | "spectrum" => Mode::Expanded,
+        "launcher" => Mode::Panel(Panel::Launcher),
         "notice" => Mode::Notice,
         "compact" | "inline" => Mode::Compact,
         "focus" => Mode::Panel(Panel::Focus),
@@ -88,6 +126,9 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
         c.polygon(&[(0., 158.), (442., 448.), (254., 448.)]);
         c.color((0., 0., 0.), 0.21);
         c.polygon(&[(488., 0.), (832., 232.), (832., 0.)]);
+        if let Some(coast) = Art::album(include_bytes!("demo/coast.svg")) {
+            c.cover(&coast, (0., 42., 832., 406.), 0., 0.5);
+        }
         c.color((0., 0., 0.), 1.);
         c.fill_box(0., 0., 832., 42., 0.);
         c.color(WHITE, 1.);

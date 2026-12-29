@@ -1,5 +1,6 @@
 // Pure GJS checks with synthetic copy events. No access to the user's clipboard.
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 import {Desktop, agenda, excluded} from '../extension/desktop.js';
 import {defaults} from '../extension/config.js';
 
@@ -92,3 +93,94 @@ try {
     desk.destroy();
 }
 print('Calendar, privacy defaults, clipboard TTL, pinning and cancellation passed');
+
+// Shell favorites and applications are isolated from the user's desktop.
+const listeners = new Map();
+function source(signal) {
+    return {
+        connect(key, fn) {
+            check(key === signal, 'launcher listens to the expected signal');
+            listeners.set(key, fn);
+            return key;
+        },
+        disconnect(key) { listeners.delete(key); },
+    };
+}
+const ids = Array.from({length: 8}, (_, i) => 'org.example.App' + i + '.desktop');
+let favorites = [ids[0], ids[0], 'missing.desktop', '../unsafe.desktop', ...ids.slice(1)];
+const launched = [], saved = [], updates = [];
+const apps = new Map(ids.map((id, i) => [id, {
+    get_id: () => id,
+    get_name: () => i ? 'App ' + i : '测试\n应用',
+    get_app_info: () => ({
+        should_show: () => i !== 2,
+        get_icon: () => i === 1 ? Gio.FileIcon.new(Gio.File.new_for_path('/example/app.png')) :
+            Gio.ThemedIcon.new('test-icon'),
+    }),
+    activate: () => launched.push(id),
+}]));
+let allowed = true;
+const shell = {
+    appSystem: {...source('installed-changed'), lookup_app: id => {
+        check(!id.includes('/') && !id.includes(';'), 'reject malformed desktop ids before lookup');
+        return apps.get(id);
+    }},
+    favorites: {...source('changed::favorite-apps'), get_strv: () => favorites},
+    saveLauncher: order => saved.push(order),
+};
+const launcher = new Desktop((...args) => {
+    if (args[0].startsWith('launcher-'))
+        updates.push(args);
+}, () => allowed, shell);
+try {
+    const auto = {...defaults, launcherRank: 10, launcherApps: ''};
+    launcher.configure(auto);
+    const visible = [ids[0], ids[1], ...ids.slice(3, 7)];
+    check(updates.length === 7 && updates[0][0] === 'launcher-clear' &&
+        updates.slice(1).map(u => u[1]).join(',') === visible.join(','), 'six visible favorites');
+    check(updates[1][2] === '测试 应用\ntest-icon' &&
+        updates[2][2] === 'App 1\n/example/app.png', 'localized names and real icons');
+    updates.length = 0;
+    launcher.configure({...auto, scale: 1.4});
+    launcher.command('panel', 'launcher');
+    listeners.get('installed-changed')();
+    check(!updates.length, 'unchanged list does not rebuild icons');
+    for (const id of [ids[2], ids[7], '../unsafe.desktop', 'evil;echo 1.desktop', ''])
+        launcher.command('launch', id);
+    allowed = false;
+    launcher.command('launch', ids[0]);
+    allowed = true;
+    launcher.pause(true);
+    launcher.command('launch', ids[0]);
+    launcher.pause(false);
+    check(!launched.length, 'block hidden, unknown and paused app launches');
+    launcher.command('launch', ids[1]);
+    check(launched.length === 1 && launched[0] === ids[1], 'activate selected app');
+    favorites = [ids[1], ids[0]];
+    listeners.get('changed::favorite-apps')();
+    check(updates.length === 3 && updates[1][1] === ids[1], 'favorites update live');
+    for (const bad of [[ids[1], ids[7]], [ids[0], ids[0]], [ids[1]]])
+        launcher.command('launcher-order', bad.join(','));
+    check(!saved.length, 'only permutations of displayed apps can be saved');
+    launcher.command('launcher-order', ids.slice(0, 2).join(','));
+    check(saved.length === 1 && saved[0] === ids.slice(0, 2).join(','), 'persist reordered desktop ids');
+    launcher.configure({...auto, launcherApps: saved[0]});
+    updates.length = 0;
+    favorites = [ids[5]];
+    listeners.get('changed::favorite-apps')();
+    check(!updates.length, 'saved list independent of favorites');
+    shell.saveLauncher = () => { throw Error('fixture'); };
+    launcher.command('launcher-order', [ids[1],ids[0]].join(','));
+    check(updates[1][1] === ids[0], 'save error restores authoritative order');
+    apps.delete(ids[0]);
+    launcher.command('launch', ids[0]);
+    listeners.get('installed-changed')();
+    check(launched.length === 1 && updates.at(-1)[1] === ids[1], 'removed application cannot be activated');
+    launcher.configure({...auto, launcherRank: 0});
+    launcher.command('launch', ids[1]);
+    check(launched.length === 1 && updates.at(-1)[0] === 'launcher-clear', 'hidden launcher disabled');
+} finally {
+    launcher.destroy();
+}
+check(!listeners.size, 'launcher listeners disconnected');
+print('Launcher favorites, icons, activation, ordering and cleanup passed');

@@ -121,7 +121,11 @@ fn open_menu_captures_input_and_single_pages_hide_paging_controls() {
         t.hit(Panel::Files, 108., 93.),
         Some(Action::Select(Panel::Monitor))
     );
-    assert_eq!(t.hit(Panel::Files, 360., 193.), None);
+    assert_eq!(
+        t.hit(Panel::Files, 360., 193.),
+        Some(Action::Select(Panel::Launcher))
+    );
+    assert_eq!(t.hit(Panel::Files, 256., 193.), None);
     assert_eq!(t.hit(Panel::Files, 310., 20.), Some(Action::More));
     t.hub.toggle_more(Panel::Files);
     assert_eq!(t.hit(Panel::Files, 108., 93.), Some(Action::Tile(0)));

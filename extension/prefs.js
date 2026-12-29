@@ -151,6 +151,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         const monitors = Gdk.Display.get_default().get_monitors();
         const display = new Adw.ComboRow();
         placement.add(display);
+        choose(placement, 'followMode', '跨屏跟随');
 
         const sizes = fold(style, '界面尺寸', '选择全局默认或单独调整一块屏幕。顶栏时钟保持系统尺寸。');
         const scope = new Adw.ComboRow();
@@ -272,20 +273,27 @@ export default class IslandPreferences extends ExtensionPreferences {
         const base = choose(visual, 'theme', '主题');
         const follow = toggle(visual, 'followSystem', '跟随系统明暗模式');
         const light = choose(visual, 'lightTheme', '浅色模式主题');
+        const tone = choose(visual, 'liquidTone', '玻璃质感');
+        const blur = spin(visual, 'liquidBlur', '玻璃模糊半径（像素）', 0, 48, 1);
         const mode = choose(visual, 'colorMode', '强调色来源');
         const color = entry(visual, 'accentColor', '自定义强调色（#RRGGBB）');
         const visibility = () => {
             base.title = t(follow.active ? '深色模式主题' : '主题');
             light.visible = follow.active;
+            tone.visible = blur.visible = initial.theme === 'liquid' ||
+                (follow.active && initial.lightTheme === 'liquid');
             color.visible = Object.keys(choices.colorMode)[mode.selected] === 'custom';
         };
         localize(visibility);
         follow.connect('notify::active', visibility);
+        base.connect('notify::selected', visibility);
+        light.connect('notify::selected', visibility);
         mode.connect('notify::selected', visibility);
         spin(visual, 'radius', '底部圆角（像素）', 8, 40, 1);
         spin(visual, 'opacity', '背景不透明度（%）', 65, 100, 5, 100);
         spin(visual, 'glow', '氛围光强度（%）', 0, 100, 5, 100);
         const movement = fold(style, '动画与特效');
+        choose(movement, 'magnet', '时钟磁吸强度');
         toggle(movement, 'animate', '弹簧动画与动态音波', '同时遵循系统的动画设置。');
         spin(movement, 'motionSpeed', '动画速度（%）', 50, 200, 10, 100);
         toggle(movement, 'lightMotion', '轻量动画');
@@ -312,6 +320,8 @@ export default class IslandPreferences extends ExtensionPreferences {
             '右键点击灵动岛，或按 Super + Shift + I 打开面板。暂存只记录文件位置，结束程序时清空。', true);
         toggle(tools, 'shortcut', '启用面板快捷键', '快捷键发生冲突时可用 island --files 打开。');
         const music = fold(controls, '音乐播放');
+        toggle(music, 'spectrum', '实时音乐频谱', '仅在播放器展开时分析系统输出。无需麦克风，不保存音频。');
+        choose(music, 'spectrumStyle', '频谱样式');
         choose(tools, 'shortcutKey', '面板快捷键');
         choose(tools, 'home', '默认面板');
         toggle(music, 'spinCover', '旋转封面');
@@ -325,6 +335,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(notify, 'banners', '在灵动岛中显示通知', '关闭后由 GNOME 显示系统横幅。');
         toggle(notify, 'privacy', '隐藏通知详情', '仅在灵动岛中显示应用名称与通用提醒。');
         toggle(notify, 'tray', '微信和钉钉托盘提醒', '在没有系统横幅时提示图标闪烁和未读角标。');
+        toggle(notify, 'unreadLight', '未读呼吸灯', '微信为绿色，钉钉为蓝色。清除本地提示不会改变应用内的已读状态。');
         toggle(notify, 'history', '通知回看', '仅在内存保留，锁屏时清空');
         spin(notify, 'historyMinutes', '保留分钟数', 1, 120, 1);
         spin(notify, 'noticeSeconds', '托盘提示时长（秒）', 2, 30, 1);
@@ -517,9 +528,65 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(desktop, 'calendar', '读取本地日历');
         entry(desktop, 'calendarFile', '日历文件（.ics 绝对路径）');
         spin(desktop, 'eventMinutes', '提前提醒（分钟）', 1, 60, 1);
+        const launcher = fold(features, '快捷启动器', '最多选择六个应用。留空使用 GNOME 收藏夹，打开启动器后可拖动排序。');
+        const applications = Gio.AppInfo.get_all()
+            .filter(app => app.should_show() && app.get_id()?.length <= 255 &&
+                /^[a-zA-Z0-9_][a-zA-Z0-9_.+-]*\.desktop$/.test(app.get_id()))
+            .sort((a,b) => a.get_display_name().localeCompare(b.get_display_name()));
+        const appIds = ['', ...applications.map(app => app.get_id())];
+        const appNames = applications.map(app => app.get_display_name());
+        const slots = [];
+        let updatingLauncher = false;
+        const refreshLauncher = () => {
+            updatingLauncher = true;
+            const selected = initial.launcherApps.split(',').filter(Boolean);
+            for (const id of selected) {
+                if (!appIds.includes(id)) {
+                    appIds.push(id);
+                    appNames.push(id);
+                }
+            }
+            const model = Gtk.StringList.new([t('未选择'), ...appNames]);
+            slots.forEach((row,i) => {
+                row.title = t('应用') + ' ' + (i+1);
+                row.model = model;
+                row.selected = appIds.indexOf(selected[i] ?? '');
+            });
+            updatingLauncher = false;
+        };
+        for (let i = 0; i < 6; i++) {
+            const row = new Adw.ComboRow({enable_search: true});
+            row.connect('notify::selected', () => {
+                if (resetting || updatingLauncher || row.selected >= appIds.length)
+                    return;
+                initial.launcherApps = loadConfig().launcherApps;
+                const ids = initial.launcherApps.split(',').filter(Boolean);
+                const value = appIds[row.selected];
+                const other = ids.indexOf(value);
+                if (other >= 0)
+                    ids[other] = ids[i];
+                ids[i] = value;
+                commit('launcherApps', [...new Set(ids.filter(Boolean))].slice(0,6).join(','));
+                refreshLauncher();
+            });
+            launcher.add(row);
+            slots.push(row);
+        }
+        const favorites = new Gtk.Button({halign: Gtk.Align.CENTER});
+        favorites.connect('clicked', () => {
+            initial.launcherApps = loadConfig().launcherApps;
+            commit('launcherApps', '');
+            refreshLauncher();
+        });
+        launcher.add(favorites);
+        localize(() => {
+            favorites.label = t('恢复 GNOME 收藏夹');
+            refreshLauncher();
+        });
+        bindings.push(refreshLauncher);
         const order = fold(features, '导航顺序', '按数字升序排列，0 表示隐藏。超过四项时，前三项常驻，其余收进“更多”。', true);
         for (const [key, title] of Object.entries(modules))
-            spin(order, key + 'Rank', title, 0, 10, 1);
+            spin(order, key + 'Rank', title, 0, Object.keys(modules).length, 1);
         const about = page('关于', 'help-about-symbolic');
         group(about, 'RippleBar', 'GNOME 46 · Wayland · Rust + GTK 4');
         group(about, '兼容性', 'GNOME 47 和 48 为实验性支持。');

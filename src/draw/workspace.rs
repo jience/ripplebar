@@ -107,6 +107,13 @@ impl Canvas {
                     }
                     self.pill(-1.5, -1.5, 3., 3.);
                 }
+                Panel::Launcher => {
+                    for dx in [-7., 1.] {
+                        for dy in [-7., 1.] {
+                            self.fill_box(dx, dy, 6., 6., 1.5);
+                        }
+                    }
+                }
                 Panel::Devices => {
                     cairo_arc(cr, 0., 0., 6.1, PI, 2. * PI);
                     cairo_stroke(cr);
@@ -259,6 +266,10 @@ impl View<'_> {
                 c.pill(x - 14., 8., 28., 28.);
             }
             c.color(foreground, if hot { 1. } else { 0.69 });
+            if action == Action::Close && hub.style.hover_panel {
+                self.pin_button(c, x, 21., self.light_panel());
+                continue;
+            }
             c.centered(
                 label,
                 x,
@@ -502,8 +513,19 @@ impl View<'_> {
                 p.title().into()
             };
             c.color(color, 1.);
-            c.text(&title, 89., 54., 181., 13., true);
+            c.text(
+                &title,
+                89.,
+                54.,
+                if p == Panel::Inbox { 82. } else { 181. },
+                13.,
+                true,
+            );
             let note = match p {
+                Panel::Inbox if h.reminders.next().is_some() || h.reminders.latest().is_some() => {
+                    self.inbox_controls(c);
+                    String::new()
+                }
                 Panel::Agenda if h.deadline > 0 => hub::clock(h.deadline.saturating_sub(h.at)),
                 Panel::Music if !h.flash.is_empty() => h.flash.clone(),
                 Panel::Music => self
@@ -524,6 +546,8 @@ impl View<'_> {
             if h.rows(p).is_empty() {
                 let msg = match p {
                     Panel::Clipboard if !h.clip_enabled => tr("请在设置中开启剪贴板"),
+                    Panel::Inbox if h.reminders.latest().is_some() => tr("未读提醒"),
+                    Panel::Inbox if h.reminders.next().is_some() => tr("稍后提醒"),
                     Panel::Inbox if !h.history_enabled => tr("请在设置中开启通知回看"),
                     Panel::Devices => tr("没有可用的设备"),
                     Panel::Agenda if !h.calendar => tr("请在设置中开启日程"),

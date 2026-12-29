@@ -64,6 +64,8 @@ try {
         mountLooks: (_group, _current, apply) => { applied = apply; },
         mountPreview: () => ({refresh() { previews++; }, localize() {}, show() {}}),
         Gio: {
+            AppInfo: {get_all: () => ['A','B','C'].map(name=>({should_show:()=>true,
+                get_id:()=>name+'.desktop',get_display_name:()=>name}))},
             SubprocessFlags: Gio.SubprocessFlags,
             Subprocess: {new(args, flags) {
                 if (args[0] === '/usr/bin/secret-tool') {
@@ -93,7 +95,14 @@ try {
     check(window.children.length === 6 && ai.title === 'AI' && window.children[4].title==='功能' &&
         window.children[5].title==='关于', 'existing preferences window with features and about');
     const order = window.children[4].children.at(-1).children[0].children;
-    check(order.length === 10 && order.every((r,i) => r.title === Object.values(modules)[i]), 'all ten navigation rows');
+    const slots = window.children[4].children.at(-2).children[0].children;
+    slots[0].selected = 1;
+    slots[1].selected = 2;
+    slots[0].selected = 2;
+    check(loadConfig(path).launcherApps==='B.desktop,A.desktop','launcher selection swaps duplicates');
+    slots[6].signals.get('clicked')();
+    check(loadConfig(path).launcherApps==='', 'restore shell favorites');
+    check(order.length === 11 && order.every((r,i) => r.title === Object.values(modules)[i]), 'all navigation rows including launcher');
     order[7].value = 0;
     check(loadConfig(path).aiRank === 0, 'AI navigation visibility saved');
     order[7].value = 8;
@@ -105,7 +114,17 @@ try {
     const theme=fold(appearance,4).find(row=>row.title==='Theme');
     const duet=fold(appearance,1).find(row=>row.title==='Dual islands');
     check(theme.model.includes('Adaptive')&&theme.model.includes('Vinyl')&&duet.active,'new theme controls');
+    const finish=fold(appearance,4).find(row=>row.title==='Glass finish');
+    theme.selected=theme.model.indexOf('Liquid Glass');
+    check(finish.visible && loadConfig(path).theme==='liquid','glass controls visible');
+    finish.selected=0;
+    check(loadConfig(path).liquidTone==='airy','save liquid tone');
+    const spectrum=fold(controls,1).find(row=>row.title==='Live music spectrum');
+    check(!spectrum.active,'spectrum requires opt-in');
+    spectrum.active=true;
+    check(loadConfig(path).spectrum,'enable output monitor');
     theme.selected=theme.model.indexOf('Vinyl');
+    check(!finish.visible,'hide unrelated glass controls');
     duet.active=false;
     check(loadConfig(path).theme==='vinyl'&&!loadConfig(path).duet,'theme settings persist');
     check(loadConfig(path).layout === 'stacked' && loadConfig(path).connector === 'HDMI-2', 'retain configuration');

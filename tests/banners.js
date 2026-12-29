@@ -63,6 +63,28 @@ for (const cause of [{urgency: 3}, {resident: true}, {actions: ['reply']}, {sour
 }
 const ding = {app: {get_id: () => 'com.alibabainc.dingtalk.desktop'}};
 const wechat = {app: {get_id: () => 'wechat.desktop'}};
+const hints = [];
+let expired = 0;
+bridge.onChat = c => hints.push(c);
+tray._expireNotification = () => { expired++; };
+tray._notification = {...note,source:wechat};
+bridge.sync(true);
+bridge.reply('Painted',last[0]);
+bridge.sync(true);
+bridge.reply('Painted',last[0]);
+check(hints.join(',')==='wechat','one unread hint for a repeated sync');
+bridge.reply('Snooze',last[0]-1);
+check(expired===0,'ignore stale snooze');
+bridge.reply('Snooze',last[0]);
+check(expired===1 && clicks===1,'snooze must not activate the banner');
+bridge.restore();
+bridge.sharing=true;
+tray._notification={...note,source:ding};
+bridge.sync(true);
+bridge.reply('Painted',last[0]);
+check(hints.length===1,'no unread hint while sharing');
+bridge.sharing=false;
+bridge.restore();
 for (const source of [ding, wechat, {title: '钉钉'}, {title: 'WeChat'}]) {
     tray._notification = {...note, source, resident: true};
     bridge.sync(true);

@@ -280,7 +280,7 @@ impl View<'_> {
         c.text(&n.body, CX - 98., 55., 246., 13., false);
         c.color(ORANGE, 1.);
         c.pill(CX + 109., 28., 5., 5.);
-        c.text(tr("刚刚"), CX + 120., 30., 41., 11., true);
+        c.text(n.stamp(), CX + 115., 30., 50., 11., true);
     }
     pub(super) fn vinyl_focus(&self, c: &Canvas) {
         let f = &self.tools.hub.focus;

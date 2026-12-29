@@ -130,13 +130,8 @@ impl View<'_> {
         self.song_line(c, self.title(t), (x + 99., y + 38., 136.), 18., false);
         c.color(MUTED, 1.);
         c.text(self.subtitle(t), x + 99., y + 62., 136., 13., false);
-        c.color(PURPLE, 1.);
-        c.waveform(
-            x + 250.,
-            y + 44.,
-            if self.motion_enabled() { self.time } else { 0. },
-            t.playing,
-        );
+        let (px, py) = self.shape.pin_center();
+        self.pin_button(c, px, py, true);
         let primary = self.accent(PURPLE, true);
         self.timeline(c, t, ctl, primary, primary);
         let (a, b) = self.times(t);
@@ -238,6 +233,7 @@ impl View<'_> {
     }
     fn message_card(&self, c: &Canvas, card: Card, n: &Notice) {
         let Card { x, y, w, h, .. } = card;
+        let h = h - 37.;
         c.picture(
             self.icon,
             x + 17.,
@@ -253,7 +249,7 @@ impl View<'_> {
         c.text(&n.title, x + 71., y + h / 2. - 13., w - 138., 15., true);
         c.color(MUTED, 1.);
         c.label(
-            tr("刚刚"),
+            n.stamp(),
             (x + w - 65., y + h / 2. - 13., 48.),
             11.,
             false,
@@ -261,6 +257,7 @@ impl View<'_> {
         );
         c.color(INK, 0.89);
         c.text(&n.body, x + 71., y + h / 2. + 12., w - 87., 13.4, false);
+        self.snooze_row(c, n, true);
     }
     pub(super) fn focus_with_music(&self, c: &Canvas) {
         let f = &self.tools.hub.focus;

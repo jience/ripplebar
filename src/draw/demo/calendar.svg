@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+  <defs>
+    <linearGradient id="rbq-c-page" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e5ebfc"/></linearGradient>
+    <linearGradient id="rbq-c-cap" x2="0" y2="1"><stop stop-color="#ff7165"/><stop offset="1" stop-color="#ed3950"/></linearGradient>
+  </defs>
+  <rect x="6" y="11" width="52" height="48" rx="8" fill="#8f99b8"/>
+  <rect x="6" y="9" width="52" height="47" rx="8" fill="url(#rbq-c-page)"/>
+  <path d="M6 24v-7a8 8 0 0 1 8-8h36a8 8 0 0 1 8 8v7Z" fill="url(#rbq-c-cap)"/>
+  <g fill="#712242"><circle cx="19" cy="16" r="3.7"/><circle cx="45" cy="16" r="3.7"/></g>
+  <g stroke="#e9efff" stroke-width="4.6" stroke-linecap="round"><path d="M19 7v9M45 7v9"/></g>
+  <g fill="none" stroke="#6980ac" stroke-width="4.8" stroke-linecap="round">
+    <path d="M18 32h.4m9 0h.4m9 0h.4m9 0h.4M18 40h.4m9 0h.4m18.4 0h.4M18 48h.4m9 0h.4m9 0h.4"/>
+  </g>
+  <rect x="32.7" y="35.7" width="8.6" height="8.6" rx="2.8" fill="#ee3f5b"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+  <defs>
+    <linearGradient id="rbq-m-disc" x1=".2" x2=".8" y2="1"><stop stop-color="#ffb37c"/><stop offset=".36" stop-color="#ff7866"/><stop offset=".76" stop-color="#fa465f"/><stop offset="1" stop-color="#c72f68"/></linearGradient>
+  </defs>
+  <circle cx="32" cy="33.5" r="27.5" fill="#952751"/>
+  <circle cx="32" cy="31.5" r="27.5" fill="url(#rbq-m-disc)"/>
+  <g fill="none" stroke="#fff4da">
+    <circle cx="32" cy="31.5" r="26.8" stroke-opacity=".4"/>
+    <circle cx="32" cy="31.5" r="23.4" stroke-opacity=".18"/>
+    <circle cx="32" cy="31.5" r="20.5" stroke-opacity=".17"/>
+  </g>
+  <path fill="#fff" opacity=".17" d="M6 24A27 27 0 0 1 20 7l12 24Zm52 15a27 27 0 0 1-14 17L32 32Z"/>
+  <path fill="#fff" d="M25 21q0-2 2-2.5l16-3.4q2.5-.5 2.5 2V39c0 7-12 8.4-12 2.5 0-3.4 3.2-5 8-5.5V24l-12.5 2.7v16C29 50 16.5 51 16.5 45c0-3.3 3.6-5.3 8.5-5.6Z"/>
+</svg>

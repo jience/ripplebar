@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+  <defs>
+    <radialGradient id="rbq-w-sea" cx=".31" cy=".18" r=".84"><stop stop-color="#70ffe6"/><stop offset=".5" stop-color="#24c7e1"/><stop offset=".85" stop-color="#2480ed"/><stop offset="1" stop-color="#245ad4"/></radialGradient>
+    <linearGradient id="rbq-w-grid" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#99deff"/></linearGradient>
+  </defs>
+  <circle cx="32" cy="33.4" r="27.5" fill="#143e9f"/>
+  <circle cx="32" cy="31.5" r="27.5" fill="url(#rbq-w-sea)"/>
+  <g transform="rotate(-21 32 31.5)" fill="none" stroke="url(#rbq-w-grid)" stroke-width="2.8" stroke-linecap="round">
+    <path d="M32 5C13 15 13 48 32 58C51 48 51 15 32 5Z"/>
+    <path d="M10 17Q32 24 54 17M10 46Q32 39 54 46M5 31.5h54M32 5v53"/>
+    <circle cx="32" cy="31.5" r="26.5" stroke-width="2"/>
+  </g>
+  <path d="M10 25a23 23 0 0 1 32-14q-19-2-32 14" fill="white" opacity=".38"/>
+</svg>

@@ -5,9 +5,13 @@ use crate::model::*;
 use crate::tools::{Panel, Tools};
 mod duet;
 mod effects;
+mod launcher;
+mod liquid;
+mod notifications;
 mod panels;
 mod player;
 pub mod preview;
+mod spectrum;
 mod usage;
 mod vinyl;
 mod workspace;
@@ -430,16 +434,39 @@ impl View<'_> {
             }
             cairo_close_path(ctx);
             let glass = self.tools.hub.style.theme == crate::hub::Theme::Glass;
+            let liquid = self.tools.hub.style.theme == crate::hub::Theme::Liquid;
             c.color(
-                if glass {
+                if liquid {
+                    (0.058, 0.055, 0.126)
+                } else if glass {
                     (0.075, 0.075, 0.105)
                 } else {
                     (0., 0., 0.)
                 },
-                s.opacity * self.opacity * if glass { 0.85 } else { 1. },
+                s.opacity
+                    * self.opacity
+                    * if liquid {
+                        match self.tools.hub.style.liquid_tone.as_str() {
+                            "airy" => 0.49,
+                            "ink" => 0.95,
+                            _ => 0.72,
+                        }
+                    } else if glass {
+                        0.85
+                    } else {
+                        1.
+                    },
             );
             cairo_fill_preserve(ctx);
+            if liquid {
+                c.color(WHITE, 0.33 * s.opacity);
+                cairo_set_line_width(ctx, 2.2);
+                cairo_stroke_preserve(ctx);
+            }
             cairo_clip(ctx);
+            if liquid {
+                self.liquid_material(&c);
+            }
             self.material(&c);
             if s.layout == Layout::Vinyl {
                 self.deck(&c);
@@ -476,12 +503,13 @@ impl View<'_> {
                     };
                     c.picture(self.icon, left, 13., 40., picture);
                     c.color(WHITE, 1.);
-                    c.text(&n.title, left + 53., 21., 186., 15., true);
+                    c.text(&n.title, left + 53., 21., 174., 15., true);
                     c.color(WHITE, 0.93);
                     c.text(&n.body, left + 53., 44., 232., 14., false);
                     c.color(DIM, 1.);
-                    c.text(tr("刚刚"), CX + 111., 21., 36., 12., false);
+                    c.label(n.stamp(), (CX + 84., 21., 59.), 11., false, 2);
                 }
+                self.snooze_row(&c, n, false);
             } else if let Some(event) = self.indicator {
                 c.indicator(event, self.glow * s.opacity);
             } else if let Mode::Panel(panel) = self.mode {
@@ -506,6 +534,7 @@ impl View<'_> {
             } else if let Some(t) = self.track {
                 match (self.mode, s.layout) {
                     (Mode::Expanded, Layout::Panorama) => self.panorama(&c, t),
+                    (Mode::Expanded, Layout::Liquid | Layout::Spectrum) => self.studio(&c, t),
                     (Mode::Expanded, Layout::Vinyl) => self.vinyl(&c, t),
                     (Mode::Compact, Layout::Vinyl) => self.mini_deck(&c, t),
                     (Mode::Compact, _)
@@ -515,6 +544,10 @@ impl View<'_> {
                     }
                     _ => self.music(&c, t),
                 }
+                if self.mode == Mode::Expanded && s.detail > 0.85 {
+                    let (x, y) = s.pin_center();
+                    self.pin_button(&c, x, y, false);
+                }
             }
             if self.tools.shelf.dragging && self.notice.is_none() && self.indicator.is_none() {
                 c.color((0.13, 0.54, 0.88), 0.94);
@@ -522,6 +555,7 @@ impl View<'_> {
                 c.color(WHITE, 1.);
                 c.text(tr("松开即可暂存"), CX - 48., s.h / 2., 114., 15., true);
             }
+            self.unread_glow(&c);
             self.feedback(&c);
             if reveal < 1. {
                 cairo_pop_group_to_source(ctx);
@@ -590,7 +624,7 @@ impl View<'_> {
         }
         c.color(WHITE, s.opacity);
         let x = ax + size + mix(12., 11.);
-        let wave = CX + s.w / 2. - mix(39., 50.);
+        let wave = CX + s.w / 2. - mix(39., 91.);
         let title = self.title(t);
         let width = (wave - x - 9.).max(8.);
         let size = mix(14., 18.);

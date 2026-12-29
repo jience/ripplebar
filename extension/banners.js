@@ -18,14 +18,14 @@ function iconName(note) {
     return '';
 }
 
-const chatApps = new Set(['com.alibabainc.dingtalk', 'dingtalk', 'wechat', 'com.tencent.wechat']);
-const chatNames = new Set(['钉钉', 'dingtalk', '微信', 'wechat']);
-
-function isChat(source) {
+function chatClient(source) {
     const id = source?.app?.get_id?.()?.toLowerCase().replace(/\.desktop$/, '');
-    if (id)
-        return chatApps.has(id);
-    return chatNames.has(source?.title?.trim().toLowerCase());
+    const key = id || source?.title?.trim().toLowerCase();
+    if (['com.alibabainc.dingtalk','dingtalk','dingding','钉钉'].includes(key))
+        return 'dingtalk';
+    if (['wechat','weixin','com.tencent.wechat','微信'].includes(key))
+        return 'wechat';
+    return '';
 }
 
 export class Banners {
@@ -35,6 +35,7 @@ export class Banners {
         this._stage = stage;
         this._emit = emit;
         this._serial = 0;
+        this._announced = new WeakMap();
     }
 
     _send(allowed, title = '', body = '', icon = '') {
@@ -61,7 +62,7 @@ export class Banners {
         const note = tray._notification;
         if (!note || note === this._revealed || !tray._bannerBin || !tray._banner ||
             note.urgency === this._critical || note.source?.policy?.forceExpanded ||
-            ((note.actions?.length || note.resident) && !isChat(note.source)) ||
+            ((note.actions?.length || note.resident) && !chatClient(note.source)) ||
             (note.actions?.length && typeof tray._expandActiveNotification !== 'function')) {
             this._send(false);
             return;
@@ -118,6 +119,19 @@ export class Banners {
             // Move the native hit area along with the visual. Do not touch
             // Shell's opacity/y animations, as their completion expires the banner.
             this._bin.translation_y = -this._stage.height * 2;
+            const client = chatClient(this._note.source);
+            const stamp = this._note.datetime?.to_unix?.() ?? 0;
+            if (client && !this.sharing && this._announced.get(this._note) !== stamp) {
+                this._announced.set(this._note, stamp);
+                this.onChat?.(client,serial);
+            }
+        } else if (member === 'Snooze' && this._bin) {
+            // Dismiss only this banner. Never activate the notification or any of its actions.
+            this.hover(false);
+            if (typeof tray._expireNotification === 'function')
+                tray._expireNotification();
+            else
+                tray._updateNotificationTimeout?.(1);
         } else if (member === 'Open' && this._bin) {
             const note = this._note;
             if (note.actions?.length) {

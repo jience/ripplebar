@@ -82,6 +82,9 @@ pub struct Watch {
     quiet_until: f64,
 }
 impl Watch {
+    pub fn unread_count(&self) -> u32 {
+        self.count.clamp(0, u32::MAX as i64) as u32
+    }
     pub fn event(&mut self, event: Event, at: f64) -> bool {
         let trigger = match event {
             Event::Overlay => return false,

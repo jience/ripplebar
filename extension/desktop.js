@@ -5,6 +5,22 @@ import GLib from 'gi://GLib';
 
 const now = () => Math.floor(GLib.get_real_time() / 1e6);
 const normalize = s => String(s ?? '').trim().toLowerCase().replace(/\.desktop$/, '');
+
+const launcherId = /^[a-zA-Z0-9_][a-zA-Z0-9_.+-]*\.desktop$/;
+const iconName = /^[a-zA-Z0-9_][a-zA-Z0-9_.+-]*$/;
+
+function appLabel(app, id) {
+    const icon = app.get_app_info()?.get_icon();
+    let name = id.slice(0, -8);
+    if (icon instanceof Gio.ThemedIcon)
+        name = icon.get_names().find(n => iconName.test(n)) || name;
+    if (icon instanceof Gio.FileIcon)
+        name = icon.get_file().get_path() || name;
+    const label = String(app.get_name() || '').replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').trim();
+    const title = [...(label || id.slice(0, -8))].slice(0, 64).join('');
+    return title + '\n' + (name.length <= 2048 && !/[\x00-\x1f\x7f-\x9f]/.test(name) ? name : '');
+}
+
 export function excluded(app, types, extra) {
     const id = normalize(app);
     return !id || /keepass|bitwarden|1password|enpass|protonpass|password|seahorse|passbolt|vaultwarden/.test(id) ||
@@ -91,6 +107,12 @@ export class Desktop {
         this.sources = [];
         this.low = new Set();
         this.monitors = [];
+        this.launcher = new Map();
+        this.appsChanged = env.appSystem?.connect('installed-changed', () => this.refreshLauncher());
+        this.favoritesChanged = env.favorites?.connect('changed::favorite-apps', () => {
+            if (!this.settings?.launcherApps)
+                this.refreshLauncher();
+        });
         this.serial = 0;
         this.generation = 0;
         this.timers = new Map();
@@ -106,6 +128,8 @@ export class Desktop {
     configure(settings) {
         const prev = this.settings;
         this.settings = settings;
+        if (!prev || prev.launcherApps !== settings.launcherApps || prev.launcherRank !== settings.launcherRank)
+            this.refreshLauncher();
         if (!prev || prev.clipboard !== settings.clipboard || prev.clipExclude !== settings.clipExclude) {
             if (this.selection)
                 this.env.selection.disconnect(this.selection);
@@ -136,6 +160,7 @@ export class Desktop {
             this.meetings.clear();
             this.send('event-clear', '', '');
         } else {
+            this.refreshLauncher();
             this.readCalendar();
             this.refreshDevices();
         }
@@ -463,6 +488,59 @@ export class Desktop {
             });
     }
 
+    launcherApp(id) {
+        if (id.length > 255 || !launcherId.test(id))
+            return null;
+        const app = this.env.appSystem.lookup_app(id);
+        return app?.get_id() === id && app.get_app_info()?.should_show() ? app : null;
+    }
+
+    refreshLauncher(force = false) {
+        if (!this.settings || this.dead || this.paused || !this.env.appSystem)
+            return;
+        const next = new Map();
+        if (this.settings.launcherRank !== 0) {
+            const custom = this.settings.launcherApps?.trim();
+            const ids = custom ? custom.split(',', 6) : this.env.favorites?.get_strv('favorite-apps') ?? [];
+            for (const raw of ids) {
+                const id = raw.trim();
+                if (next.has(id))
+                    continue;
+                const app = this.launcherApp(id);
+                if (app)
+                    next.set(id, appLabel(app, id));
+                if (next.size === 6)
+                    break;
+            }
+        }
+        // Preserve the order as well as labels: a sort is a real update, a
+        // repeated Shell installed-changed signal needn't decode icons again.
+        if (!force && JSON.stringify([...next]) === JSON.stringify([...this.launcher]))
+            return;
+        this.launcher = next;
+        this.send('launcher-clear', '', '');
+        for (const [id, data] of next)
+            this.send('launcher-item', id, data);
+    }
+
+    saveLauncherOrder(arg) {
+        if (arg.length > 6 * 256)
+            return;
+        const ids = arg.split(',');
+        if (ids.length !== this.launcher.size || new Set(ids).size !== ids.length ||
+            !ids.every(id => this.launcher.has(id)))
+            return;
+        try {
+            // Only change RippleBar's own order. Never modify GNOME favorites.
+            this.env.saveLauncher(arg);
+            this.settings = {...this.settings, launcherApps: arg};
+            this.launcher = new Map(ids.map(id => [id, this.launcher.get(id)]));
+        } catch {
+            this.refreshLauncher(true);
+            this.send('message', 'RippleBar', this.settings.translate?.('保存失败，请检查配置文件权限') || 'Save failed');
+        }
+    }
+
     command(kind, arg) {
         if (kind === 'quiet') {
             this.quiet(arg === 'on');
@@ -470,12 +548,26 @@ export class Desktop {
         }
         if (kind === 'panel') {
             this.panel = arg;
+            if (arg === 'launcher')
+                this.refreshLauncher();
             if (arg === 'devices')
                 this.refreshDevices();
             return;
         }
-        if (!this.allowed() || this.paused)
+        if (this.dead || !this.allowed() || this.paused)
             return;
+        if (kind === 'launcher-order')
+            return this.saveLauncherOrder(arg);
+        if (kind === 'launch') {
+            if (!this.launcher.has(arg))
+                return;
+            const app = this.launcherApp(arg);
+            if (app)
+                app.activate();
+            else
+                this.refreshLauncher();
+            return;
+        }
         const {clipboard, selectionType, mixer} = this.env;
         const item = this.clips.get(arg);
         if (kind === 'copy-path')
@@ -527,6 +619,11 @@ export class Desktop {
 
     destroy() {
         this.dead = true;
+        if (this.appsChanged)
+            this.env.appSystem.disconnect(this.appsChanged);
+        if (this.favoritesChanged)
+            this.env.favorites.disconnect(this.favoritesChanged);
+        this.launcher.clear();
         this.stopTransfers();
         this.quiet(false);
         if (this.selection)

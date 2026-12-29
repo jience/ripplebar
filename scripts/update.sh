@@ -21,6 +21,15 @@ for file in strings.tsv i18n.js desktop.js clock.js config.js appearance.js syst
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            appearance.js:f0f8d7afab1dd65ca0a872b00b14d2510fbcf5e79dca09d4a8f7e262e99755d2|\
+            banners.js:4c560e28c10946ac8b3dfc1da4a8c0f62088cd49ce215419b9afdcdbafb96a13|\
+            clock.js:67e28e754853630ec8b21e36e35f030d7c48e99c90d885c3c5e181eda502439f|\
+            config.js:b92bd27dfc64f409ff60717e47cc7957d449d732f0c8f118439a4c509510a892|\
+            desktop.js:78e3b7c86f8845db71ab58e8260f92dae48e6fe47ad992aaae5b159b91749d41|\
+            extension.js:fc79d01e261e3b178a0e7d29e1e87f219f569cce1d1d75914dc2651110f252a9|\
+            metadata.json:cc04bce3ea176c4944e95d5f39c9586004249955c9e4abb48c12eb27f6f9d3d6|\
+            prefs.js:f4b7836a80d8d835b65a7154534dc03757cace3b1ade14cf5b7330d10775e6a3|\
+            strings.tsv:da99f37a9ffd6cac857e9615bf93441898ba0b5b21794db50af4fad39ad6e92a|\
             config.js:f5d550538af1bd31a21d2be71e7c1466561fc6b32eed3d3aafbbd9bd4fbade99|\
             extension.js:2d950e0301199e14507758a9e9d0ea3a687bcfa29a1876f78cba2aab9663eca3|\
             clock.js:a737d7bf3b437040d18d167450355f25a0ed3569283d5ae9a1f511eb7e6d5070|\
@@ -85,7 +94,8 @@ if [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-
         f10fc7289a248ae2daffa401d4acbf36b54c0be840b110d9b45647d38820373a|\
         71961e5fc48a1c109038468b90e504899bc3996b5ea4f74115faea35f5822134|\
         8a08bf2e7548beaa0cc5bfb2b696be735bbf229720d1c8b1e016f25ac04f20be|\
-        483c6367380e994fc476149508881501e9f1b7bb3908a298ec2a76cc81a109e8) ;;
+        483c6367380e994fc476149508881501e9f1b7bb3908a298ec2a76cc81a109e8|\
+        3c8038201f2f4e21aa4e57bf658b93261309c7ffd59362ea91ccb91bf2571ef8) ;;
         *) echo "发现未知或已编辑的 island-usage，已保留现有安装。" >&2
            exit 1 ;;
     esac

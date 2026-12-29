@@ -89,6 +89,8 @@ pub enum Layout {
     #[default]
     Standard,
     Panorama,
+    Liquid,
+    Spectrum,
     Vinyl,
     Pair(Pair),
 }
@@ -168,7 +170,7 @@ impl Pair {
             Self::Mini | Self::Triple => [
                 card(Music, 109., 8., 185., 44., 22.),
                 card(Focus, 301., 8., 102., 44., 22.),
-                (self == Self::Triple).then(|| Card::new(Notice, 92., 61., 328., 72., 24.)),
+                (self == Self::Triple).then(|| Card::new(Notice, 92., 61., 328., 109., 24.)),
             ],
             Self::Player => [
                 card(Player, 25.5, 12., 296., 172., 29.),
@@ -184,7 +186,7 @@ impl Pair {
                 ]
             }
             Self::Notice(s) => [
-                card(Notice, 32., 9., 309., 81., 25.),
+                card(Notice, 32., 9., 309., 118., 25.),
                 card(side(s), 350., 9., 130., 81., 25.),
                 None,
             ],
@@ -202,8 +204,12 @@ impl Pair {
 
 impl Hub {
     pub fn layout(&self, mode: Mode, music: bool) -> Layout {
+        if mode == Mode::Expanded && self.style.spectrum_enabled && !self.sharing {
+            return Layout::Spectrum;
+        }
         match self.style.theme {
             Theme::Vinyl => return Layout::Vinyl,
+            Theme::Liquid if mode == Mode::Expanded => return Layout::Liquid,
             Theme::Adaptive => (),
             _ => return Layout::Standard,
         }
@@ -244,9 +250,11 @@ impl Shape {
         (s.w, s.h) = match (layout, mode) {
             (Layout::Pair(pair), _) => pair.size(),
             (Layout::Panorama, Mode::Expanded) => (438., 212.),
+            (Layout::Liquid, Mode::Expanded) => (394., 191.),
+            (Layout::Spectrum, Mode::Expanded) => (408., 232.),
             (Layout::Vinyl, Mode::Expanded) => (440., 216.),
             (Layout::Vinyl, Mode::Compact) => (259., 56.),
-            (Layout::Vinyl, Mode::Notice) => (360., 91.),
+            (Layout::Vinyl, Mode::Notice) => (360., 124.),
             _ => (s.w, s.h),
         };
         s
@@ -346,6 +354,17 @@ pub struct PlayerControls {
 impl PlayerControls {
     pub fn new(layout: Layout) -> Option<Self> {
         Some(match layout {
+            Layout::Liquid | Layout::Spectrum => {
+                let spectrum = layout == Layout::Spectrum;
+                Self {
+                    center: CX,
+                    gap: 68.,
+                    y: if spectrum { 201. } else { 155. },
+                    seek_x: CX - 128.,
+                    seek_y: if spectrum { 158. } else { 108. },
+                    seek_w: 256.,
+                }
+            }
             Layout::Panorama => Self {
                 center: CX - 219. + 91.,
                 gap: 52.,
@@ -399,13 +418,77 @@ impl PlayerControls {
     }
 }
 impl Shape {
+    pub fn snooze_buttons(self) -> [(u8, f64, f64, f64); 3] {
+        let (x, y, w) = match self.layout {
+            Layout::Pair(p) => {
+                let Some(n) = p
+                    .cards()
+                    .into_iter()
+                    .flatten()
+                    .find(|c| c.part == Part::Notice)
+                else {
+                    return [(0, 0., 0., 0.); 3];
+                };
+                (n.x, n.y + n.h - 24., n.w)
+            }
+            Layout::Vinyl => (CX - 180., 98., 360.),
+            _ => (CX - 164., 79., 328.),
+        };
+        let pitch = (w - 32.) / 3.;
+        std::array::from_fn(|i| {
+            (
+                crate::reminders::MINUTES[i],
+                x + 16. + pitch * (i as f64 + 0.5),
+                y,
+                pitch - 6.,
+            )
+        })
+    }
+    fn notice_hit(self, n: &super::Notice, x: f64, y: f64) -> Option<Hit> {
+        for (minutes, mx, my, width) in self.snooze_buttons() {
+            if (x - mx).abs() <= width / 2. && (y - my).abs() <= 13. {
+                return Some(Hit::Tool(Action::Later(n.serial, minutes)));
+            }
+        }
+        if y >= self.snooze_buttons()[0].2 - 14. {
+            return None;
+        }
+        Some(Hit::Open(n.serial))
+    }
+    pub fn pin_center(self) -> (f64, f64) {
+        match self.layout {
+            Layout::Panorama => (CX + 127., 26.),
+            Layout::Pair(Pair::Player) => (291., 38.),
+            Layout::Vinyl => (CX + 108., 25.),
+            Layout::Liquid | Layout::Spectrum => (CX + 161., 32.),
+            _ => (CX + 155., 25.),
+        }
+    }
     pub fn fraction(self, x: f64) -> f64 {
         let (x, _) = self.logical(x, 0.);
         PlayerControls::new(self.layout).map_or_else(|| super::fraction(x), |p| p.fraction(x))
     }
     pub fn player_hit(self, t: &Track, x: f64, y: f64) -> Option<Hit> {
         let (x, y) = self.logical(x, y);
+        let (px, py) = self.pin_center();
+        if (x - px).hypot(y - py) <= 16. {
+            return Some(Hit::Tool(Action::Hold));
+        }
         if let Some(p) = PlayerControls::new(self.layout) {
+            if matches!(self.layout, Layout::Liquid | Layout::Spectrum) {
+                if (y - p.y).abs() <= 19. {
+                    if (x - CX + 151.).abs() < 20. && t.shuffle.is_some() {
+                        return Some(Hit::Tool(Action::Shuffle));
+                    }
+                    if (x - CX - 151.).abs() < 20. && !t.repeat.is_empty() {
+                        return Some(Hit::Tool(Action::Repeat));
+                    }
+                }
+                if y < 64. {
+                    return Some(Hit::Tool(Action::Select(Panel::Music)));
+                }
+                return p.hit(t, x, y);
+            }
             if y < 86. && x > CX + 108.
                 || self.layout == Layout::Pair(Pair::Player) && x > 262. && y < 95.
             {
@@ -456,15 +539,22 @@ impl super::Ui {
                     }
                     return Some(Hit::Companion(Side::Music));
                 }
-                Part::Notice => return self.notice.as_ref().map(|n| Hit::Open(n.serial)),
+                Part::Notice => return shape.notice_hit(self.notice.as_ref()?, lx, ly),
                 _ => {}
             }
         }
         if mode == Mode::Notice {
-            return self.notice.as_ref().map(|n| Hit::Open(n.serial));
+            return shape.notice_hit(self.notice.as_ref()?, x, y);
         }
         if let Mode::Panel(panel) = mode {
             let (tx, ty) = shape.panel_coords(x, y)?;
+            if self.panel.is_none()
+                && !matches!(panel, Panel::Detail(_))
+                && (407. ..437.).contains(&tx)
+                && (4. ..42.).contains(&ty)
+            {
+                return Some(Hit::Tool(Action::Hold));
+            }
             if panel == Panel::Focus
                 && tools.hub.more_cursor.is_none()
                 && shape.layout == Layout::Vinyl
@@ -492,7 +582,7 @@ impl super::Ui {
         super::hit(
             mode,
             self.track(now),
-            self.chat_badge
+            self.badge()
                 .map(crate::chat::Client::serial)
                 .unwrap_or_default(),
             x,

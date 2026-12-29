@@ -174,6 +174,7 @@ fn all_music_layouts_share_capability_checks_and_seek_coordinates() {
     let mut t = Tools::default();
     ui.clock_hover(true, 0., 1., false);
     for (theme, timer, layout) in [
+        (Theme::Liquid, false, Layout::Liquid),
         (Theme::Adaptive, false, Layout::Panorama),
         (Theme::Adaptive, true, Layout::Pair(Pair::Player)),
         (Theme::Vinyl, true, Layout::Vinyl),
@@ -203,6 +204,85 @@ fn all_music_layouts_share_capability_checks_and_seek_coordinates() {
         assert_eq!(click(&ui, &t, mode, ctl.center, ctl.y), None);
         assert_eq!(click(&ui, &t, mode, ctl.center + ctl.gap, ctl.y), None);
     }
+}
+
+#[test]
+fn pin_holds_playback_through_notifications_but_not_lock_or_new_owner() {
+    let mut ui = player();
+    let mut tools = Tools::default();
+    ui.clock_hover(true, 0., 1., false);
+    for (theme, duet, spectrum) in [
+        (Theme::Liquid, false, false),
+        (Theme::Adaptive, true, false),
+        (Theme::Vinyl, false, false),
+        (Theme::Glass, false, false),
+        (Theme::Liquid, false, true),
+    ] {
+        tools.hub.style.theme = theme;
+        tools.hub.focus.started = duet;
+        tools.hub.style.spectrum_enabled = spectrum;
+        let m = set(&mut ui, &tools, 1.);
+        let (x, y) = ui.motion.shape.pin_center();
+        assert_eq!(click(&ui, &tools, m, x, y), Some(Hit::Tool(Action::Hold)));
+        if spectrum {
+            let ctl = PlayerControls::new(Layout::Spectrum).unwrap();
+            assert_eq!(click(&ui, &tools, m, ctl.center, ctl.y), Some(Hit::Toggle));
+            assert_eq!(
+                click(&ui, &tools, m, ctl.seek_x + ctl.seek_w / 2., ctl.seek_y),
+                Some(Hit::Seek(0.5))
+            );
+        }
+    }
+    ui.toggle_pin(1.);
+    ui.clock_hover(false, 0., 1.1, false);
+    ui.pointer(false, 1.1);
+    assert_eq!(set(&mut ui, &tools, 3.), Mode::Expanded);
+    ui.notice = Some(Notice::demo());
+    assert_eq!(set(&mut ui, &tools, 4.), Mode::Notice);
+    ui.notice = None;
+    assert_eq!(set(&mut ui, &tools, 5.), Mode::Expanded);
+    ui.toggle_pin(5.);
+    assert_eq!(set(&mut ui, &tools, 6.), Mode::Compact);
+    ui.toggle_pin(7.);
+    ui.demo.as_mut().unwrap().owner = "different".into();
+    set(&mut ui, &tools, 8.);
+    assert!(ui.pinned.is_none());
+    ui.toggle_pin(9.);
+    ui.allowed = false;
+    assert_eq!(set(&mut ui, &tools, 10.), Mode::Hidden);
+    assert!(ui.pinned.is_none());
+}
+
+#[test]
+fn snooze_targets_stay_inside_each_notification_not_the_side_card() {
+    let mut ui = player();
+    let mut t = Tools::default();
+    ui.notice = Some(Notice {
+        serial: 77,
+        ..Notice::demo()
+    });
+    for (theme, focus) in [
+        (Theme::Black, false),
+        (Theme::Vinyl, false),
+        (Theme::Adaptive, false),
+        (Theme::Adaptive, true),
+    ] {
+        t.hub.style.theme = theme;
+        t.hub.focus.started = focus;
+        let m = set(&mut ui, &t, 1.);
+        for (delay, x, y, _) in ui.motion.shape.snooze_buttons() {
+            assert!(ui.motion.shape.contains(x, y));
+            assert_eq!(
+                click(&ui, &t, m, x, y),
+                Some(Hit::Tool(Action::Later(77, delay)))
+            );
+        }
+    }
+    t.hub.reminders.lights = true;
+    t.hub.reminders.mark(crate::chat::Client::Wechat, 2);
+    t.hub.reminders.schedule(Notice::demo(), 10, 100, false);
+    assert_eq!(t.hit(Panel::Inbox, 221., 54.), Some(Action::ClearUnread));
+    assert_eq!(t.hit(Panel::Inbox, 376., 54.), Some(Action::CancelReminder));
 }
 #[test]
 fn real_geometry_keeps_card_gaps_transparent_while_animating() {

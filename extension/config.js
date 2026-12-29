@@ -5,11 +5,13 @@ import {languages, resolveLanguage} from './i18n.js';
 export const providers = ['Claude', 'ChatGPT', 'Gemini', 'DeepSeek'];
 export const sizeKeys = ['scale', 'compactScale', 'noticeScale'];
 const scaleGroup = /^Scale ([A-Za-z0-9_.:-]+)$/;
-const themes = {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光'};
+const themes = {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光', liquid: '液态玻璃'};
 export const lookKeys = ['theme', 'lightTheme', 'followSystem', 'colorMode', 'accentColor', 'duet',
-    'layout', 'effect', 'opacity', 'radius', 'glow', 'animate', 'motionSpeed', 'lightMotion', 'spinCover'];
+    'layout', 'effect', 'opacity', 'radius', 'glow', 'animate', 'motionSpeed', 'lightMotion', 'spinCover',
+    'magnet', 'liquidTone', 'liquidBlur', 'spectrumStyle'];
 export const modules = {files: '文件暂存', focus: '专注计时', inbox: '最近提醒', music: '音乐播放',
-    agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输'};
+    agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输',
+    launcher: '快捷启动器'};
 
 export const defaults = Object.freeze({
     theme: 'adaptive', duet: true, idle: 'auto', home: 'files', lightMotion: false, motionSpeed: 1, spinCover: false,
@@ -23,6 +25,8 @@ export const defaults = Object.freeze({
     GeminiTarget: 50,
     DeepSeekLowCny: 0, DeepSeekLowUsd: 0,
     followSystem: false, lightTheme: 'glass', colorMode: 'art', accentColor: '#70efcf',
+    followMode: 'fixed', magnet: 'normal', liquidTone: 'mist', liquidBlur: 22,
+    spectrum: false, spectrumStyle: 'bars', unreadLight: true, launcherApps: '',
     ...Object.fromEntries(providers.flatMap((name, i) => [
         [name + 'Threshold', 0], [name + 'Order', i + 1],
         [name + 'Enabled', true], [name + 'Auto', false], [name + 'Manual', false], [name + 'Percent', 0],
@@ -35,6 +39,10 @@ export const defaults = Object.freeze({
 });
 export const choices = {
     theme: themes, lightTheme: themes,
+    followMode: {fixed: '固定显示位置', pointer: '跟随鼠标', window: '跟随活动窗口'},
+    magnet: {off: '关闭', soft: '轻微', normal: '自然', strong: '强烈'},
+    liquidTone: {airy: '清透', mist: '柔雾', ink: '深色'},
+    spectrumStyle: {bars: '渐变柱状', wave: '波浪', orbit: '环形'},
     colorMode: {art: '专辑封面取色', theme: '主题原色', custom: '自定义'},
     idle: {auto: '自动', hidden: '完全隐藏', monitor: '系统监控', ai: 'AI 用量', focus: '专注计时',
         agenda: '日程', transfers: '传输', mix: '轮播已启用的摘要'},
@@ -51,7 +59,8 @@ const ranges = {glow: [0, 1], opacity: [0.65, 1], radius: [8, 40],
     ...Object.fromEntries(sizeKeys.map(key => [key, [0.85, 1.6]])),
     motionSpeed: [0.5, 2], workMinutes: [1, 180], breakMinutes: [1, 60], clipMinutes: [1, 240],
     eventMinutes: [1, 60], historyMinutes: [1, 120], noticeSeconds: [2, 30],
-    ...Object.fromEntries(Object.keys(modules).map(name => [name + 'Rank', [0, 10]])),
+    liquidBlur: [0, 48],
+    ...Object.fromEntries(Object.keys(modules).map(name => [name + 'Rank', [0, Object.keys(modules).length]])),
     ...Object.fromEntries(providers.flatMap(name => [[name + 'Threshold', [0, 100]], [name + 'Order', [1, 4]]])),
     hover: [0, 1000], leave: [0, 1500], aiThreshold: [1, 100], GeminiTarget: [1, 10000],
     ...Object.fromEntries(providers.map(name => [name + 'Percent', [0, 100]]))};
@@ -238,6 +247,8 @@ export function packet(settings, integrated = true) {
         language: new GLib.Variant('s', resolveLanguage(settings.language)),
         aiLayout: new GLib.Variant('s', settings.aiLayout),
         theme: new GLib.Variant('s', settings.theme),
+        liquidTone: new GLib.Variant('s', settings.liquidTone),
+        spectrumStyle: new GLib.Variant('s', settings.spectrumStyle),
         accent: new GLib.Variant('s', accent(settings)),
         idle: new GLib.Variant('s', settings.idle),
         home: new GLib.Variant('s', settings.home),

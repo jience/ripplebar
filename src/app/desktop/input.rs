@@ -14,9 +14,27 @@ impl App {
             self.describe();
             return;
         }
+        if let (Panel::Launcher, Action::Launch(index)) = (p, action) {
+            if let Some(entry) = self.tools.launcher.entries.get(index) {
+                if self.ui.allowed && self.tools.hub.tabs.contains(&Panel::Launcher) {
+                    bus::desktop(self.conn, "launch", &entry.id);
+                    self.panel(None);
+                }
+            } else if self.tools.launcher.entries.is_empty() {
+                bus::send(self.conn, c"Preferences", 0);
+            }
+            return;
+        }
         let h = &mut self.tools.hub;
         let s = &mut self.tools.shelf;
         match (p, action) {
+            (Panel::Inbox, Action::ClearUnread) => {
+                self.clear_chat_indicators();
+            }
+            (Panel::Inbox, Action::CancelReminder) => {
+                h.reminders.cancel();
+                h.hint(tr("已取消提醒"), "", Panel::Inbox, now());
+            }
             (_, Action::Close) => self.panel(None),
             (_, Action::Select(tab)) => self.panel(Some(tab)),
             (Panel::Files, Action::Button(9)) => s.show_preview(None),
@@ -67,7 +85,10 @@ impl App {
                 self.panel(None);
                 bus::desktop(self.conn, "calendar", "");
             }
-            (Panel::Inbox, Action::Button(1)) => h.inbox.clear(),
+            (Panel::Inbox, Action::Button(1)) => {
+                h.inbox.clear();
+                self.clear_chat_indicators();
+            }
             (Panel::Agenda, Action::Button(0)) => {
                 h.deadline = if h.deadline == 0 {
                     usage::now() + 900
@@ -209,6 +230,7 @@ impl App {
         let count = match p {
             Panel::Files | Panel::Focus => 4,
             Panel::Usage => self.tools.usage.visible().count().max(1),
+            Panel::Launcher => self.tools.launcher.entries.len().max(1),
             _ => 3,
         };
         match key {
@@ -276,6 +298,7 @@ impl App {
                 let action = match p {
                     Panel::Files => Action::Tile(index),
                     Panel::Focus => Action::Button(i),
+                    Panel::Launcher => Action::Launch(i),
                     Panel::Usage => self
                         .tools
                         .usage

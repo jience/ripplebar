@@ -30,6 +30,9 @@ fn persist_pins(tools: &Tools) {
 impl App {
     pub(super) fn start_desktop(&mut self) {
         if self.options.standalone {
+            unsafe {
+                g_timeout_add(1000, second, NIL);
+            }
             return;
         }
         let paths: Vec<PathBuf> = lines(&hub::read("pins"))
@@ -63,6 +66,13 @@ impl App {
         let theme = Theme::parse(&opt("theme"));
         h.style.theme = theme;
         h.style.accent = hub::Accent::parse(&opt("accent"));
+        h.style.spectrum_enabled = flag("spectrum");
+        if !h.style.spectrum_enabled {
+            self.spectrum.stop();
+            h.style.spectrum = None;
+        }
+        h.style.spectrum_style = opt("spectrumStyle");
+        h.style.liquid_tone = opt("liquidTone");
         h.style.duet = flag("duet");
         h.style.lite = flag("lightMotion");
         h.style.spinning = flag("spinCover");
@@ -92,7 +102,29 @@ impl App {
         h.history_enabled = flag("history");
         h.history_age = num("historyMinutes", 30.).clamp(1., 120.) as u64 * 60;
         self.chat.duration = Some(num("noticeSeconds", 10.).clamp(2., 30.));
+        let was_private = h.privacy;
         h.privacy = flag("privacy");
+        h.reminders.lights = flag("unreadLight") && flag("banners");
+        if !h.reminders.lights {
+            h.reminders.clear();
+        }
+        for c in chat::CLIENTS {
+            if self.chat.hidden[c as usize] {
+                h.reminders.clear_one(c);
+            }
+        }
+        if h.privacy && !was_private {
+            h.reminders.protect();
+            if let Some(n) = self
+                .ui
+                .notice
+                .as_mut()
+                .filter(|n| n.serial == crate::reminders::REPLAY)
+            {
+                crate::reminders::hide(n);
+                self.icon = None;
+            }
+        }
         h.calendar = flag("calendar");
         h.agenda_lead = num("eventMinutes", 5.).clamp(1., 60.) as u64 * 60;
         h.progress = flag("progress");
@@ -132,6 +164,7 @@ impl App {
                 "off"
             },
         );
+        self.update_light();
     }
     pub(super) fn finish_keyboard(&mut self) {
         if self.tools.hub.keyboard {
@@ -178,6 +211,7 @@ impl App {
                     .nth(i)
                     .map(|j| usage::NAMES[j].to_owned()),
                 Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
+                Panel::Launcher => self.tools.launcher.entries.get(i).map(|e| e.name.clone()),
                 _ => h.row(p, i).map(|r| r.title.clone()),
             }
         };
@@ -191,6 +225,7 @@ impl App {
         }
     }
     pub(super) fn navigate(&mut self, p: Option<Panel>) {
+        self.tools.launcher.drag = None;
         if p.is_none() {
             self.finish_keyboard();
         }
@@ -384,7 +419,10 @@ impl App {
                 || s.clicked.is_some_and(|(_, _, a)| t - a < 0.25)
                 || t - s.added < 0.4
                 || self.tools.hub.toast.as_ref().is_some_and(|v| v.3 - t > 3.7)
-                || matches!(self.mode, Mode::ChatBadge) && !self.ui.prefs.inline)
+                || matches!(self.mode, Mode::ChatBadge) && !self.ui.prefs.inline
+                || self.tools.hub.reminders.latest().is_some()
+                    && self.ui.motion.shape.h > 0.
+                    && !matches!(self.ui.motion.shape.layout, Layout::Pair(_)))
     }
     pub(super) fn focus_changed(&mut self) {
         let f = &self.tools.hub.focus;
@@ -400,8 +438,16 @@ impl App {
         );
     }
     fn on_second(&mut self) {
+        if self.options.standalone {
+            self.reminder_tick(usage::now());
+            if self.tools.hub.toast.is_some() {
+                self.wake();
+            }
+            return;
+        }
         self.send_progress();
         let at = usage::now();
+        self.reminder_tick(at);
         let h = &mut self.tools.hub;
         h.at = at;
         let done = h.focus.tick(at);
@@ -492,6 +538,43 @@ impl App {
         let at = usage::now();
         let h = &mut self.tools.hub;
         match kind {
+            "audio-suspended" => {
+                self.audio_blocked = id == "1";
+                if self.audio_blocked {
+                    self.spectrum.stop();
+                    h.style.spectrum = None;
+                }
+            }
+            "chat-unread" => {
+                if let Some(c) = Client::from_id(id) {
+                    if let Some(n) = self
+                        .ui
+                        .notice
+                        .as_ref()
+                        .filter(|n| data.parse::<u32>() == Ok(n.serial))
+                    {
+                        self.native_chat = Some((n.serial, c));
+                        self.chat.dismiss(c, now());
+                        self.mark_unread(c, 0);
+                    }
+                }
+            }
+            "launcher-clear" => {
+                self.tools.launcher.clear();
+                if self.mode == Mode::Panel(Panel::Launcher) {
+                    h.cursor = 0;
+                    self.press = None;
+                }
+            }
+            "launcher-item" => {
+                self.tools
+                    .launcher
+                    .add(unsafe { gtk_widget_get_display(self.area) }, id, data)
+            }
+            "audio-output" => {
+                self.spectrum.stop();
+                h.style.spectrum = None;
+            }
             "usage-ready" if self.ui.allowed => {
                 self.refresh_usage(true);
                 self.wake();
@@ -509,17 +592,30 @@ impl App {
             "blur" => self.finish_keyboard(),
             "lock" => {
                 h.purge();
-                h.transfers.clear();
-                h.agenda.clear();
-                h.toast = None;
+                h.reminders.protect();
+                self.update_light();
+                self.tools.hub.transfers.clear();
+                self.tools.hub.agenda.clear();
+                self.tools.hub.toast = None;
                 self.panel(None);
             }
             "sharing" => {
                 h.sharing = id == "1";
                 if h.sharing {
                     h.purge();
+                    h.reminders.protect();
                     h.transfers.clear();
                     h.toast = None;
+                    if let Some(n) = self
+                        .ui
+                        .notice
+                        .as_mut()
+                        .filter(|n| n.serial == crate::reminders::REPLAY)
+                    {
+                        crate::reminders::hide(n);
+                        self.icon = None;
+                    }
+                    self.update_light();
                     self.panel(None);
                 }
             }

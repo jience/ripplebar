@@ -33,11 +33,28 @@ try {
     const ai = packet(loadConfig(path)).deepUnpack()[0];
     check(ai.GeminiAuto.unpack() && ai.GeminiTarget.unpack()===10000, 'automatic source and daily target');
     check(fallback.theme==='adaptive' && fallback.duet, 'adaptive appearance defaults');
-    for (const theme of ['adaptive','vinyl','black','glass','aura']) {
+    for (const theme of ['adaptive','vinyl','black','glass','aura','liquid']) {
         saveConfig({theme,duet:false},path);
         const values=packet(loadConfig(path)).deepUnpack()[0];
         check(values.theme.unpack()===theme&&!values.duet.unpack(),'live layout and opt-out '+theme);
     }
+    check(fallback.followMode==='fixed' && fallback.magnet==='normal' && fallback.unreadLight &&
+        !fallback.spectrum && fallback.spectrumStyle==='bars' && fallback.liquidBlur===22 &&
+        fallback.liquidTone==='mist' && fallback.launcherRank===11,'interactive feature defaults');
+    saveConfig({followMode:'pointer',magnet:'strong',liquidTone:'airy',liquidBlur:90,spectrum:true,
+        spectrumStyle:'wave',launcherApps:'one.desktop,two.desktop'},path);
+    const live = loadConfig(path);
+    const options = packet(live).deepUnpack()[0];
+    check(live.followMode==='pointer' && live.magnet==='strong' && live.liquidBlur===48 &&
+        options.spectrum.unpack() && options.spectrumStyle.unpack()==='wave' && options.liquidTone.unpack()==='airy' &&
+        !options.launcherApps, 'native options and Shell-local application IDs');
+    saveLook('Liquid',live,path);
+    const preset = savedLooks(path).get('Liquid');
+    check(preset.liquidTone==='airy' && preset.spectrumStyle==='wave' &&
+        !('spectrum' in preset || 'launcherApps' in preset || 'followMode' in preset), 'visual presets cannot opt into audio capture');
+    saveConfig({spectrumStyle:'constructor',liquidTone:'bad',followMode:'unknown',magnet:'bad'},path);
+    const invalid=loadConfig(path);
+    check(invalid.followMode==='fixed' && invalid.spectrumStyle==='bars' && invalid.magnet==='normal' && invalid.liquidTone==='mist','invalid values');
     check(fallback.language==='system' && fallback.aiLayout==='rings' && !fallback.aiSummary && !fallback.aiAlerts, 'new defaults');
     check(resolveLanguage('system','zh_HK.UTF-8')==='zh-TW' && resolveLanguage('system','ja_JP')==='ja' &&
         resolveLanguage('system','de_DE')==='en' && resolveLanguage('zh-CN','en')==='zh-CN','language fallback');

@@ -61,6 +61,7 @@ impl View<'_> {
             Panel::Files => self.files(c),
             Panel::Monitor => self.monitor(c),
             Panel::Usage => self.usage_overview(c),
+            Panel::Launcher => self.launcher(c),
             _ => self.workspace(c, panel),
         }
     }

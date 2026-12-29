@@ -277,7 +277,57 @@ GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	G
 列表循环	Playlist	清單循環	全曲	전체
 自动选择	Automatic	自動選擇	自動	자동 선택
 极夜黑	Midnight Black	極夜黑	ミッドナイト	미드나이트
-流光玻璃	Liquid Glass	流光玻璃	ガラス	글래스
+流光玻璃	Frosted Glass	霧面玻璃	すりガラス	반투명 유리
+跨屏跟随	Display behavior	跨螢幕跟隨	画面の切り替え	디스플레이 전환
+固定显示位置	Stay on selected display	固定在所選螢幕	選択した画面に固定	선택한 화면에 고정
+跟随鼠标	Follow pointer	跟隨滑鼠	ポインターに追従	포인터 따라가기
+跟随活动窗口	Follow active window	跟隨作用中視窗	アクティブなウィンドウに追従	활성 창 따라가기
+时钟磁吸强度	Clock magnet strength	時鐘磁吸強度	時計の吸着の強さ	시계 끌어당김 강도
+关闭	Off	關閉	オフ	끄기
+轻微	Subtle	輕微	弱め	약하게
+自然	Natural	自然	自然	자연스럽게
+强烈	Strong	強烈	強め	강하게
+液态玻璃	Liquid Glass	液態玻璃	リキッドガラス	리퀴드 글래스
+玻璃质感	Glass finish	玻璃質感	ガラスの質感	유리 질감
+玻璃模糊半径（像素）	Glass blur radius (px)	玻璃模糊半徑（像素）	ガラスのぼかし半径（px）	유리 흐림 반경 (px)
+清透	Clear	清透	クリア	투명
+柔雾	Soft frost	柔霧	ソフト	은은한 안개
+深色	Dark	深色	ダーク	어둡게
+实时音乐频谱	Live music spectrum	即時音樂頻譜	音楽スペクトラムのリアルタイム表示	실시간 음악 스펙트럼
+仅在播放器展开时分析系统输出。无需麦克风，不保存音频。	Analyzes system output only while the player is expanded. No microphone or audio storage.	僅在播放器展開時分析系統輸出。不使用麥克風，也不儲存音訊。	プレーヤーの展開中のみシステム出力を解析します。マイクは使わず、音声は保存しません。	플레이어를 펼친 동안에만 시스템 출력을 분석합니다. 마이크를 사용하거나 오디오를 저장하지 않습니다.
+频谱样式	Spectrum style	頻譜樣式	スペクトラムのスタイル	스펙트럼 스타일
+渐变柱状	Gradient bars	漸層長條	グラデーションバー	그라데이션 막대
+波浪	Wave	波浪	ウェーブ	물결
+环形	Ring	環形	リング	원형
+正在监听系统输出	System audio active	正在分析系統輸出	システム音声を解析中	시스템 오디오 분석 중
+等待系统音频	Waiting for audio	等待系統音訊	音声待機中	오디오 대기 중
+示例频谱	Sample spectrum	範例頻譜	サンプル表示	예시 스펙트럼
+暂停采集	Capture paused	暫停擷取	取得を一時停止	수집 일시 정지
+未读呼吸灯	Pulsing unread light	未讀呼吸燈	未読ランプの点滅	미확인 알림 표시등
+微信为绿色，钉钉为蓝色。清除本地提示不会改变应用内的已读状态。	Green for WeChat, blue for DingTalk. Clearing a local alert leaves messages unread in the app.	微信顯示綠色，釘釘顯示藍色。清除本機提示不會改變應用程式內的已讀狀態。	WeChat は緑、DingTalk は青で表示します。通知を消してもアプリ内の既読状態は変わりません。	WeChat은 녹색, DingTalk는 파란색으로 표시합니다. 알림을 지워도 앱의 읽음 상태는 바뀌지 않습니다.
+未读提醒	Unread alert	未讀提醒	未読通知	미확인 알림
+清除提示	Dismiss alert	清除提示	通知を消す	알림 지우기
+消息已隐藏	Message hidden	訊息已隱藏	メッセージは非表示です	메시지 숨김
+稍后提醒	Remind me later	稍後提醒	後で通知	나중에 알림
+再次提醒	Reminder	再次提醒	再通知	다시 알림
+分钟后	min later	分鐘後	分後	분 후
+已延后	Snoozed	已延後	延期しました	알림 연기됨
+取消下次提醒	Cancel reminder	取消下次提醒	次の通知を取り消す	다음 알림 취소
+已取消提醒	Reminder canceled	已取消提醒	通知を取り消しました	알림을 취소했습니다
+提醒队列已满	Reminder list full	提醒清單已滿	通知の上限に達しました	알림 목록이 가득 찼습니다
+提醒已暂停	Reminders paused	提醒已暫停	通知を一時停止中	알림 일시 정지
+已固定	Pinned	已釘選	固定中	고정됨
+启动	Apps	啟動	アプリ	앱
+快捷启动器	Quick launcher	快速啟動器	クイックランチャー	빠른 실행
+浏览器	Web	瀏覽器	ブラウザー	브라우저
+便笺	Notes	便箋	メモ	메모
+相册	Photos	相簿	写真	사진
+最多选择六个应用。留空使用 GNOME 收藏夹，打开启动器后可拖动排序。	Choose up to six apps. Leave all slots empty to use GNOME favorites. Drag apps in the launcher to reorder.	最多選擇六個應用程式。全部留空時使用 GNOME 收藏項目。可在啟動器中拖曳排序。	最大 6 個のアプリを選べます。すべて空にすると GNOME のお気に入りを使います。ランチャー内でドラッグして並べ替えられます。	앱을 최대 6개까지 선택할 수 있습니다. 모두 비워 두면 GNOME 즐겨찾기를 사용합니다. 실행 화면에서 앱을 끌어 순서를 바꿀 수 있습니다.
+未选择	Not selected	未選擇	未選択	선택 안 함
+应用	App	應用程式	アプリ	앱
+恢复 GNOME 收藏夹	Use GNOME favorites	使用 GNOME 收藏項目	GNOME のお気に入りに戻す	GNOME 즐겨찾기 사용
+在设置中选择常用应用	Choose apps in Settings	在設定中選擇常用應用程式	設定でアプリを選択してください	설정에서 자주 쓰는 앱을 선택하세요
+拖动调整顺序	Drag to reorder	拖曳調整順序	ドラッグで並べ替え	끌어서 순서 변경
 动态氛围光	Dynamic Aura	動態氛圍光	オーラ	오라
 主题	Theme	主題	テーマ	테마
 自适应	Adaptive	自適應	自動切替	자동 전환

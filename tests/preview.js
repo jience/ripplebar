@@ -18,7 +18,7 @@ function render(scene, theme, scale, tint, radius = 28) {
 }
 
 for (const theme of Object.keys(choices.theme)) {
-    for (const scene of ['player','compact','inline','focus','duet','notice']) {
+    for (const scene of ['player','compact','inline','focus','duet','notice','spectrum','launcher']) {
         if (!render(scene, theme, 1.25, 'art'))
             throw new Error('Missing preview for ' + theme + '/' + scene);
     }
@@ -36,4 +36,4 @@ for (const language of ['en','zh-TW','ja','ko']) {
     if (t('实时预览') === '实时预览' || t('五小时额度') === '五小时额度')
         throw new Error('Missing translations for ' + language);
 }
-print('All 30 native appearance preview combinations, accent, size and radius passed');
+print('All 48 native appearance preview combinations, accent, size and radius passed');

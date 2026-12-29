@@ -37,6 +37,7 @@ pub(super) unsafe extern "C" fn leave(_: Ptr, _: Ptr) {
 pub(super) unsafe extern "C" fn begin(_: Ptr, x: f64, y: f64, _: Ptr) {
     with(|a| {
         let start = x;
+        let start_y = y;
         let (x, y) = a.coords(x, y);
         let Some(hit) = a.hit(x, y) else {
             return;
@@ -44,6 +45,7 @@ pub(super) unsafe extern "C" fn begin(_: Ptr, x: f64, y: f64, _: Ptr) {
         let track = a.ui.track(now());
         a.press = Some(Press {
             start,
+            start_y,
             hit,
             owner: track.map(|t| t.owner.clone()).unwrap_or_default(),
             track_id: track.map(|t| t.id.clone()).unwrap_or_default(),
@@ -55,9 +57,19 @@ pub(super) unsafe extern "C" fn begin(_: Ptr, x: f64, y: f64, _: Ptr) {
         a.wake();
     });
 }
-pub(super) unsafe extern "C" fn drag(_: Ptr, dx: f64, _: f64, _: Ptr) {
+pub(super) unsafe extern "C" fn drag(_: Ptr, dx: f64, dy: f64, _: Ptr) {
     with(|a| {
         if let Some(p) = &a.press {
+            if let Hit::Tool(Action::Launch(i)) = p.hit {
+                let (x, y) = a.coords(p.start + dx, p.start_y + dy);
+                if dx.hypot(dy) >= 8. {
+                    if let Some((lx, ly)) = a.ui.motion.shape.panel_coords(x, y) {
+                        a.tools.launcher.drag = Some((i, lx, ly));
+                        a.wake();
+                    }
+                }
+                return;
+            }
             if matches!(p.hit, Hit::Seek(_)) {
                 a.ui.drag = Some(a.seek_at(p.start + dx));
                 a.wake();
@@ -67,10 +79,25 @@ pub(super) unsafe extern "C" fn drag(_: Ptr, dx: f64, _: f64, _: Ptr) {
 }
 pub(super) unsafe extern "C" fn end(_: Ptr, dx: f64, dy: f64, _: Ptr) {
     with(|a| {
+        let moved = a.tools.launcher.drag.take().is_some();
         let Some(p) = a.press.take() else {
             return;
         };
         a.ui.drag = None;
+        if let Hit::Tool(Action::Launch(from)) = p.hit {
+            let (x, y) = a.coords(p.start + dx, p.start_y + dy);
+            if let Some(Hit::Tool(Action::Launch(to))) = a.hit(x, y) {
+                if moved || dx.hypot(dy) >= 8. {
+                    if let Some(ids) = a.tools.launcher.reorder(from, to) {
+                        bus::desktop(a.conn, "launcher-order", &ids);
+                    }
+                } else if from == to {
+                    a.tool_action(Action::Launch(from));
+                }
+            }
+            a.wake();
+            return;
+        }
         let action = if matches!(p.hit, Hit::Seek(_)) {
             Hit::Seek(a.seek_at(p.start + dx))
         } else if dx.hypot(dy) < 12. {
@@ -84,6 +111,7 @@ pub(super) unsafe extern "C" fn end(_: Ptr, dx: f64, dy: f64, _: Ptr) {
 }
 pub(super) unsafe extern "C" fn cancel(_: Ptr, _: Ptr, _: Ptr) {
     with(|a| {
+        a.tools.launcher.drag = None;
         a.press = None;
         a.ui.drag = None;
         a.wake();
@@ -106,6 +134,7 @@ pub(super) unsafe extern "C" fn middle_click(_: Ptr, clicks: i32, x: f64, y: f64
         if let Some(track) = a.ui.middle_click(a.mode, now()) {
             let p = Press {
                 start: x,
+                start_y: y,
                 hit: Hit::Toggle,
                 owner: track.owner.clone(),
                 track_id: track.id.clone(),
@@ -121,6 +150,7 @@ pub(super) unsafe extern "C" fn demo_notice(_: Ptr, _: i32, _: f64, _: f64, _: P
             .filter(|_| matches!(a.mode, Mode::ChatBadge | Mode::Notice))
         {
             a.chat.dismiss(client, now());
+            a.clear_light(client);
             a.refresh_chat();
             return;
         }

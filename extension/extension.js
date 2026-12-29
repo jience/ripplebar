@@ -6,11 +6,12 @@ import St from 'gi://St';
 import {Desktop} from './desktop.js';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 import {Urgency} from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 import {Banners} from './banners.js';
 import {SystemEvents} from './system.js';
-import {defaults, displaySettings, effectiveTheme, loadConfig, packet, selectMonitor, watchConfig} from './config.js';
+import {defaults, displaySettings, effectiveTheme, loadConfig, packet, saveConfig, selectMonitor, watchConfig} from './config.js';
 import {Clock} from './clock.js';
 import {translator} from './i18n.js';
 
@@ -41,6 +42,7 @@ export default class Island extends Extension {
                 this._sendDesktop('notice', title, body);
             this._bus.emit_signal(this._owner, PATH, IFACE, 'State', state);
         });
+        this._banners.onChat = (client,serial) => this._sendDesktop('chat-unread', client, String(serial));
         this._previous = global.display.focus_window;
         this._bus = Gio.DBus.session;
         this._sharing = new Map();
@@ -66,7 +68,12 @@ export default class Island extends Extension {
         }, () => this._position(false), () => this._sync());
         this._connect(global.window_manager, 'map', (_, actor) => this._attach(actor.meta_window));
         this._connect(global.display, 'notify::focus-window', () => this._focus());
+        this._connect(global.display, 'window-entered-monitor', (_display, _index, win) => {
+            if (win === global.display.focus_window)
+                this._followWindow(win);
+        });
         this._connect(global.display, 'in-fullscreen-changed', () => this._sync());
+        this._connect(St.Settings.get(), 'notify::enable-animations', () => this._watchPointer());
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._connect(this._interface, 'changed::color-scheme', () => {
             if (this._baseSettings?.followSystem)
@@ -116,10 +123,11 @@ export default class Island extends Extension {
                     return native();
                 return this._events.showLevel(icon, level, native);
             });
-            this._events.watchAudio(getMixerControl());
+            const mixer = getMixerControl();
+            this._events.watchAudio(mixer);
+            this._connect(mixer, 'default-sink-changed', () => this._sendDesktop('audio-output'));
             this._events.watchBattery();
-            // The compositor owns the Wayland drag selection. Inspect types only,
-            // and sample the pointer only while a local file drag is active.
+            // Inspect selection types only, and check the drop target during file drags.
             this._connect(global.display.get_selection(), 'owner-changed', (selection, type, owner) => {
                 if (type !== Meta.SelectionType.SELECTION_DND)
                     return;
@@ -131,7 +139,7 @@ export default class Island extends Extension {
                     const [x, y] = global.get_pointer();
                     const m = this._monitor();
                     if (m && this._allowed() && Math.abs(x - (this._clock.center() ?? m.x + m.width / 2)) < 142 &&
-                        y >= m.y && y < m.y + Main.layoutManager.panelBox.height + 12) {
+                        y >= m.y && y < m.y + (m.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0) + 12) {
                         this._sendDesktop('files');
                         this._dragTimer = 0;
                         return GLib.SOURCE_REMOVE;
@@ -177,18 +185,25 @@ export default class Island extends Extension {
         const [w, h, radius] = size.split(',').map(Number);
         const actor = this._window?.get_compositor_private();
         const parent = actor?.get_parent();
-        if (!parent || !this._allowed() || this._settings.theme !== 'glass' ||
+        const liquid = this._settings.theme === 'liquid';
+        const blur = liquid ? Math.min(48, Math.max(0, this._settings.liquidBlur ?? 22)) : 24;
+        if (!parent || !this._allowed() || (!liquid && this._settings.theme !== 'glass') || !blur ||
             !(w >= 120 && w <= 832 && h > 40 && h <= 384)) {
             this._blur?.destroy();
             this._blur = null;
+            this._blurEffect = null;
             return;
         }
         if (!this._blur) {
             const backdrop = new St.Widget({reactive: false});
-            backdrop.add_effect(new Shell.BlurEffect({mode: Shell.BlurMode.BACKGROUND, radius: 24, brightness: 0.74}));
+            this._blurEffect = new Shell.BlurEffect({mode: Shell.BlurMode.BACKGROUND});
+            backdrop.add_effect(this._blurEffect);
             parent.insert_child_below(backdrop, actor);
             this._blur = backdrop;
         }
+        this._blurEffect.radius = blur;
+        this._blurEffect.brightness = !liquid ? 0.74 :
+            this._settings.liquidTone === 'airy' ? 0.92 : this._settings.liquidTone === 'ink' ? 0.48 : 0.72;
         const rect = this._window.get_frame_rect();
         const inset = Number.isFinite(radius) ? Math.max(0, Math.min(64, radius)) :
             Math.ceil(this._settings.radius * this._settings.scale);
@@ -202,6 +217,11 @@ export default class Island extends Extension {
         if (!this._desktop)
             return;
         const locked = Main.sessionMode.isLocked || Main.sessionMode.isGreeter;
+        const suspended = locked || this._sharing.size > 0;
+        if (this._audioSuspended !== suspended) {
+            this._audioSuspended = suspended;
+            this._sendDesktop('audio-suspended', suspended ? '1' : '0');
+        }
         const paused = sharing || locked;
         this._syncUsage(paused);
         if (this._desktop.paused !== paused) {
@@ -263,6 +283,8 @@ export default class Island extends Extension {
                 win.get_gtk_application_id() ?? win.get_wm_class() : '';
         };
         this._desktop = new Desktop((...args) => this._sendDesktop(...args), () => this._allowed(), {
+            appSystem: Shell.AppSystem.get_default(), favorites: global.settings,
+            saveLauncher: value => saveConfig({launcherApps: value}),
             selection: global.display.get_selection?.(), selectionType: St.ClipboardType.CLIPBOARD,
             clipboard, appId, mixer: getMixerControl(), calendar: () => Main.panel.statusArea.dateMenu.menu.open(),
             canAlert: () => new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'}).get_boolean('show-banners'),
@@ -283,6 +305,8 @@ export default class Island extends Extension {
                 for (const job of this._usageJobs.values())
                     job.query();
             }
+        } else if (kind === 'unread') {
+            this._clock.unread(arg);
         } else if (kind === 'art-accent') {
             this._clock.setArtAccent(arg);
         } else if (kind === 'progress') {
@@ -332,16 +356,24 @@ export default class Island extends Extension {
             this._releaseShortcut();
         }
         if (this._owner) {
+            if (changed('followMode', 'connector')) {
+                this._cancelFollow();
+                const mode = settings.followMode;
+                this._followed = mode === 'pointer' ? this._underPointer(...global.get_pointer()) :
+                    mode === 'window' ? this._windowMonitor(global.display.focus_window) : null;
+            }
             this._clock.configure(this._monitor()?.index === Main.layoutManager.primaryIndex, settings);
             this._sendConfig();
-            if (changed('clipboard', 'clipExclude', 'clipMinutes', 'progress', 'screenshots', 'screenshotDir',
+            if (changed('launcherApps', 'launcherRank', 'clipboard', 'clipExclude', 'clipMinutes', 'progress', 'screenshots', 'screenshotDir',
                 'calendar', 'calendarFile', 'bluetooth', 'focusQuiet', 'language'))
                 this._desktop?.configure(settings);
             this._privacy();
-            if (changed('connector', 'layout', 'privacy', 'banners', 'blockApps', 'sharePrivacy', 'history'))
+            if (changed('connector', 'followMode', 'layout', 'privacy', 'banners', 'blockApps', 'sharePrivacy', 'history'))
                 this._position();
-            else if (old.theme === 'glass' && settings.theme !== old.theme)
-                this._glass('');
+            else if (changed('magnet', 'clockHover', 'animate', 'lightMotion'))
+                this._watchPointer();
+            if (changed('theme', 'liquidTone', 'liquidBlur') && this._glassSize)
+                this._glass(this._glassSize);
         }
     }
 
@@ -368,8 +400,88 @@ export default class Island extends Extension {
     }
 
     _monitor() {
+        if (this._followed && Main.layoutManager.monitors.includes(this._followed))
+            return this._followed;
         return selectMonitor(Main.layoutManager.monitors, Main.layoutManager.primaryMonitor,
             this._settings.connector, name => global.backend.get_monitor_manager().get_monitor_for_connector(name));
+    }
+
+    _underPointer(x, y) {
+        return Main.layoutManager.monitors.find(m => x >= m.x && x < m.x + m.width &&
+            y >= m.y && y < m.y + m.height);
+    }
+
+    _windowMonitor(win) {
+        if (!win || win === this._window || this._client?.owns_window(win))
+            return null;
+        return Main.layoutManager.monitors[win.get_monitor()] ?? null;
+    }
+
+    _followWindow(win) {
+        if (this._owner && this._settings.followMode === 'window')
+            this._moveTo(this._windowMonitor(win));
+    }
+
+    _moveTo(m) {
+        if (!m || m === this._monitor())
+            return;
+        const allowed = this._allowed();
+        this._followed = m;
+        this._clock.configure(m.index === Main.layoutManager.primaryIndex, this._settings);
+        this._sendConfig();
+        this._position(false);
+        // Re-sending banner state while moving would restart the active notification.
+        if (allowed !== this._allowed())
+            this._sync();
+        else
+            this._watchPointer();
+    }
+
+    _cancelFollow() {
+        if (this._followDelay)
+            GLib.source_remove(this._followDelay);
+        this._followDelay = 0;
+        this._candidate = null;
+    }
+
+    _pointer(x, y) {
+        if (this._settings.followMode === 'pointer') {
+            const target = this._underPointer(x, y);
+            if (target !== this._candidate) {
+                this._cancelFollow();
+                if (target && target !== this._monitor()) {
+                    this._candidate = target;
+                    this._followDelay = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 185, () => {
+                        this._candidate = null;
+                        this._followDelay = 0;
+                        if (this._underPointer(...global.get_pointer()) === target)
+                            this._moveTo(target);
+                        return GLib.SOURCE_REMOVE;
+                    });
+                }
+            }
+        }
+        this._clock.approach(x, y);
+    }
+
+    _watchPointer() {
+        if (!this._owner)
+            return;
+        const active = !this._overview && !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter;
+        this._clock.visible(this._allowed() && !Main.messageTray.visible && !this._banners.sharing);
+        // Shell's shared watcher automatically sleeps while idle. Continue watching
+        // across a fullscreen display so moving back to a free screen can reveal us.
+        const follow = active && this._settings.followMode === 'pointer' && Main.layoutManager.monitors.length > 1;
+        if (!follow)
+            this._cancelFollow();
+        const interval = this._clock.magnetic ? 40 : follow ? 80 : 0;
+        if (this._watchInterval === interval)
+            return;
+        this._pointerWatch?.remove();
+        this._watchInterval = interval;
+        this._pointerWatch = interval ? getPointerWatcher().addWatch(interval, (x, y) => this._pointer(x, y)) : null;
+        if (interval)
+            this._pointer(...global.get_pointer());
     }
 
     _attach(win) {
@@ -471,6 +583,7 @@ export default class Island extends Extension {
             }
             if (!this._process || !this._client.owns_window(win))
                 this._previous = win;
+            this._followWindow(win);
         } else if (!this._keyboard && this._previous?.get_compositor_private() &&
                    this._previous.showing_on_its_workspace()) {
             this._previous.focus(global.get_current_time());
@@ -488,6 +601,7 @@ export default class Island extends Extension {
             return;
         this._privacy();
         const allowed = this._allowed();
+        this._watchPointer();
         if (!allowed || Main.messageTray.visible) {
             this._glass('');
             this._clock.progress('');
@@ -498,7 +612,14 @@ export default class Island extends Extension {
     }
 
     _detach() {
+        this._audioSuspended = undefined;
         this._lastConfig = null;
+        this._cancelFollow();
+        this._pointerWatch?.remove();
+        this._pointerWatch = null;
+        this._watchInterval = 0;
+        this._followed = null;
+        this._clock.unread('');
         this._syncUsage(true);
         this._desktop?.destroy();
         this._glass('');

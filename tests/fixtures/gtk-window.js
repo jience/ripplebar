@@ -17,10 +17,18 @@ const language = [...walk(window)].find(w => w instanceof Adw.ComboRow && w.titl
 if (!language)
     throw new Error('Language selector missing');
 const rows = [...walk(window)];
-const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 10);
-if (order.length !== 10)
-    throw new Error('Expected ten navigation rows');
+const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 11);
+if (order.length !== 11)
+    throw new Error('Expected eleven navigation rows');
 const picture = rows.find(w => w instanceof Gtk.Picture && w.name === 'island-preview');
+const apps = rows.filter(w => w instanceof Adw.ComboRow && /^App [1-6]$/.test(w.title));
+if (apps.length !== 6 || !apps.every(w => w.enable_search))
+    throw new Error('Launcher selectors missing');
+const theme = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Theme');
+const finish = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Glass finish');
+theme.selected = theme.model.get_n_items()-1;
+if (!finish.visible || loadConfig().theme !== 'liquid')
+    throw new Error('Liquid theme controls did not appear');
 if (!picture || !rows.some(w => w instanceof Adw.ExpanderRow))
     throw new Error('Preview or expandable groups missing');
 const preset = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Expanded preset');

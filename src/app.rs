@@ -16,6 +16,7 @@ use std::{
 mod desktop;
 mod events;
 mod regions;
+mod reminders;
 mod startup;
 pub use startup::launch;
 
@@ -35,6 +36,7 @@ pub fn now() -> f64 {
 
 struct Press {
     start: f64,
+    start_y: f64,
     hit: Hit,
     owner: String,
     track_id: String,
@@ -133,6 +135,10 @@ pub struct App {
     press: Option<Press>,
     last_track: Option<Track>,
     region: regions::InputRegion,
+    spectrum: crate::spectrum::Spectrum,
+    audio_blocked: bool,
+    sent_light: Option<Client>,
+    native_chat: Option<(u32, Client)>,
     ack: Option<u32>,
     indicator_ack: Option<u32>,
     indicator_timer: u32,
@@ -143,9 +149,12 @@ pub struct App {
 impl App {
     fn over_notification(&self) -> bool {
         self.mode == Mode::Notice
-            && self
-                .pointer_coords()
-                .is_some_and(|(x, y)| matches!(self.hit(x, y), Some(Hit::Open(_))))
+            && self.pointer_coords().is_some_and(|(x, y)| {
+                matches!(
+                    self.hit(x, y),
+                    Some(Hit::Open(_) | Hit::Tool(Action::Later(..)))
+                )
+            })
     }
     pub fn clock_hover(&mut self, inside: bool, dx: f64) {
         self.ui.clock_hover(
@@ -172,6 +181,7 @@ impl App {
                 if let Some(t) = self.ui.track(now()).filter(|t| t.can_pause) {
                     let p = Press {
                         start: CX,
+                        start_y: 0.,
                         hit: Hit::Toggle,
                         owner: t.owner.clone(),
                         track_id: t.id.clone(),
@@ -185,10 +195,12 @@ impl App {
                 Some(self.tools.hub.default_panel())
             }),
             "files" => self.panel(Some(Panel::Files)),
+            "inbox" => self.panel(Some(Panel::Inbox)),
             "monitor" => self.panel(Some(Panel::Monitor)),
             "focus" => self.panel(Some(Panel::Focus)),
             "open" => {
                 if let Some(client) = self.ui.chat_badge {
+                    self.clear_light(client);
                     self.chat.dismiss(client, now());
                     self.refresh_chat();
                     bus::open_chat(self.conn, client, self.chat.watch(client).item.as_ref());
@@ -277,7 +289,7 @@ impl App {
     fn send_progress(&self) {
         if !matches!(
             self.tools.hub.style.theme,
-            crate::hub::Theme::Adaptive | crate::hub::Theme::Vinyl
+            crate::hub::Theme::Adaptive | crate::hub::Theme::Vinyl | crate::hub::Theme::Liquid
         ) || !self
             .header
             .as_ref()
@@ -298,6 +310,9 @@ impl App {
     }
 
     pub fn panel(&mut self, panel: Option<Panel>) {
+        self.ui.pinned = None;
+        self.spectrum.stop();
+        self.tools.hub.style.spectrum = None;
         self.navigate(panel);
         self.ui.ai_alert = None;
         if matches!(panel, Some(Panel::Usage | Panel::Detail(_))) {
@@ -380,6 +395,7 @@ impl App {
         }
         let surface = prefs.surface();
         if surface != self.ui.prefs.surface() {
+            self.tools.launcher.drag = None;
             self.press = None;
             self.ui.drag = None;
             unsafe { gtk_window_set_default_size(self.window, surface.width, surface.height) };
@@ -407,6 +423,17 @@ impl App {
         if !self.ui.prefs.tray {
             return;
         }
+        match event {
+            Event::Count(n) if n > 0 => {
+                let count = n.min(u32::MAX as i64) as u32;
+                if count != self.chat.watch(client).unread_count() && chat::banners_allowed(client)
+                {
+                    self.mark_unread(client, count);
+                }
+            }
+            Event::Clear | Event::Count(_) => self.clear_light(client),
+            _ => {}
+        }
         if let Some(path) = path {
             if event == Event::Overlay {
                 bus::check_overlay(self.conn, owner, path, false);
@@ -428,6 +455,11 @@ impl App {
             .as_ref()
             .and_then(Notice::client)
             .or(self.ui.chat_badge)
+            .or_else(|| {
+                self.ui
+                    .badge()
+                    .filter(|_| self.mode == Mode::ChatBadge && self.ui.notice.is_none())
+            })
     }
 
     fn stop_chat_timer(&mut self) {
@@ -488,6 +520,7 @@ impl App {
         if let Some(hint) = hint {
             let client = match hint {
                 Hint::Full(client) => {
+                    self.mark_unread(client, self.chat.watch(client).unread_count());
                     self.ui.reset();
                     self.stop_timer();
                     self.ui.indicator = None;
@@ -538,7 +571,16 @@ impl App {
         self.wake();
     }
     pub fn sync(&mut self, serial: u32, allowed: bool, notice: Option<Notice>) {
+        if self.tools.hub.reminders.showing_until.is_some() {
+            if allowed && notice.is_none() && self.ui.allowed {
+                return;
+            }
+            self.tools.hub.reminders.showing_until = None;
+        }
         if !allowed {
+            self.spectrum.stop();
+            self.tools.hub.style.spectrum = None;
+            self.ui.pinned = None;
             self.finish_keyboard();
             self.tools.hub.style.previous_cover = None;
             self.tools.hub.style.previous_panel = None;
@@ -548,6 +590,7 @@ impl App {
         if allowed && self.ui.allowed && notice.is_none() && self.chat_client().is_some() {
             return;
         }
+        self.native_chat = None;
         self.stop_chat_timer();
         if !allowed {
             self.chat.block();
@@ -562,6 +605,8 @@ impl App {
         }
         self.connected = true;
         self.ui.allowed = allowed;
+        self.update_light();
+        self.tools.launcher.drag = None;
         self.press = None;
         self.ui.reset();
         self.icon = notice
@@ -596,6 +641,7 @@ impl App {
         let old_layout = self.ui.motion.shape.layout;
         let (mode, keep) = self.ui.update_view(at, self.animate, Some(&self.tools.hub));
         if old_layout != self.ui.motion.shape.layout || mode != self.mode {
+            self.tools.launcher.drag = None;
             self.press = None;
             self.ui.drag = None;
         }
@@ -622,7 +668,25 @@ impl App {
             .pointer_coords()
             .and_then(|(x, y)| self.hit(x, y))
             .filter(|h| !matches!(h, Hit::Seek(_)));
+        let pointer = self.pointer_coords();
+        let wants_audio = self.ui.allowed
+            && !self.audio_blocked
+            && !self.tools.hub.sharing
+            && mode == Mode::Expanded
+            && self.ui.motion.shape.layout == Layout::Spectrum
+            && self.ui.track(at).is_some_and(|t| t.playing);
+        let levels = self
+            .spectrum
+            .update(wants_audio && self.ui.demo.is_none(), at);
         let style = &mut self.tools.hub.style;
+        style.spectrum = if wants_audio && self.ui.demo.is_some() {
+            Some(crate::spectrum::demo(at))
+        } else {
+            levels
+        };
+        style.light_point = pointer;
+        style.hover_panel = self.ui.panel.is_none() && matches!(mode, Mode::Panel(_));
+        style.pinned = self.ui.pinned.is_some();
         if style.hovered != hover {
             style.hovered = hover;
             style.hover_at = at;
@@ -674,7 +738,10 @@ impl App {
         }
         let shape = self.ui.motion.shape;
         let projection = self.projection();
-        let glass = self.tools.hub.style.theme == crate::hub::Theme::Glass;
+        let glass = matches!(
+            self.tools.hub.style.theme,
+            crate::hub::Theme::Glass | crate::hub::Theme::Liquid
+        );
         if let Some(bounds) = self.region.update(shape, projection, glass) {
             bus::desktop(self.conn, "glass", &bounds);
         }
@@ -699,7 +766,7 @@ impl App {
             track: self.last_track.as_ref(),
             cover: self.cover.image.as_ref(),
             notice: self.ui.notice.as_ref(),
-            chat_badge: self.ui.chat_badge.filter(|_| self.mode == Mode::ChatBadge),
+            chat_badge: self.ui.badge().filter(|_| self.mode == Mode::ChatBadge),
             indicator: self.ui.indicator.as_ref(),
             icon: self.icon.as_ref(),
             time: now(),
@@ -728,6 +795,12 @@ impl App {
         }
     }
     fn act(&mut self, p: Press, action: Hit) {
+        if let Hit::Tool(Action::Later(serial, minutes)) = action {
+            if self.mode == Mode::Notice {
+                self.defer_notice(serial, minutes);
+            }
+            return;
+        }
         if let Hit::Companion(side) = action {
             if !self.ui.allowed || !matches!(self.ui.motion.shape.layout, Layout::Pair(_)) {
                 return;
@@ -765,6 +838,34 @@ impl App {
                 return;
             }
             match action {
+                Action::Hold if self.mode == Mode::Expanded => {
+                    if self.ui.track(now()).is_some_and(|t| t.owner == p.owner) {
+                        self.ui.toggle_pin(now());
+                        self.wake();
+                    }
+                }
+                Action::Hold => {
+                    if let Mode::Panel(panel) = self.mode {
+                        self.panel(Some(panel));
+                    }
+                }
+                Action::Shuffle | Action::Repeat if self.mode == Mode::Expanded => {
+                    if let Some(demo) = self.ui.demo.as_mut() {
+                        if action == Action::Shuffle {
+                            demo.shuffle = Some(!demo.shuffle.unwrap_or(false));
+                        } else {
+                            demo.repeat = if demo.repeat == "Track" {
+                                "None"
+                            } else {
+                                "Track"
+                            }
+                            .to_owned();
+                        }
+                        self.wake();
+                    } else if self.ui.track(now()).is_some_and(|t| t.owner == p.owner) {
+                        bus::media_option(self, usize::from(action == Action::Repeat));
+                    }
+                }
                 Action::Select(panel) => self.panel(Some(panel)),
                 Action::Close => self.panel(None),
                 Action::Settings => bus::send(self.conn, c"Preferences", 0),
@@ -781,7 +882,29 @@ impl App {
             return;
         }
         if let Hit::Open(serial) = action {
-            if let Some(client) = self.chat_client().filter(|c| serial == c.serial()) {
+            if serial == crate::reminders::REPLAY
+                && self.ui.notice.as_ref().is_some_and(|n| n.serial == serial)
+            {
+                self.open_replay();
+                return;
+            }
+            let tray = self.chat_client().filter(|c| serial == c.serial());
+            if let Some(c) = tray
+                .or_else(|| {
+                    self.native_chat
+                        .filter(|(s, _)| *s == serial)
+                        .map(|(_, c)| c)
+                })
+                .or_else(|| {
+                    self.ui
+                        .notice
+                        .as_ref()
+                        .and_then(|n| Client::from_icon(&n.icon))
+                })
+            {
+                self.clear_light(c);
+            }
+            if let Some(client) = tray {
                 self.chat.dismiss(client, now());
                 self.refresh_chat();
                 bus::open_chat(self.conn, client, self.chat.watch(client).item.as_ref());

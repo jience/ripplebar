@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const TABS: [Panel; 10] = [
+pub const TABS: [Panel; 11] = [
     Panel::Files,
     Panel::Focus,
     Panel::Inbox,
@@ -23,6 +23,7 @@ pub const TABS: [Panel; 10] = [
     Panel::Usage,
     Panel::Devices,
     Panel::Transfers,
+    Panel::Launcher,
 ];
 impl Panel {
     pub fn tab_label(self) -> &'static str {
@@ -37,6 +38,7 @@ impl Panel {
             Self::Usage | Self::Detail(_) => "AI",
             Self::Devices => "设备",
             Self::Transfers => "传输",
+            Self::Launcher => "启动",
         })
     }
     pub fn key(self) -> &'static str {
@@ -51,6 +53,7 @@ impl Panel {
             Self::Usage | Self::Detail(_) => "ai",
             Self::Devices => "devices",
             Self::Transfers => "transfers",
+            Self::Launcher => "launcher",
         }
     }
     pub fn parse(key: &str) -> Option<Self> {
@@ -68,6 +71,7 @@ impl Panel {
             Self::Usage | Self::Detail(_) => "AI 用量",
             Self::Devices => "音频设备",
             Self::Transfers => "传输",
+            Self::Launcher => "快捷启动器",
         })
     }
 }
@@ -255,6 +259,7 @@ impl Feed {
 pub enum Theme {
     Black,
     Glass,
+    Liquid,
     Aura,
     #[default]
     Adaptive,
@@ -266,6 +271,7 @@ impl Theme {
         match name {
             "black" => Self::Black,
             "glass" => Self::Glass,
+            "liquid" => Self::Liquid,
             "aura" => Self::Aura,
             "vinyl" => Self::Vinyl,
             _ => Self::Adaptive,
@@ -323,6 +329,13 @@ impl Accent {
 
 #[derive(Default)]
 pub struct Style {
+    pub spectrum: Option<[f64; 32]>,
+    pub spectrum_style: String,
+    pub spectrum_enabled: bool,
+    pub liquid_tone: String,
+    pub light_point: Option<(f64, f64)>,
+    pub pinned: bool,
+    pub hover_panel: bool,
     pub theme: Theme,
     pub accent: Accent,
     pub previous_cover: Option<Art>,
@@ -350,6 +363,7 @@ pub struct Hub {
     pub focus: Focus,
     pub clips: Feed,
     pub inbox: Feed,
+    pub reminders: crate::reminders::Reminders,
     pub devices: Feed,
     pub agenda: Feed,
     pub transfers: Feed,
@@ -403,6 +417,7 @@ impl Default for Hub {
             focus,
             clips: Feed::default(),
             inbox: Feed::default(),
+            reminders: Default::default(),
             devices: Feed::default(),
             agenda: Feed::default(),
             transfers: Feed::default(),
@@ -552,6 +567,14 @@ impl Hub {
         }
     }
     pub fn hit(&self, p: Panel, x: f64, y: f64) -> Option<Action> {
+        if p == Panel::Inbox && (42. ..68.).contains(&y) {
+            if self.reminders.latest().is_some() && (170. ..270.).contains(&x) {
+                return Some(Action::ClearUnread);
+            }
+            if self.reminders.next().is_some() && (270. ..434.).contains(&x) {
+                return Some(Action::CancelReminder);
+            }
+        }
         if p == Panel::Monitor || !(82. ..430.).contains(&x) {
             return None;
         }

@@ -5,11 +5,25 @@ import vm from 'node:vm';
 
 const display = {get_monitor_in_fullscreen: () => false};
 const layout = {primaryIndex: 1, panelBox: {height: 32}};
-const main = {layoutManager: layout, sessionMode: {}};
+const main = {layoutManager: layout, sessionMode: {}, messageTray:{visible:false}};
+const watches = new Set();
+const pointer = {
+    addWatch(interval, callback) {
+        const watch = {interval, callback, remove() { watches.delete(watch); }};
+        watches.add(watch);
+        return watch;
+    },
+};
+let xy = [5, 50];
 const timers = new Map(), launches = [];
 let serial = 0;
 const GLib = {
     FileTest: {IS_EXECUTABLE: 1}, file_test: () => true, SOURCE_CONTINUE: true,
+    timeout_add(_, ms, fn) {
+        assert.equal(ms, 185);
+        timers.set(++serial, fn);
+        return serial;
+    },
     timeout_add_seconds(_, seconds, fn) {
         assert.equal(seconds, 300);
         timers.set(++serial, fn);
@@ -34,11 +48,11 @@ class Widget {
     constructor(opts) {Object.assign(this,opts);backdrop=this;}
     set_size(w,h) {this.size=[w,h];}
     set_position(x,y) {this.position=[x,y];}
-    add_effect() {}
+    add_effect(effect) {this.effect=effect;}
     destroy() {this.gone=true;}
 }
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
-    './config.js': {defaults:{},loadConfig(){},selectMonitor(){},watchConfig(){},
+    './config.js': {defaults:{},loadConfig(){},saveConfig(){},selectMonitor(_monitors,primary){return primary;},watchConfig(){},
         packet(settings) {
             const key=JSON.stringify(settings);
             return {key, equal: other=>other.key===key};
@@ -46,8 +60,9 @@ const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},
         displaySettings:s=>s,effectiveTheme:s=>s.theme},
     './system.js': {SystemEvents:class{}},'./i18n.js':{translator(){}},
     'gi://Shell':{default:shell},'gi://St':{default:{Widget}},
-    'gi://GLib':{default:GLib},'gi://Gio':{default:Gio}};
-const context = vm.createContext({global:{display,get_current_time:()=>1}});
+    'gi://GLib':{default:GLib},'gi://Gio':{default:Gio},
+    'resource:///org/gnome/shell/ui/pointerWatcher.js':{getPointerWatcher:()=>pointer}};
+const context = vm.createContext({global:{display,get_current_time:()=>1,get_pointer:()=>xy}});
 const mod = new vm.SourceTextModule(readFileSync(new URL('../extension/extension.js',import.meta.url),'utf8'),{context});
 await mod.link(async spec=>{
     const values=stub[spec]??(spec.startsWith('gi://')?{default:{}}:
@@ -82,6 +97,17 @@ island._position(false);
 island._action('glass','627,362,45');
 assert.deepEqual(backdrop.size,[537,360]);
 assert.equal(backdrop.position[0],rect.x+Math.round((832-627)/2)+45);
+island._settings.theme='liquid';
+island._settings.liquidBlur=48;
+island._settings.liquidTone='airy';
+island._action('glass','627,362,45');
+assert.equal(backdrop.effect.radius,48);
+assert.equal(backdrop.effect.brightness,0.92);
+island._settings.liquidBlur=0;
+island._action('glass','627,362,45');
+assert.ok(backdrop.gone);
+island._settings.theme='glass';
+island._action('glass','627,362,45');
 monitor={index:0,x:-700,y:0,width:700};
 anchor=null;
 island._position(false);
@@ -152,3 +178,116 @@ assert.deepEqual([repositions,packets,desktopChanges],[1,2,1]);
 config._applyConfig({...base,scale:1.4,privacy:true,calendar:true});
 assert.deepEqual([repositions,packets,desktopChanges],[2,3,2]);
 console.log('Visual-only settings preserve desktop state and identical packets are skipped');
+
+const follower=new mod.namespace.default();
+const left={index:0,x:-1400,y:-180,width:1400,height:920};
+const right={index:1,x:0,y:0,width:1920,height:1080};
+Object.assign(layout,{primaryIndex:1,primaryMonitor:right,monitors:[left,right]});
+let fsIndex=-1;
+display.get_monitor_in_fullscreen=i=>fsIndex===i;
+const trackedRect={width:614,x:0,y:0};
+const mapped=[];
+let light,requested;
+const surface={
+    get_compositor_private:()=>null,
+    get_frame_rect:()=>trackedRect,
+    move_frame:(_,x,y)=>Object.assign(trackedRect,{x,y}),
+    disconnect(){},
+};
+Object.assign(follower,{
+    _owner:':test',_settings:base,_window:surface,_usageJobs:new Map(),
+    _banners:{sync(v){mapped.push(v);},restore(){}},_events:{cancel(){}},
+    _clock:{
+        configure(v){this.enabled=v;}, center(){return this.enabled?950:null;},
+        visible(v){this.shown=v;}, approach(){}, unread(v){light=v;},progress(){},cancel(){},
+    },
+    _interface:{get_string:()=> 'default'}, _bus:{emit_signal(){}},
+    _desktop:{configure(){},command(k,v){requested=[k,v];},destroy(){}},
+    _client:{owns_window:win=>win.private},_process:{},_privacy(){},
+});
+const mode=m=>follower._applyConfig({...base,followMode:m});
+const point=(x,y)=>{
+    xy=[x,y];
+    for (const w of [...watches])
+        w.callback(x,y);
+};
+const settle=()=>{
+    const id=follower._followDelay;
+    const fn=timers.get(id);
+    assert.ok(fn);
+    timers.delete(id);
+    fn();
+};
+mode('pointer');
+assert.equal(follower._monitor(),right);
+assert.equal(watches.size,1);
+point(-35,100);
+const dwell=follower._followDelay;
+point(-150,50);
+assert.equal(follower._followDelay,dwell,'dwell applies to a monitor, not an exact pixel');
+point(10,55);
+assert.equal(timers.size,0,'brief crossings do not move the island');
+point(-10,900);
+assert.equal(timers.size,0,'ignore gaps outside the logical monitors');
+point(-100,-50);
+settle();
+assert.equal(follower._monitor(),left);
+assert.equal(follower._clock.enabled,false);
+assert.deepEqual([trackedRect.x+307,trackedRect.y],[-700,-180]);
+point(100,30);
+settle();
+assert.deepEqual([trackedRect.x+307,trackedRect.y],[950,32]);
+assert.equal(follower._clock.enabled,true);
+fsIndex=0;
+point(-50,70);
+settle();
+assert.equal(mapped.at(-1),false);
+assert.equal(watches.size,1,'follow can exit fullscreen monitor');
+point(90,30);
+settle();
+assert.equal(mapped.at(-1),true);
+point(-55,250);
+main.sessionMode.isLocked=true;
+follower._sync();
+assert.equal(timers.size,0);
+assert.equal(watches.size,0);
+assert.equal(follower._clock.shown,false);
+main.sessionMode.isLocked=false;
+fsIndex=-1;
+follower._sync();
+assert.equal(timers.size,1);
+mode('window');
+assert.equal(timers.size,0);
+assert.equal(watches.size,0);
+let active=0;
+const other={get_monitor:()=>active};
+display.focus_window=other;
+follower._focus();
+assert.equal(follower._monitor(),left);
+follower._followWindow(surface);
+follower._followWindow({private:true,get_monitor:()=>1});
+assert.equal(follower._monitor(),left,'ignore all own windows');
+active=1;
+follower._followWindow(other);
+assert.equal(follower._monitor(),right);
+active=0;
+follower._followWindow(other);
+layout.monitors=[right];
+assert.equal(follower._monitor(),right,'unplug falls back to primary');
+layout.monitors=[left,right];
+mode('fixed');
+follower._followWindow(other);
+assert.equal(follower._monitor(),right);
+follower._action('unread','wechat');
+assert.equal(light,'wechat');
+follower._action('launch','slot');
+assert.deepEqual(requested,['launch','slot']);
+follower._action('launcher-order','3,2,1');
+assert.deepEqual(requested,['launcher-order','3,2,1']);
+mode('pointer');
+point(12,10);
+follower._detach();
+assert.equal(light,'');
+assert.equal(timers.size,0);
+assert.equal(watches.size,0);
+console.log('Pointer dwell, active window, fullscreen, hot unplug, launcher routing and teardown passed');

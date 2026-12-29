@@ -6,11 +6,14 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const colors = {ripple: '#65d9ff', aurora: '#74f8d0', sparks: '#ffad58', jelly: '#dd89ff'};
+const magnets = {soft: 0.6, normal: 1, strong: 1.4};
+const lights = {wechat: '#42e589', dingtalk: '#53b8ff'};
 
 export class Clock {
     constructor(send, reposition, sync) {
         this._send = send;
         this._signals = [];
+        this._visible = true;
         this._kind = '';
         this._menu = Main.panel.statusArea.dateMenu;
         this._label = this._menu?._clockDisplay;
@@ -38,6 +41,7 @@ export class Clock {
                 reposition();
                 if (this._progress)
                     this.progress(this._fraction);
+                this._syncUnread();
                 return GLib.SOURCE_REMOVE;
             });
         };
@@ -79,20 +83,169 @@ export class Clock {
             this.update('', '');
         else if (this._left && ['theme','animate','lightMotion','accentColor','colorMode'].some(key => old[key] !== settings[key]))
             this.update(this._kind, this._value);
+        if (!this.magnetic)
+            this._stopMagnet();
+        this._syncUnread();
+    }
+
+    get magnetic() {
+        const s = this._settings;
+        return this.enabled && this._visible && s.clockHover && Object.hasOwn(magnets, s.magnet) &&
+            s.animate && !s.lightMotion && St.Settings.get().enable_animations;
+    }
+
+    visible(value) {
+        this._visible = !!value;
+        if (!this.magnetic)
+            this._stopMagnet();
+        this._syncUnread();
+    }
+
+    // Only the visual halo moves. Neither the calendar hit area nor the clock
+    // label can drift toward a pointer or cause the island to chase itself.
+    approach(x, y) {
+        if (!this.magnetic)
+            return;
+        const center = this.center();
+        if (center === null || this.calendarOpen || Main.overview.visible) {
+            this._stopMagnet();
+            return;
+        }
+        const [, top] = this._menu.get_transformed_position();
+        const [, height] = this._menu.get_transformed_size();
+        const [width] = this._label.get_transformed_size();
+        const strength = magnets[this._settings.magnet];
+        const dx = x - center;
+        const dy = y - top;
+        const distance = Math.hypot(Math.max(0, Math.abs(dx) - width / 2), Math.max(0, dy - height) * 1.4);
+        const pull = dy < 0 ? 0 : Math.max(0, 1 - distance / (110 * strength));
+        // A small activation strip in the panel adds hysteresis without
+        // opening for pointer movement over application title bars below.
+        const near = dy >= 0 && dy < height && (!this._light || x < this._light.x) &&
+            Math.abs(dx) <= width / 2 + 32 * strength + (this._near ? 8 : 0);
+        if (!!this._near !== near) {
+            this._near = near;
+            this._hover();
+        }
+        if (pull === 0) {
+            if (this._attracted) {
+                this._attracted = false;
+                const actor = this._halo;
+                actor.ease({translation_x: 0, scale_x: 1, scale_y: 1, opacity: 0,
+                    duration: 240, mode: Clutter.AnimationMode.EASE_OUT_BACK,
+                    onComplete: () => {
+                        if (this._halo === actor && !this._attracted)
+                            this._stopMagnet();
+                    }});
+            }
+            return;
+        }
+        if (!this._halo) {
+            this._halo = new St.Widget({reactive: false, opacity: 0,
+                style: 'border-radius: 20px; background-color: rgba(113, 228, 243, 0.13); border: 1px solid rgba(155, 237, 255, 0.42);'});
+            this._halo.set_pivot_point(0.5, 0.5);
+            Main.uiGroup.add_child(this._halo);
+        }
+        this._attracted = true;
+        const span = width + (this._inline ? 56 : 20);
+        this._halo.set_position(Math.round(center - span / 2), top + 3);
+        this._halo.set_size(span, Math.max(1, height - 6));
+        const shift = Math.max(-1, Math.min(1, dx / span * 2)) * pull * strength;
+        this._halo.ease({translation_x: 17 * shift, scale_x: 1 + Math.abs(shift) * 0.11,
+            scale_y: 1 + 0.12 * pull * strength, opacity: Math.round(215 * pull),
+            duration: 105, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
+
+    _stopMagnet() {
+        this._attracted = false;
+        this._halo?.destroy();
+        this._halo = null;
+        if (this._near) {
+            this._near = false;
+            if (!this._menu.hover)
+                this._release();
+        }
+    }
+
+    unread(client) {
+        this._unread = Object.hasOwn(lights, client) ? client : '';
+        this._syncUnread();
+    }
+
+    _syncUnread() {
+        const client = this.enabled && this._visible && this._settings.unreadLight !== false &&
+            !this.calendarOpen && this._label.mapped
+            ? this._unread : '';
+        if (this._lightClient !== client) {
+            this._removeLight();
+            if (!client)
+                return;
+            this._lightClient = client;
+            const color = lights[client];
+            const caption = this._settings.translate?.('最近提醒') ?? '最近提醒';
+            this._light = new St.Button({reactive: true, width: 19, height: 19,
+                accessible_name: caption, style: 'padding: 0; background-color: transparent;'});
+            const lamp = new St.Widget({reactive: false, width: 7, height: 7,
+                x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
+                style: 'border-radius: 4px; background-color: ' + color + '; box-shadow: 0px 0px 7px 2px ' + color + ';'});
+            this._light.set_child(lamp);
+            this._light.connect('clicked', () => this._send('ClockAction', new GLib.Variant('(s)', ['inbox'])));
+            Main.uiGroup.add_child(this._light);
+        }
+        if (!client)
+            return;
+        // Sit just beyond the menu rather than reserving space in the centered clock.
+        const [x, y] = this._menu.get_transformed_position();
+        const [width, height] = this._menu.get_transformed_size();
+        this._light.set_position(Math.round(x + width + 2), Math.round(y + (height - 19) / 2));
+        const animate = this._settings.animate && !this._settings.lightMotion && St.Settings.get().enable_animations;
+        if (!animate) {
+            if (this._breath)
+                GLib.source_remove(this._breath);
+            this._breath = 0;
+            this._light.remove_all_transitions();
+            this._light.opacity = 220;
+        } else if (!this._breath) {
+            let dim = false;
+            const pulse = () => {
+                dim = !dim;
+                this._light.ease({opacity: dim ? 90 : 255, duration: 1450, mode: Clutter.AnimationMode.EASE_IN_OUT_SINE});
+                return GLib.SOURCE_CONTINUE;
+            };
+            pulse();
+            this._breath = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, pulse);
+        }
+    }
+
+    _removeLight() {
+        if (this._breath)
+            GLib.source_remove(this._breath);
+        this._breath = 0;
+        this._light?.destroy();
+        this._light = null;
+        this._lightClient = '';
     }
 
     _hover() {
-        if (!this._menu.hover) {
+        if (!this._menu.hover && !this._near) {
             this._release();
             return;
         }
-        if (!this.enabled || !this._settings.clockHover || this.calendarOpen || this._delay || this._over)
+        if (!this.enabled || !this._visible || !this._settings.clockHover || this.calendarOpen || this._delay || this._over)
             return;
         this._delay = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(1, this._settings.hover), () => {
             this._delay = 0;
             const center = this.center();
-            if (center !== null && this._menu.hover && !this.calendarOpen && !Main.overview.visible) {
-                const [x] = global.get_pointer();
+            const [x, y] = global.get_pointer();
+            if (this._near && !this._menu.hover) {
+                // Reject a crossing since the last shared pointer sample.
+                const [, top] = this._menu.get_transformed_position();
+                const [, height] = this._menu.get_transformed_size();
+                const [width] = this._label.get_transformed_size();
+                this._near = y >= top && y < top + height && (!this._light || x < this._light.x) &&
+                    Math.abs(x - center) <= width / 2 + 32 * magnets[this._settings.magnet] + 8;
+            }
+            if (center !== null && this._visible && (this._menu.hover || this._near) && !this.calendarOpen && !Main.overview.visible) {
                 this._over = true;
                 this._send('ClockHover', new GLib.Variant('(bd)', [true, x - center]));
                 this._flash(x);
@@ -175,6 +328,7 @@ export class Clock {
     }
 
     cancel() {
+        this._stopMagnet();
         this._release();
         this._endFlash();
     }
@@ -302,6 +456,7 @@ export class Clock {
     }
 
     destroy() {
+        this._removeLight();
         this.cancel();
         this.progress('');
         if (this._move)

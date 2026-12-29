@@ -20,6 +20,7 @@ pub enum Panel {
     Agenda,
     Transfers,
     Music,
+    Launcher,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +43,13 @@ pub enum Action {
     CopyPath,
     History,
     RefreshUsage,
+    Launch(usize),
+    Hold,
+    Shuffle,
+    Repeat,
+    Later(u32, u8),
+    ClearUnread,
+    CancelReminder,
 }
 #[derive(Default)]
 pub struct Shelf {
@@ -204,6 +212,7 @@ pub struct Tools {
     pub shelf: Shelf,
     pub monitor: Monitor,
     pub usage: crate::usage::Usage,
+    pub launcher: crate::launcher::Launcher,
 }
 impl Tools {
     pub fn hit(&self, panel: Panel, x: f64, y: f64) -> Option<Action> {
@@ -239,6 +248,13 @@ impl Tools {
         }
         if matches!(panel, Panel::Detail(_)) && (144. ..210.).contains(&y) {
             return Some(Action::History);
+        }
+        if panel == Panel::Launcher {
+            if self.launcher.entries.is_empty() {
+                return ((CX - 68. ..CX + 68.).contains(&x) && (132. ..164.).contains(&y))
+                    .then_some(Action::Settings);
+            }
+            return self.launcher.hit(x, y).map(Action::Launch);
         }
         if panel == Panel::Usage {
             if let Some(slot) = self.usage.setup_slot() {

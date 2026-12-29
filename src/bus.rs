@@ -604,8 +604,14 @@ unsafe extern "C" fn signal_received(
             let name = v.child(0).str();
             if name.starts_with(PREFIX) {
                 owner_changed(a, name, v.child(2).str());
-            } else if name.starts_with(':') && v.child(2).str().is_empty() && a.chat.forget(&name) {
-                a.refresh_chat();
+            } else if name.starts_with(':') && v.child(2).str().is_empty() {
+                let client = a.chat.owners.get(&name).copied().flatten();
+                if a.chat.forget(&name) {
+                    if let Some(client) = client {
+                        a.clear_light(client);
+                    }
+                    a.refresh_chat();
+                }
             } else if name == "org.gnome.Shell" {
                 a.sync(0, false, None);
             }
