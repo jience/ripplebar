@@ -446,23 +446,6 @@ impl App {
             || h.idle == "monitor"
             || selected == Some(Panel::Monitor);
     }
-    pub(super) fn extra_motion(&self, t: f64) -> bool {
-        let s = &self.tools.hub.style;
-        self.animate
-            && self.ui.prefs.animate
-            && !s.lite
-            && self.ui.allowed
-            && ((t - s.changed) * s.speed < 0.25
-                || (t - s.cover_at) * s.speed < 0.30
-                || s.hovered.is_some() && (t - s.hover_at) * s.speed < 0.14
-                || s.clicked.is_some_and(|(_, _, a)| t - a < 0.25)
-                || t - s.added < 0.4
-                || self.tools.hub.toast.as_ref().is_some_and(|v| v.3 - t > 3.7)
-                || matches!(self.mode, Mode::ChatBadge) && !self.ui.prefs.inline
-                || self.tools.hub.reminders.latest().is_some()
-                    && self.ui.motion.shape.h > 0.
-                    && !matches!(self.ui.motion.shape.layout, Layout::Pair(_)))
-    }
     pub(super) fn focus_changed(&mut self) {
         let f = &self.tools.hub.focus;
         let _ = hub::save("focus", &format!("{} {}", f.day, f.total));

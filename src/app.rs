@@ -17,6 +17,7 @@ mod desktop;
 mod events;
 mod regions;
 mod reminders;
+mod schedule;
 mod startup;
 pub use startup::launch;
 
@@ -125,6 +126,7 @@ pub struct App {
     pub tools: Tools,
     monitor_timer: u32,
     usage_timer: u32,
+    glow_timer: u32,
     cover: Covers,
     icon: Option<Art>,
     pub mode: Mode,
@@ -748,9 +750,7 @@ impl App {
         unsafe {
             gtk_widget_queue_draw(self.area);
         }
-        let keep = keep || self.extra_motion(at);
-        self.ticking = keep;
-        keep
+        self.schedule_redraw(keep, at)
     }
 
     fn input(&mut self) {
