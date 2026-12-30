@@ -29,6 +29,9 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 
 ## Live GNOME session / 真机测试
 
+- [ ] With two players, choose a paused source, return to automatic selection and quit the chosen app. Switch tracks during a drag. Verify the new track keeps its position and volume. 在两个播放器间切换，选择暂停的来源、恢复自动选择、退出指定播放器。拖动中途切歌，核对新曲目的进度和音量。
+- [ ] Use your own line-timed and word-timed LRC files. Check offset, artist-specific filenames, seeks, pause, screen sharing and reduced motion. 用自己的逐行、逐词 LRC 文件核对偏移、同名歌曲、拖动、暂停、共享及轻量动画。
+- [ ] Compare Particles and Liquid waves in single and paired layouts. Verify changing styles leaves audio capture disabled until explicitly enabled. 检查粒子及液态波浪在单岛与双岛中的效果，确认切换样式不会自动开启采集。
 - [ ] Enable history and send two apps the same test title and body. Repeat one alert, change its body and switch displays. Check that each app has a separate group and only the changed content adds a row. 开启通知回看，在两个应用中触发同名同内容的测试通知。重复发送、更新正文并切换屏幕，确认应用分组互不影响，重绘不增加记录。
 - [ ] Try WeChat and DingTalk with an extended blink, a native banner before and after a blink, and a new alert after clearing. Check that declining badge counts never relight a cleared app. 验证微信与钉钉连续闪烁、系统横幅先后到达、清除后立即收到新消息，角标下降不应重新点亮已清除的应用。
 - [ ] Snooze four alerts, reschedule one on the second page, cancel another, then clear history. Check the remaining queue through Do Not Disturb, lock and protected screen sharing. 安排四条稍后提醒，在第二页改期，取消另一条再清空回看。核对勿扰、锁屏及共享隐私保护后的队列、时间和脱敏内容。

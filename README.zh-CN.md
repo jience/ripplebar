@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-zh.gif" width="888" alt="音乐频谱与专注计时并排显示。新消息在下方展开，点击 10 分钟后，随后悬停时钟，水波再次展开播放器。"><br>
-  <sub>RippleBar v1.8.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
+  <sub>RippleBar v1.9.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
 </p>
 
 ## 日常怎么用
@@ -109,6 +109,21 @@
 
 上传大文件时，选择 **外观 → 空闲显示 → 系统监控**，点摘要查看整机网速。支持的下载和蓝牙任务还可以在「传输」中查看。
 
+### 拖进度找歌词，切换正在控制的播放器
+
+拖动进度条即可预览对应位置的歌词。多个播放器同时开着时，可以选择要控制的那一个。下图使用原创示例文字和模拟播放数据，预览不播放音频。
+
+| 想找刚才听到的那一句 | 音乐和浏览器同时开着？ |
+| :--- | :--- |
+| [![动态歌词按本地文件中的时间标记高亮当前字词](docs/assets/daily/music-lyrics.png)](docs/assets/daily/music-lyrics.png) | [![音乐来源列表和音量控制](docs/assets/daily/music-sources.png)](docs/assets/daily/music-sources.png) |
+| 在 **交互 → 音乐播放** 开启「显示本地 LRC 歌词」。增强 LRC 按字词时间高亮，普通 LRC 根据相邻行时间估算进度。[添加自己的歌词文件](docs/guide.zh-CN.md#本地歌词) | 打开 **更多 → 音乐播放**，点选要控制的播放器。切换时不会自动开始播放，再点一次已选播放器即可恢复自动选择。[音乐快捷键](docs/guide.zh-CN.md#音乐控制) |
+
+在 **交互 → 音乐播放** 开启「实时音乐频谱」，将「频谱样式」设为「粒子」或「液态波浪」，就能看到它们随系统输出的声音变化。
+
+| 粒子 | 液态波浪 |
+| :--- | :--- |
+| [![粒子随不同频段的强度变化](docs/assets/daily/spectrum-particles.png)](docs/assets/daily/spectrum-particles.png) | [![展开的播放器中叠加多层液态波浪](docs/assets/daily/spectrum-liquid.png)](docs/assets/daily/spectrum-liquid.png) |
+
 ### 写作时专注，整理资料时回看剪贴板
 
 | 专注计时 | 剪贴板 |
@@ -173,13 +188,13 @@
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.8.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.8.0/island-notch_1.8.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.8.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.9.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.9.0/island-notch_1.9.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.9.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.8.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.9.0_amd64.deb
 ```
 
-安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.8 版更新](docs/guide.zh-CN.md#18-更新)
+安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.9 版更新](docs/guide.zh-CN.md#19-更新)
 
 <details>
 <summary><strong>想先试用，或只为当前用户安装？展开查看源码方式</strong></summary>
@@ -222,7 +237,7 @@ gnome-extensions prefs island@local
 
 ## 选一种喜欢的展开方式
 
-默认主题是 **自适应**。在 **交互 → 音乐播放** 开启实时频谱，可选渐变柱状、波浪或环形。在 **外观 → 界面语言** 选择简体中文、繁體中文、English、日本語或 한국어。
+默认主题是 **自适应**。在 **交互 → 音乐播放** 开启实时频谱，可选渐变柱状、波浪、环形等样式。在 **外观 → 界面语言** 选择简体中文、繁體中文、English、日本語或 한국어。
 
 在 **外观** 里可以[实时预览场景](docs/assets/daily/appearance.png)、从专辑封面取色、切换明暗主题和保存自定义方案。各显示器可以分别设置展开、收起和通知尺寸。
 
@@ -246,9 +261,9 @@ gnome-extensions prefs island@local
 
 ## 兼容性与隐私
 
-- v1.8.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
+- v1.9.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
-- 在线封面可关闭。时钟旁的音波是装饰动画。可选的实时频谱在播放器展开时分析系统音频输出，不使用麦克风，也不保存音频。
+- 在线封面可关闭，歌词只读取你提供的本地文件。时钟旁的音波是装饰动画。可选的实时频谱在播放器展开时分析系统音频输出，不使用麦克风，也不保存音频。
 - 在线天气会向 Open-Meteo 发送手动搜索的城市名，仅用当前城市的近似坐标查询预报。开启美国 AQI 后会向 Open-Meteo 空气质量服务另发一份相同的坐标。RippleBar 不请求设备定位。
 - 为兼容已有安装，程序命令仍是 `island`，扩展标识仍是 `island@local`。
 

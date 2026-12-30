@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-en.gif" width="888" alt="A music spectrum and focus timer sit side by side. A message arrives below them. The pointer snoozes it for ten minutes, then hovers over the clock to reveal the player again."><br>
-  <sub>RippleBar v1.8.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
+  <sub>RippleBar v1.9.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
 </p>
 
 ## What you can do
@@ -109,6 +109,21 @@ Left-click the time to open the GNOME calendar. If the player pops up too soon, 
 
 Choose **Appearance → Idle display → Monitor** to check system-wide transfer rates. Open Transfers to see supported downloads and Bluetooth jobs.
 
+### Follow the words or switch players
+
+Drag the seek bar to preview a line or switch which player the island controls. These previews use original sample text and simulated playback, with no audio.
+
+| Find the line you missed | Music player and browser open together? |
+| :--- | :--- |
+| [![Synced local lyrics with a timed phrase highlighted](docs/assets/daily/en/music-lyrics.png)](docs/assets/daily/en/music-lyrics.png) | [![Music sources and volume controls](docs/assets/daily/en/music-sources.png)](docs/assets/daily/en/music-sources.png) |
+| Enable **Show local LRC lyrics** under **Interaction → Playback**. RippleBar highlights timed words in enhanced LRC files and estimates progress between lines in plain LRC files. [Add your own file](docs/guide.md#local-lyrics) | Open **More → Playback** and choose a player. Switching changes which app you control without starting playback. Click the selected player again to return to automatic selection. [Music shortcuts](docs/guide.md#music-controls) |
+
+Turn on **Live music spectrum** under **Interaction → Playback**. Choose **Particles** or **Liquid waves** under **Spectrum style** to see the display react to system audio.
+
+| Particles | Liquid waves |
+| :--- | :--- |
+| [![Particles responding to the spectrum bands](docs/assets/daily/en/spectrum-particles.png)](docs/assets/daily/en/spectrum-particles.png) | [![Layered liquid waves in the expanded player](docs/assets/daily/en/spectrum-liquid.png)](docs/assets/daily/en/spectrum-liquid.png) |
+
 ### Focus while writing and collect snippets for later
 
 | Focus timer | Clipboard |
@@ -173,13 +188,13 @@ Enable **Alerts → Notifications → WeChat and DingTalk tray alerts**. When a 
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the [v1.8.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.8.0/island-notch_1.8.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.8.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
+**Ubuntu 24.04 on amd64?** Download the [v1.9.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.9.0/island-notch_1.9.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.9.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.8.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.9.0_amd64.deb
 ```
 
-Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 1.8](docs/guide.md#new-in-18)
+Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 1.9](docs/guide.md#new-in-19)
 
 <details>
 <summary><strong>Prefer a standalone demo or a per-user install? Build from source</strong></summary>
@@ -222,7 +237,7 @@ To try the ripple effect with a sample track after a DEB install, run `island --
 
 ## Make the clock yours
 
-**Adaptive** is the default theme. Turn on the live spectrum under **Interaction → Playback** and choose gradient bars, a wave or a ring. Choose English, 简体中文, 繁體中文, 日本語 or 한국어 under **Appearance → Language**.
+**Adaptive** is the default theme. Turn on the live spectrum under **Interaction → Playback** and choose a style such as gradient bars, a wave or a ring. Choose English, 简体中文, 繁體中文, 日本語 or 한국어 under **Appearance → Language**.
 
 In **Appearance**, [preview a scene](docs/assets/daily/appearance.png), pick colors from the cover, choose separate light and dark themes and save your own presets. Set a different size on each display. [Configure appearance and sizing](docs/guide.md#preferences)
 
@@ -246,9 +261,9 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 ## Compatibility and privacy
 
-- RippleBar v1.8.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
+- RippleBar v1.9.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
-- Online cover art is optional. The clock waveform is decorative. The optional live spectrum analyzes system audio output while the player is expanded. It uses no microphone input and saves no audio.
+- Online cover art is optional. Lyrics come only from your local files. The clock waveform is decorative. The optional live spectrum analyzes system audio output while the player is expanded. It uses no microphone input and saves no audio.
 - Online weather sends your search to Open-Meteo and uses only the selected city’s rounded coordinates for forecasts. Enabling US AQI sends the same coordinates to Open-Meteo’s air quality service. RippleBar never requests device location.
 - The executable is named `island` and the extension ID is `island@local` for compatibility with existing installs.
 

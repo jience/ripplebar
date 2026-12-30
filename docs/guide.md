@@ -40,10 +40,17 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.8.0_amd64.deb
+sudo apt install ./dist/island-notch_1.9.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
+
+## New in 1.9
+
+- **Music sources** · Open **More → Playback** or run `island --music` to choose which player to control. Switching sources leaves playback unchanged. Press **A** on the Playback panel to return to automatic selection. [Music controls and shortcuts](#music-controls)
+- **Volume and seeking** · Drag the volume bar in the expanded Adaptive player or the Playback panel. On the panel, press **J / L** to seek back or forward 10 seconds when supported.
+- **Synced lyrics** · Drag the seek bar to preview your local LRC text. Enhanced files highlight timed words, while plain files estimate progress between lines. [Add local lyrics](#local-lyrics)
+- **Spectrum styles** · Try **Particles** or **Liquid waves** under **Interaction → Playback → Spectrum style**. Use **Appearance → Live preview** to explore the effects with sample data.
 
 ## New in 1.8
 
@@ -92,7 +99,7 @@ RippleBar v1.4.0 adds eight ways to use the island. Open settings with `gnome-ex
 
 ## Try the clock
 
-No music playing? With the extension enabled, start a sample track in the real clock window.
+No music playing? With the extension enabled, preview the player at the clock using sample data. The demo is silent.
 
 ```bash
 target/release/island --demo
@@ -116,7 +123,7 @@ target/release/island --end-demo
 | Click the pin beside the gear | Keep a temporary panel open after moving the pointer away |
 | <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> | Toggle the tools panel even when the island is hidden |
 
-Players must expose MPRIS controls. If several are playing, the most recently started one takes priority. The player stays visible for five seconds after pausing. Seeking requires a duration, a valid track ID and seek support. A disabled control means the player hasn't advertised that action.
+Players must expose MPRIS controls. Automatic selection favors the player that started most recently and keeps the last one visible for five seconds after pausing. Seeking requires a duration, a valid track ID and seek support. A disabled control means the player hasn't advertised that action.
 
 ### Top edge on a secondary display
 
@@ -197,7 +204,7 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 | `island --focus` | Start a 25-minute session or a 5-minute break. Pause, extend or stop at any time. Start the next interval manually. Daily totals use local dates. Do Not Disturb and the completion sound are optional. |
 | `island --clipboard` | Enable under Features. Holds 20 entries up to 8192 characters or 2 MiB per PNG. Click to copy an item back. Stars last until you clear, lock or exit. Other items expire after 15 minutes by default. |
 | `island --inbox` | Open [Inbox](#inbox) to review alerts by app or reschedule individual reminders. History is optional. |
-| `island --music` | Select a player or click it again to use automatic selection. Star a title and artist locally. Click the waveform in the expanded player to open this page. Use the wheel over the player for volume. Shuffle, repeat and volume require player support. Optional lyrics use your own files in `~/.config/island/lyrics/<track title>.lrc`. |
+| `island --music` | Open [Playback](#music-controls) to select a player or star a track locally. The expanded player’s waveform also opens this page. [Local lyrics](#local-lyrics) use your own LRC files. |
 | `island --agenda` | Set a 15-minute reminder or enable a local .ics file using an absolute path. Single events for today and tasks appear here. Click to open a supplied HTTPS meeting link or the system calendar. Task completion is session-only. Recurrences are not expanded. |
 | `island --weather` | Open **More → Weather** for the current temperature, feels-like temperature, humidity, wind and three days of highs, lows and peak precipitation probability. |
 | `island --dashboard` | Open [Dashboard](#dashboard) to see up to four cards at once. |
@@ -207,6 +214,29 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 **Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes a reference, Ctrl+C copies selected paths and Ctrl+Z undoes removal. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
 
 **Privacy** Clipboard, history, screenshot collection, calendar, Bluetooth and transfer monitoring default to off. Use a dedicated screenshot directory because newly created images there can enter the shelf. Clipboard and alert history are memory-only and clear on lock. When Shell reports a new sharing session, the default privacy setting clears both and hides island notification details. Check GNOME’s own banner settings before sharing. Sensitive-format and password manager filters cannot identify every secret. Exclude apps or turn off capture when needed. Pins, favorite titles, focus totals and optional panel memory use the island directory under XDG_STATE_HOME (normally `~/.local/state/island/`). Uninstall retains user data.
+
+### Music controls
+
+Open **More → Playback** or run `island --music`. Select a player to control it. Switching leaves playback in each app unchanged. Click the selected row again to return to automatic selection. Shuffle, repeat, volume and seeking depend on the controls each player exposes over MPRIS.
+
+RippleBar keeps your selection while the player is paused. Automatic selection resumes when it stops or closes, or when you click the selected source name at the top left of Playback.
+
+- **Expanded player** · With multiple sources available, click the source name at the top of the Adaptive player to cycle through them. Scroll over the name or the expanded waveform to switch players. Scroll elsewhere on the player to adjust its volume.
+- **Volume** · Drag the volume bar in the expanded Adaptive player or on the Playback panel. On the panel, scroll over the volume bar to adjust volume. Scrolling elsewhere switches tools.
+- **Keyboard** · Open the panel with **Super+Shift+I** and select Playback. Use `[` and `]` to switch players, **A** for automatic selection, **J / L** to seek back or forward 10 seconds, **H** for shuffle and **R** for repeat. **Space** toggles playback, **N / P** skips to the next or previous track and **+ / −** adjusts volume.
+- **Spectrum** · Turn on **Interaction → Playback → Live music spectrum** and choose **Particles** or **Liquid waves** under **Spectrum style**. The spectrum follows the default system output, which may include other apps. It uses no microphone and saves no audio.
+
+Try **Music sources**, **Synced lyrics** or **Sample spectrum** under **Appearance → Live preview**. These silent previews use sample data and original text. No player or local lyrics file is needed.
+
+### Local lyrics
+
+Turn on **Interaction → Playback → Show local LRC lyrics**. Put your own UTF-8 file in `~/.config/island/lyrics/` or `$XDG_CONFIG_HOME/island/lyrics/` if set. Use the title reported by the player, for example `Sample.lrc`. RippleBar does not fetch lyrics online.
+
+RippleBar looks for `Artist - Title.lrc` first, then `Title.lrc`. Match the artist and title exactly, including spaces around the hyphen. Use a regular file up to 256 KiB. To reload a file after editing, turn local lyrics off and on.
+
+- **Plain LRC** · A line stamp such as `[00:03.50]` starts a line at 3.5 seconds. The soft sweep estimates progress until the next line. Multiple stamps on one line repeat it at each time.
+- **Enhanced LRC** · An inline stamp such as `<00:04.25>` starts the following word or character at that exact time. Drag the seek bar to preview the matching text. Reduced motion keeps timed word highlights and skips the estimated sweep.
+- **Timing** · `[offset:+250]` advances the entire file by 250 milliseconds. `[offset:-250]` delays it by the same amount. Lyrics are hidden while screen sharing with privacy protection.
 
 ### Inbox
 
