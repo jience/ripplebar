@@ -40,10 +40,17 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.7.0_amd64.deb
+sudo apt install ./dist/island-notch_1.8.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
+
+## New in 1.8
+
+- **Inbox** · Open **Inbox** or run `island --inbox`. Choose **By app** to see the latest preview from each app. Select an app to read its alerts in order. [Inbox controls and privacy](#inbox)
+- **Fewer duplicates** · Identical alerts from the same app count once within 10 seconds. A WeChat or DingTalk notification takes priority over a matching tray hint. A falling badge count updates quietly.
+- **Snoozed** · Select any pending reminder to cancel it or set a new delay of 5, 10 or 30 minutes from now. This works even with history off.
+- **Live preview** · Explore **Inbox**, **Snoozed alerts** and **Edit reminder** with sample data under **Appearance → Live preview**.
 
 ## New in 1.7
 
@@ -189,7 +196,7 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 | --- | --- |
 | `island --focus` | Start a 25-minute session or a 5-minute break. Pause, extend or stop at any time. Start the next interval manually. Daily totals use local dates. Do Not Disturb and the completion sound are optional. |
 | `island --clipboard` | Enable under Features. Holds 20 entries up to 8192 characters or 2 MiB per PNG. Click to copy an item back. Stars last until you clear, lock or exit. Other items expire after 15 minutes by default. |
-| `island --inbox` | Enable under Alerts. Keeps up to 30 alerts for 30 minutes by default. Same-title previews group for a minute. Identical previews within 10 seconds count once. Counts refer to alerts received. |
+| `island --inbox` | Open [Inbox](#inbox) to review alerts by app or reschedule individual reminders. History is optional. |
 | `island --music` | Select a player or click it again to use automatic selection. Star a title and artist locally. Click the waveform in the expanded player to open this page. Use the wheel over the player for volume. Shuffle, repeat and volume require player support. Optional lyrics use your own files in `~/.config/island/lyrics/<track title>.lrc`. |
 | `island --agenda` | Set a 15-minute reminder or enable a local .ics file using an absolute path. Single events for today and tasks appear here. Click to open a supplied HTTPS meeting link or the system calendar. Task completion is session-only. Recurrences are not expanded. |
 | `island --weather` | Open **More → Weather** for the current temperature, feels-like temperature, humidity, wind and three days of highs, lows and peak precipitation probability. |
@@ -200,6 +207,20 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 **Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes a reference, Ctrl+C copies selected paths and Ctrl+Z undoes removal. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
 
 **Privacy** Clipboard, history, screenshot collection, calendar, Bluetooth and transfer monitoring default to off. Use a dedicated screenshot directory because newly created images there can enter the shelf. Clipboard and alert history are memory-only and clear on lock. When Shell reports a new sharing session, the default privacy setting clears both and hides island notification details. Check GNOME’s own banner settings before sharing. Sensitive-format and password manager filters cannot identify every secret. Exclude apps or turn off capture when needed. Pins, favorite titles, focus totals and optional panel memory use the island directory under XDG_STATE_HOME (normally `~/.local/state/island/`). Uninstall retains user data.
+
+### Inbox
+
+Open **Inbox** or run `island --inbox`. Use **By app** to catch up on notifications or **Snoozed** to manage upcoming reminders.
+
+- **By app** · Turn on **Alerts → Notifications → Recent notification history** to start collecting alerts. Click an app to review individual previews, newest first. Click a preview to open GNOME’s notification center. ×3 means three entries still in RippleBar’s history. The app tracks its own unread count separately.
+- **Duplicates** · Within 10 seconds, alerts from the same app with identical titles and bodies count once. Different messages with the same title stay separate. A WeChat or DingTalk notification takes priority over a generic tray hint from the same app in that window.
+- **Snoozed** · Choose **5**, **10** or **30 minutes** on an incoming notification. You can manage up to 24 reminders in order of due time even with history off. Select one and choose a new delay starting from now, or **Cancel this reminder**. A due reminder can stay **Pending** during Do Not Disturb.
+- **Clear only what you need** · **Clear indicators** dismisses local unread hints. **Clear group** removes one app’s history and **Clear history** removes all of it. Clearing history keeps reminders. Canceling a reminder keeps history. The original app’s read status stays unchanged.
+- **Keyboard** · After opening the panel with the shortcut, use **↑ / ↓** to select, **Enter** to activate and **PageUp / PageDown** to turn pages. **Esc** goes back one level and closes the panel from **By app**.
+
+History is off by default. It holds up to 30 entries across all apps for 30 minutes by default (adjustable from 1 to 120 minutes). Both history and reminders live in memory only. Locking, sharing with privacy protection or enabling **Hide notification details** clears history and permanently removes titles, bodies and icons from pending reminders. The reminders keep their due times.
+
+To see examples with history off, choose **Inbox**, **Snoozed alerts** or **Edit reminder** under **Appearance → Live preview**.
 
 ### Dashboard
 
@@ -282,9 +303,9 @@ The AI panel, summary or alerts read local totals every five seconds while activ
 
 Regular banners take priority over playback. Click one to invoke its default action. Critical and forced-expanded banners stay with GNOME. Most interactive and persistent notifications do too. WeChat and DingTalk previews can hand control back to the native banner so you can choose the appropriate action.
 
-Privacy mode hides details in RippleBar. GNOME notification history and native fallbacks follow your system settings. Notification text travels over the session bus to the verified app process. Optional recent alerts are kept in memory and never written to disk.
+Privacy mode hides details in RippleBar. GNOME notification history and native fallbacks follow your system settings. Notification text travels over the session bus to the verified app process. [Inbox history and reminders](#inbox) stay in memory only.
 
-If WeChat or DingTalk flashes its tray icon without a banner, RippleBar can show a generic unread hint. Tray signals do not identify a group, sender or message count. The indicator can miss activity that exists only inside the app. Click a hint to open the app or right-click to dismiss. The full hint normally lasts ten seconds. Continued blinking can leave a smaller badge visible until the icon settles.
+If WeChat or DingTalk flashes its tray icon without a banner, RippleBar can show a generic unread hint. Flashing alone reveals no group, sender or message count. When an app supplies a numeric badge, RippleBar updates the count quietly as it decreases. The indicator can miss activity that exists only inside the app. Click a hint to open the app or right-click to dismiss. The full hint normally lasts ten seconds. Continued blinking can leave a smaller badge visible until the icon settles.
 
 Volume and display brightness indicators last about 1.5 seconds. Keys that change an external monitor directly may produce no GNOME event. Output changes involving headphones and laptop power transitions show for about 2.4 seconds. Set `levels=false` or `devices=false` to opt out.
 

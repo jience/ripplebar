@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-zh.gif" width="888" alt="音乐频谱与专注计时并排显示。新消息在下方展开，点击 10 分钟后，随后悬停时钟，水波再次展开播放器。"><br>
-  <sub>RippleBar v1.7.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
+  <sub>RippleBar v1.8.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
 </p>
 
 ## 日常怎么用
@@ -127,10 +127,16 @@
 
 ### 忙完再回消息
 
-| 让消息稍后再出现 | 找回刚才错过的通知 |
+会议还剩十分钟？在[通知底部](docs/assets/daily/notice-later.png)点 **10 分钟后**。即使没开启通知回看，也能让消息稍后再提醒。
+
+打开「消息」或运行 `island --inbox`，在消息中心按应用回看通知，或为单条提醒改期。
+
+| 按应用找回错过的消息 | 会议延长了怎么办？ |
 | :--- | :--- |
-| [![通知底部有 5、10 和 30 分钟后三个提醒选项](docs/assets/daily/notice-later.png)](docs/assets/daily/notice-later.png) | [![消息页显示合并的最近提醒、下一次提醒倒计时和取消按钮](docs/assets/daily/inbox.png)](docs/assets/daily/inbox.png) |
-| 会议还剩十分钟？在通知底部点 **10 分钟后**。需要提前处理时，可以在「消息」里取消下一次提醒。 | 在 **提醒 → 消息通知** 开启「通知回看」。同一标题的提醒会合并，次数代表收到的提示数。锁屏后清空记录。 |
+| [![消息中心按应用展示最新通知和回看条数](docs/assets/daily/inbox.png)](docs/assets/daily/inbox.png) | [![稍后提醒按到期时间排列，显示每条提醒的剩余时间](docs/assets/daily/inbox-later.png)](docs/assets/daily/inbox-later.png) |
+| 在 **提醒 → 消息通知** 开启「通知回看」。在「按应用」里点开一个应用，逐条查看通知。×3 表示有三条回看记录。 | 打开「稍后提醒」，点选要调整的那一条。选择「5 分钟后」就从现在起再等五分钟，已经回复的可以直接取消。 |
+
+回看记录仅保存在内存中，锁屏时清空。清空回看会保留稍后提醒。[了解消息去重与隐私保护](docs/guide.zh-CN.md#消息中心)
 
 ### 共享屏幕时隐藏消息详情
 
@@ -146,7 +152,7 @@
 | :--- | :--- |
 | [![微信图标旁显示“有未读提醒，点击打开微信”](docs/assets/daily/wechat.png)](docs/assets/daily/wechat.png) | [![钉钉图标旁显示“有未读提醒，点击打开钉钉”](docs/assets/daily/dingtalk.png)](docs/assets/daily/dingtalk.png) |
 
-开启 **提醒 → 消息通知 → 微信和钉钉托盘提醒**。图标持续闪烁或未读角标变化时，左键点击提示打开应用，右键收起。开启「未读呼吸灯」后，时钟旁的绿灯代表微信，蓝灯代表钉钉。仅凭托盘信号无法区分群聊和私聊，也无法显示正文。[了解托盘提醒的限制](docs/guide.zh-CN.md#微信和钉钉的群消息与私聊提醒)
+开启 **提醒 → 消息通知 → 微信和钉钉托盘提醒**。图标持续闪烁或未读角标数字增加时，左键点击提示打开应用，右键收起。开启「未读呼吸灯」后，时钟旁的绿灯代表微信，蓝灯代表钉钉。仅凭托盘信号无法区分群聊和私聊，也无法显示正文。[了解托盘提醒的限制](docs/guide.zh-CN.md#微信和钉钉的群消息与私聊提醒)
 
 ### 开会和通勤
 
@@ -167,13 +173,13 @@
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.7.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.7.0/island-notch_1.7.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.7.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.8.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.8.0/island-notch_1.8.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.8.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.7.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.8.0_amd64.deb
 ```
 
-安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.7 版更新](docs/guide.zh-CN.md#17-更新)
+安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.8 版更新](docs/guide.zh-CN.md#18-更新)
 
 <details>
 <summary><strong>想先试用，或只为当前用户安装？展开查看源码方式</strong></summary>
@@ -240,7 +246,7 @@ gnome-extensions prefs island@local
 
 ## 兼容性与隐私
 
-- v1.7.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
+- v1.8.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
 - 在线封面可关闭。时钟旁的音波是装饰动画。可选的实时频谱在播放器展开时分析系统音频输出，不使用麦克风，也不保存音频。
 - 在线天气会向 Open-Meteo 发送手动搜索的城市名，仅用当前城市的近似坐标查询预报。开启美国 AQI 后会向 Open-Meteo 空气质量服务另发一份相同的坐标。RippleBar 不请求设备定位。

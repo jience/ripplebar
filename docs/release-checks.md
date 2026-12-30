@@ -29,6 +29,9 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 
 ## Live GNOME session / 真机测试
 
+- [ ] Enable history and send two apps the same test title and body. Repeat one alert, change its body and switch displays. Check that each app has a separate group and only the changed content adds a row. 开启通知回看，在两个应用中触发同名同内容的测试通知。重复发送、更新正文并切换屏幕，确认应用分组互不影响，重绘不增加记录。
+- [ ] Try WeChat and DingTalk with an extended blink, a native banner before and after a blink, and a new alert after clearing. Check that declining badge counts never relight a cleared app. 验证微信与钉钉连续闪烁、系统横幅先后到达、清除后立即收到新消息，角标下降不应重新点亮已清除的应用。
+- [ ] Snooze four alerts, reschedule one on the second page, cancel another, then clear history. Check the remaining queue through Do Not Disturb, lock and protected screen sharing. 安排四条稍后提醒，在第二页改期，取消另一条再清空回看。核对勿扰、锁屏及共享隐私保护后的队列、时间和脱敏内容。
 - [ ] Open `island --dashboard`, change the card order, hide every card and reopen settings. Check the second group as a transfer completes. 用命令打开首页，调整排序、隐藏全部组件并重新打开设置。传输完成时检查第二组的点击与键盘焦点。
 - [ ] Set Dashboard as the idle summary. Check clock clicks, the secondary display edge, music, notifications and private screen sharing. Verify a hidden monitor card stops sampling. 将首页设为空闲摘要，验证时钟点击、副屏唤出、音乐、消息和共享隐私，确认隐藏监控卡片后停止采样。
 - [ ] Switch saved cities while preferences are open. Compare the next 24 hours and sun times against the city's local time. Verify Page Up and Page Down, reduced motion and disabling AQI. 设置窗口打开时切换已保存城市，对照当地时间检查逐小时预报和日出日落，检查双向翻页、轻量动画和关闭空气质量。

@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-en.gif" width="888" alt="A music spectrum and focus timer sit side by side. A message arrives below them. The pointer snoozes it for ten minutes, then hovers over the clock to reveal the player again."><br>
-  <sub>RippleBar v1.7.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
+  <sub>RippleBar v1.8.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
 </p>
 
 ## What you can do
@@ -127,10 +127,16 @@ Track Claude Code context usage, Codex limits, daily Gemini CLI turns and your [
 
 ### Come back to a message later
 
-| Snooze a notification | Catch up on missed alerts |
+Ten minutes left in a meeting? Click **10 min later** at the bottom of the [notification](docs/assets/daily/en/notice-later.png). You can snooze a message even with notification history off.
+
+Open **Inbox** or run `island --inbox` to review alerts by app and reschedule individual reminders.
+
+| Catch up by app | Meeting running late? |
 | :--- | :--- |
-| [![A notification offers reminders in 5, 10 or 30 minutes](docs/assets/daily/en/notice-later.png)](docs/assets/daily/en/notice-later.png) | [![Inbox groups recent alerts and shows a countdown and a button to cancel the next reminder](docs/assets/daily/en/inbox.png)](docs/assets/daily/en/inbox.png) |
-| Ten minutes left in a meeting? Click **10 min later** on the notification. If you reply early, cancel the next reminder in Inbox. | Enable **Recent notification history** under **Alerts → Notifications**. RippleBar groups alerts with the same title and counts the notifications received. Locking clears the history. |
+| [![Inbox shows the latest alert and history count for each app](docs/assets/daily/en/inbox.png)](docs/assets/daily/en/inbox.png) | [![Snoozed alerts in order of their next reminder](docs/assets/daily/en/inbox-later.png)](docs/assets/daily/en/inbox-later.png) |
+| Enable **Recent notification history** under **Alerts → Notifications**. In **By app**, pick an app to review its messages. ×3 means three saved alerts. | Open **Snoozed** and choose a reminder. Select **5 min later** to get another five minutes from now, or cancel it if you’ve already replied. |
+
+History stays in memory and clears on lock. Clearing history keeps your snoozed reminders. [How Inbox handles duplicates and privacy](docs/guide.md#inbox)
 
 ### Hide message details while sharing your screen
 
@@ -146,7 +152,7 @@ Track Claude Code context usage, Codex limits, daily Gemini CLI turns and your [
 | :--- | :--- |
 | [![A WeChat alert invites you to click to open WeChat](docs/assets/daily/en/wechat.png)](docs/assets/daily/en/wechat.png) | [![A DingTalk alert invites you to click to open DingTalk](docs/assets/daily/en/dingtalk.png)](docs/assets/daily/en/dingtalk.png) |
 
-Enable **Alerts → Notifications → WeChat and DingTalk tray alerts**. When a tray icon flashes or its badge changes, click the alert to open the app or right-click to dismiss it. The optional unread light beside the clock glows green for WeChat and blue for DingTalk. Tray signals alone reveal neither the message text nor whether it came from a group or a direct chat. [How tray alerts work](docs/guide.md#notifications-and-devices)
+Enable **Alerts → Notifications → WeChat and DingTalk tray alerts**. When a tray icon flashes or its unread count increases, click the alert to open the app or right-click to dismiss it. The optional unread light beside the clock glows green for WeChat and blue for DingTalk. Tray signals alone reveal neither the message text nor whether it came from a group or a direct chat. [How tray alerts work](docs/guide.md#notifications-and-devices)
 
 ### In a meeting or on the move
 
@@ -167,13 +173,13 @@ Enable **Alerts → Notifications → WeChat and DingTalk tray alerts**. When a 
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the [v1.7.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.7.0/island-notch_1.7.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.7.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
+**Ubuntu 24.04 on amd64?** Download the [v1.8.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.8.0/island-notch_1.8.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.8.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.7.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.8.0_amd64.deb
 ```
 
-Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 1.7](docs/guide.md#new-in-17)
+Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 1.8](docs/guide.md#new-in-18)
 
 <details>
 <summary><strong>Prefer a standalone demo or a per-user install? Build from source</strong></summary>
@@ -240,7 +246,7 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 ## Compatibility and privacy
 
-- RippleBar v1.7.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
+- RippleBar v1.8.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
 - Online cover art is optional. The clock waveform is decorative. The optional live spectrum analyzes system audio output while the player is expanded. It uses no microphone input and saves no audio.
 - Online weather sends your search to Open-Meteo and uses only the selected city’s rounded coordinates for forecasts. Enabling US AQI sends the same coordinates to Open-Meteo’s air quality service. RippleBar never requests device location.
