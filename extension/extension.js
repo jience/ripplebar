@@ -14,6 +14,8 @@ import {Banners} from './banners.js';
 import {SystemEvents} from './system.js';
 import {defaults, displaySettings, effectiveTheme, loadConfig, packet, saveConfig, selectMonitor, watchConfig} from './config.js';
 import {Clock} from './clock.js';
+import {Guidance} from './guidance.js';
+import {exportSession} from './session.js';
 import {translator} from './i18n.js';
 
 const APP = 'io.github.island.Notch';
@@ -145,6 +147,7 @@ export default class Island extends Extension {
             });
         }
         this._overview = Main.overview.visible;
+        this._guidance = new Guidance(state => this._sendDesktop('guide', state));
         this._clock = new Clock((name, payload) => {
             if (this._owner)
                 this._bus.emit_signal(this._owner, PATH, IFACE, name, payload);
@@ -202,10 +205,18 @@ export default class Island extends Extension {
             }
             if (!this._settings.online)
                 args.push('--offline');
+            try {
+                this._session = exportSession(this._bus, () => this._sessionState(), action => {
+                    this._syncSession();
+                    return this._guidance.show(action);
+                });
+            } catch (e) {
+                console.warn('RippleBar: preferences status unavailable: ' + e.message);
+            }
             this._applyConfig(this._settings);
             this._unwatch = watchConfig(settings => this._applyConfig(settings));
             this._connect(global.display, 'accelerator-activated', (_, action) => {
-                if (action === this._shortcut && this._owner && this._allowed())
+                if (this._shortcut && action === this._shortcut && this._owner && this._allowed())
                     this._sendDesktop('keys');
             });
             const manager = Main.osdWindowManager;
@@ -423,7 +434,9 @@ export default class Island extends Extension {
     }
 
     _action(kind, arg) {
-        if (kind === 'refresh-usage') {
+        if (kind === 'guide-painted') {
+            this._guidance?.activated(arg);
+        } else if (kind === 'refresh-usage') {
             if (this._allowed()) {
                 for (const job of this._usageJobs.values())
                     job.query();
@@ -466,18 +479,7 @@ export default class Island extends Extension {
         this._settings = settings;
         this._banners.settings = settings;
         this._events.devices = settings.devices;
-        if (this._shortcut && this._shortcutKey !== settings.shortcutKey)
-            this._releaseShortcut();
-        if (settings.shortcut && !this._shortcut) {
-            this._shortcutKey = settings.shortcutKey;
-            this._shortcut = global.display.grab_accelerator(settings.shortcutKey, Meta.KeyBindingFlags.NONE);
-            if (this._shortcut)
-                Main.wm.allowKeybinding(Meta.external_binding_name_for_action(this._shortcut), Shell.ActionMode.NORMAL);
-            else
-                console.warn('Island: panel shortcut unavailable');
-        } else if (!settings.shortcut) {
-            this._releaseShortcut();
-        }
+        this._setShortcut(settings.shortcut ? settings.shortcutKey : '');
         if (this._owner) {
             if (changed('connector', 'followMode', 'edgeHover', 'edgeDelay', 'edgeWidth', 'magnet', 'animate', 'lightMotion'))
                 this._resetEdge();
@@ -491,7 +493,7 @@ export default class Island extends Extension {
             this._sendConfig();
             if (changed('launcherApps', 'launcherRank', 'clipboard', 'clipExclude', 'clipMinutes', 'progress', 'screenshots', 'screenshotDir',
                 'calendar', 'calendarFile', 'bluetooth', 'focusQuiet', 'language',
-                'weatherEnabled', 'weatherCity', 'weatherRank'))
+                'weatherEnabled', 'weatherCity', 'weatherLocation', 'weatherRank'))
                 this._desktop?.configure(settings);
             this._privacy();
             if (changed('connector', 'followMode', 'layout', 'privacy', 'banners', 'blockApps', 'sharePrivacy', 'history'))
@@ -501,6 +503,49 @@ export default class Island extends Extension {
             if (changed('theme', 'liquidTone', 'liquidBlur') && this._glassSize)
                 this._glass(this._glassSize);
         }
+        this._syncSession();
+    }
+
+    _sessionState() {
+        const monitor = this._monitor();
+        const primary = Main.layoutManager.primaryMonitor;
+        const geometry = m => m ? {index: m.index, x: m.x, y: m.y, width: m.width, height: m.height} : null;
+        const {followMode, connector, shortcut, shortcutKey} = this._settings;
+        const ready = !!(this._owner && this._window && monitor);
+        let reason = 'ready';
+        if (Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
+            reason = 'locked';
+        else if (this._sharing.size)
+            reason = 'sharing';
+        else if (!ready)
+            reason = 'starting';
+        else if (this._overview)
+            reason = 'overview';
+        else if (this._clock.calendarOpen)
+            reason = 'calendar';
+        else if (global.display.get_monitor_in_fullscreen(monitor.index))
+            reason = 'fullscreen';
+        else if (Main.messageTray.visible)
+            reason = 'banner';
+        const fallback = followMode === 'fixed' && !!connector &&
+            global.backend.get_monitor_manager().get_monitor_for_connector(connector) < 0;
+        return {
+            ready, allowed: reason === 'ready', reason, primary: geometry(primary), monitor: geometry(monitor),
+            fallback, connector, followMode, shortcutKey,
+            shortcut: !shortcut ? 'disabled' : this._shortcut ? 'active' : 'conflict',
+        };
+    }
+
+    _syncSession() {
+        if (!this._guidance)
+            return;
+        const state = this._sessionState();
+        const m = state.monitor;
+        this._guidance.sync(state, this._settings,
+            m && (this._clock.center() ?? m.x + m.width / 2),
+            m && m.y + (m.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0),
+            this._window?.get_frame_rect().height ?? 0);
+        this._session?.changed(state);
     }
 
     _sendConfig() {
@@ -517,7 +562,26 @@ export default class Island extends Extension {
         this._lastConfig = next;
     }
 
+    _setShortcut(key) {
+        if (this._shortcutKey === key)
+            return;
+        this._releaseShortcut();
+        if (!key)
+            return;
+        this._shortcutKey = key;
+        try {
+            this._shortcut = global.display.grab_accelerator(key, Meta.KeyBindingFlags.NONE);
+            if (this._shortcut)
+                Main.wm.allowKeybinding(Meta.external_binding_name_for_action(this._shortcut), Shell.ActionMode.NORMAL);
+        } catch {
+            if (this._shortcut)
+                global.display.ungrab_accelerator(this._shortcut);
+            this._shortcut = 0;
+        }
+    }
+
     _releaseShortcut() {
+        this._shortcutKey = '';
         if (!this._shortcut)
             return;
         Main.wm.allowKeybinding(Meta.external_binding_name_for_action(this._shortcut), Shell.ActionMode.NONE);
@@ -559,8 +623,10 @@ export default class Island extends Extension {
         // Re-sending banner state while moving would restart the active notification.
         if (allowed !== this._allowed())
             this._sync();
-        else
+        else {
             this._watchPointer();
+            this._syncSession();
+        }
     }
 
     _cancelFollow() {
@@ -759,6 +825,7 @@ export default class Island extends Extension {
             this._glass(this._glassSize);
         }
         this._banners.sync(allowed);
+        this._syncSession();
     }
 
     _detach() {
@@ -791,6 +858,7 @@ export default class Island extends Extension {
             this._window.disconnect(this._size);
             this._window = null;
         }
+        this._syncSession();
     }
 
     disable() {
@@ -806,6 +874,10 @@ export default class Island extends Extension {
         if (this._owner)
             this._banners.sync(false);
         this._detach();
+        this._session?.destroy();
+        this._session = null;
+        this._guidance?.clear();
+        this._guidance = null;
         this._clock.destroy();
         for (const [object, id] of this._signals)
             object.disconnect(id);

@@ -18,7 +18,7 @@ export const defaults = Object.freeze({
     workMinutes: 25, breakMinutes: 5, focusQuiet: false, focusSound: false,
     clipboard: false, clipMinutes: 15, clipExclude: '', screenshots: false, screenshotDir: '', dragWake: true,
     calendar: false, calendarFile: '', history: false, blockApps: '', historyMinutes: 30,
-    weatherEnabled: false, weatherCity: '', weatherUnit: 'c',
+    weatherEnabled: false, weatherCity: '', weatherLocation: '', weatherUnit: 'c',
     sharePrivacy: true, eventMinutes: 5, progress: false, bluetooth: false, lyrics: false,
     shortcutKey: '<Super><Shift>i', aiHideEmpty: true, aiRemaining: false, noticeSeconds: 10,
     ...Object.fromEntries(Object.keys(modules).map((name, i) => [name + 'Rank', i + 1])),

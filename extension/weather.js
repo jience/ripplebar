@@ -1,13 +1,73 @@
-// Open-Meteo is opt-in. Keep locations and forecasts in memory only.
+// Open-Meteo is opt-in. Only explicit city choices are stored in preferences.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {resolveLanguage} from './i18n.js';
 
 const INTERVAL = 30 * 60;
 const MAX_AGE = 6 * 60 * 60;
+const RETRY = [60, 180, 600, INTERVAL];
 const CURRENT = 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day';
 const DAILY = 'weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max';
 const unsafeText = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+export function validCity(value) {
+    return typeof value === 'string' && !!value.trim() && !unsafeText.test(value) && [...value].length <= 80;
+}
+
+function cityQuery(value) {
+    return value.trim().replaceAll('，', ',');
+}
+
+function searchURL(city, language, count) {
+    return 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(cityQuery(city)) +
+        '&count=' + count + '&language=' + resolveLanguage(language).slice(0, 2);
+}
+
+// Strip unused API metadata and persist only the precision used for forecasts.
+function cityChoice(place) {
+    if (!validCity(place?.name) || !Number.isFinite(place.latitude) || Math.abs(place.latitude) > 90 ||
+        !Number.isFinite(place.longitude) || Math.abs(place.longitude) > 180)
+        return null;
+    return {
+        name: place.name.trim(),
+        admin1: validCity(place.admin1) ? place.admin1.trim() : '',
+        country: validCity(place.country) ? place.country.trim() : '',
+        latitude: Number(place.latitude.toFixed(2)),
+        longitude: Number(place.longitude.toFixed(2)),
+    };
+}
+
+export async function searchCities(city, language, request, get = getJSON) {
+    if (!validCity(city))
+        return [];
+    const response = await get(searchURL(city, language, 8), request);
+    request.set_error_if_cancelled();
+    const locations = new Map();
+    for (const result of (response.results ?? []).slice(0, 8)) {
+        const place = cityChoice(result);
+        if (place) {
+            const key = place.latitude + ',' + place.longitude;
+            if (!locations.has(key))
+                locations.set(key, place);
+        }
+    }
+    return [...locations.values()];
+}
+
+// A query without a choice was saved offline. Never resolve it to a guessed
+// first result. A legacy city-only configuration retains its old behavior.
+export function selectedCity({weatherCity, weatherLocation}) {
+    if (!validCity(weatherCity) || !weatherLocation || weatherLocation.length > 2048)
+        return null;
+    try {
+        const record = JSON.parse(weatherLocation);
+        if (record.query === weatherCity)
+            return cityChoice(record) ?? {};
+    } catch {
+        // Ignore malformed metadata and never reuse coordinates with another name.
+    }
+    return null;
+}
 
 // Do not promisify shared GI prototypes inside GNOME Shell.
 async function getJSON(url, cancel) {
@@ -92,7 +152,7 @@ function code(n, max = 99) {
 }
 
 function forecastURL({name, latitude, longitude}) {
-    if (typeof name !== 'string' || !name.trim() || unsafeText.test(name) || [...name].length > 80)
+    if (!validCity(name))
         throw new Error('Invalid city');
     const lat = number(latitude, -90, 90).toFixed(2);
     const lon = number(longitude, -180, 180).toFixed(2);
@@ -113,20 +173,25 @@ function pack(name, at, {current: c, daily: d}) {
 }
 
 export class Weather {
-    constructor(send, {get = getJSON, saved = savedLocation, now = () => Math.floor(GLib.get_real_time() / 1e6)} = {}) {
+    constructor(send, {get = getJSON, saved = savedLocation, now = () => Math.floor(GLib.get_real_time() / 1e6),
+        network = () => Gio.NetworkMonitor.get_default()} = {}) {
         this.send = send;
         this.get = get;
         this.saved = saved;
         this.now = now;
+        this.network = network;
         this.enabled = false;
         this.paused = false;
     }
 
     configure(settings) {
         const enabled = !!settings.weatherEnabled && settings.weatherRank > 0;
-        const city = settings.weatherCity?.trim().replaceAll('，', ',') ?? '';
-        const language = resolveLanguage(settings.language).slice(0, 2);
-        if (this.enabled === enabled && (!enabled || (city === this.city && language === this.language)))
+        const city = cityQuery(settings.weatherCity ?? '');
+        const language = resolveLanguage(settings.language);
+        const choice = selectedCity(settings);
+        const key = JSON.stringify(choice);
+        if (this.enabled === enabled && (!enabled ||
+            (city === this.city && key === this.choiceKey && (choice || language === this.language))))
             return;
         this.destroy();
         if (!enabled) {
@@ -135,7 +200,21 @@ export class Weather {
         }
         this.enabled = true;
         this.city = city;
+        this.choiceKey = key;
+        this.place = choice;
         this.language = language;
+        if (choice && !choice.name) {
+            this.send('weather', 'no-city', '');
+            return;
+        }
+        this.monitor = this.network();
+        this.connection = this.monitor.connect('notify::network-available', () => {
+            if (!this.monitor.network_available || !this.failures || this.paused || this.pending)
+                return;
+            this._cancel();
+            const elapsed = Math.max(0, this.now() - this.lastTry);
+            this._schedule(Math.max(1, 30 - elapsed));
+        });
         if (!city) {
             this.location = this.saved(() => {
                 this._cancel();
@@ -188,6 +267,10 @@ export class Weather {
     async _load(force = false) {
         if (!this.enabled || this.paused || this.pending)
             return;
+        if (this.place && !this.place.name) {
+            this.send('weather', 'no-city', '');
+            return;
+        }
         this._cancel();
         const now = this.now();
         const age = now - this.cache?.at;
@@ -208,14 +291,13 @@ export class Weather {
         this.lastTry = now;
         if (!this.cache)
             this.send('weather', 'loading', '');
+        let failed = false;
         try {
             let place = this.place;
             if (!this.city) {
                 place = await this.location?.read();
-            } else if (!place && [...this.city].length <= 80 && !unsafeText.test(this.city)) {
-                const query = encodeURIComponent(this.city);
-                const response = await this.get(`https://geocoding-api.open-meteo.com/v1/search?name=${query}` +
-                    `&count=1&language=${this.language}`, request);
+            } else if (!place && validCity(this.city)) {
+                const response = await this.get(searchURL(this.city, this.language, 1), request);
                 place = response.results?.[0];
             }
             request.set_error_if_cancelled();
@@ -234,6 +316,7 @@ export class Weather {
         } catch {
             if (this.pending !== request)
                 return;
+            failed = true;
             const elapsed = this.now() - this.cache?.at;
             if (this.cache && elapsed >= 0 && elapsed < MAX_AGE) {
                 this.cache.stale = true;
@@ -246,13 +329,18 @@ export class Weather {
             if (this.pending === request) {
                 this.pending = null;
                 this._cancel();
-                this._schedule(INTERVAL);
+                this.failures = failed ? Math.min(this.failures + 1, RETRY.length) : 0;
+                this._schedule(this.failures ? RETRY[this.failures - 1] : INTERVAL);
             }
         }
     }
 
     destroy() {
         this._cancel();
+        if (this.connection)
+            this.monitor.disconnect(this.connection);
+        this.connection = this.failures = 0;
+        this.monitor = this.choiceKey = null;
         this.location?.destroy();
         this.location = this.cache = this.place = null;
         this.city = '';

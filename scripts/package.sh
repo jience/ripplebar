@@ -14,7 +14,7 @@ ext="$stage/usr/share/gnome-shell/extensions/island@local"
 install -d "$stage/DEBIAN" "$stage/usr/bin" "$ext" "$stage/usr/share/doc/island-notch"
 install -m 755 target/release/island "$stage/usr/bin/island"
 install -m 755 scripts/island-usage "$stage/usr/bin/"
-install -m 644 extension/{extension.js,desktop.js,weather.js,banners.js,system.js,config.js,appearance.js,prefs.js,clock.js,metadata.json,i18n.js,strings.tsv} "$ext/"
+install -m 644 extension/{extension.js,desktop.js,weather.js,cities.js,displays.js,search.js,session.js,guidance.js,banners.js,system.js,config.js,appearance.js,prefs.js,clock.js,metadata.json,i18n.js,strings.tsv} "$ext/"
 docs="$stage/usr/share/doc/island-notch"
 install -m 644 config.ini "$docs/"
 # Ship the two offline manuals without bundling the GitHub animation gallery.

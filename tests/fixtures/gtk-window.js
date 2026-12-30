@@ -17,6 +17,16 @@ const language = [...walk(window)].find(w => w instanceof Adw.ComboRow && w.titl
 if (!language)
     throw new Error('Language selector missing');
 const rows = [...walk(window)];
+const map = rows.find(w => w instanceof Gtk.DrawingArea && w.name === 'ripplebar-displays');
+const locate = rows.find(w => w instanceof Gtk.Button && w.label === 'Locate island');
+const guide = rows.find(w => w instanceof Gtk.Button && w.label === 'Replay introduction');
+if (!map || map.content_height < 120 || !locate || !guide)
+    throw new Error('Monitor map or session actions missing');
+const appearance = rows.find(w => w instanceof Adw.PreferencesPage && w.title === 'Appearance');
+window.visible_page = appearance;
+const search = [...walk(appearance)].find(w => w instanceof Gtk.SearchEntry && w.name === 'ripplebar-query');
+if (!search || !search.placeholder_text.includes('Ctrl+F'))
+    throw new Error('Cross-page preferences search missing');
 const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 12);
 if (order.length !== 12 || !order.some(w => w.title === 'Weather'))
     throw new Error('Expected twelve navigation rows including weather');
@@ -77,5 +87,15 @@ if (!picture.paintable)
 if (picture.paintable?.get_intrinsic_width() !== 832)
     throw new Error('Preferences did not display the native preview');
 GLib.source_remove(guard);
+search.text = 'interaction spectrum';
+search.emit('search-changed');
+const matches = [...walk(window.visible_page)].filter(w => w instanceof Adw.ActionRow &&
+    w.title === 'Live music spectrum' && w.subtitle === 'Interaction → Playback');
+if (matches.length !== 1)
+    throw new Error('Nested settings search result missing');
+matches[0].emit('activated');
+const playback = [...walk(window.visible_page)].find(w => w instanceof Adw.ExpanderRow && w.title === 'Playback');
+if (window.visible_page.title !== 'Interaction' || !playback?.expanded || search.text || loadConfig().spectrum)
+    throw new Error('Search did not navigate to the original row without changing the setting');
 window.close();
 print('Real libadwaita window and language changes passed');

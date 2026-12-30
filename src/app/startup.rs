@@ -155,6 +155,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
             last_track: None,
             ack: None,
             indicator_timer: 0,
+            guide_origin: None,
             indicator_ack: None,
             pointer: None,
             ticking: false,

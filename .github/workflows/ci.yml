@@ -59,10 +59,12 @@ jobs:
           gjs -m tests/preferences.js
           gjs -m tests/desktop.js
           gjs -m tests/weather.js
+          gjs -m tests/cities.js
           python3 tests/usage.py
           /usr/bin/python3 tests/release.py
           node --experimental-vm-modules tests/clock.mjs
           node --experimental-vm-modules tests/extension.mjs
+          node --experimental-vm-modules tests/session.mjs
 
       - name: Build and verify the Debian package
         run: |

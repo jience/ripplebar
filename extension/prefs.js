@@ -7,6 +7,10 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 import {choices, defaults, loadConfig, saveConfig, providers, modules, sizeKeys} from './config.js';
 import {translator} from './i18n.js';
 import {mountPreview, mountLooks} from './appearance.js';
+import {mountDisplays} from './displays.js';
+import {mountSearch} from './search.js';
+import {mountCityChoices} from './cities.js';
+import {requestSession, watchSession} from './session.js';
 
 export default class IslandPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -33,9 +37,11 @@ export default class IslandPreferences extends ExtensionPreferences {
             for (const refresh of labelsToRefresh)
                 refresh();
         };
+        const search = mountSearch({window, Gtk, Gdk, Adw, t: key => t(key), localize});
         const page = (title, icon) => {
             const p = new Adw.PreferencesPage({icon_name: icon});
             localize(() => { p.title = t(title); });
+            search.addPage(p);
             window.add(p);
             return p;
         };
@@ -46,7 +52,7 @@ export default class IslandPreferences extends ExtensionPreferences {
                 g.description = t(description);
             });
             p.add(g);
-            return g;
+            return search.section(p, g);
         };
         const fold = (p, title, subtitle = '', expanded = false) => {
             const g = new Adw.PreferencesGroup();
@@ -57,11 +63,16 @@ export default class IslandPreferences extends ExtensionPreferences {
             });
             g.add(row);
             p.add(g);
-            return {add: child => row.add_row(child)};
+            return search.section(p, g, row);
         };
         const toast = title => {
             if (window.visible)
                 window.add_toast(new Adw.Toast({title: t(title)}));
+        };
+        let closed = false;
+        const request = async action => {
+            if (!await requestSession(action) && !closed)
+                toast('当前无法显示，请检查扩展和桌面状态');
         };
         let preview;
         const applyRows = new Map();
@@ -111,20 +122,17 @@ export default class IslandPreferences extends ExtensionPreferences {
             const row = new Adw.EntryRow({text: initial[key], show_apply_button: true});
             applyRows.set(key, v => { row.text = v; });
             localize(() => { row.title = t(title); });
-            row.connect('apply', () => {
-                const value = row.text.trim();
-                if (key === 'accentColor' && !/^#[a-f0-9]{6}$/i.test(value)) {
-                    row.text = initial[key];
-                    toast('请输入 #RRGGBB 格式的颜色');
-                    return;
-                }
-                if (key === 'weatherCity' && ([...value].length > 80 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))) {
-                    row.text = initial[key];
-                    toast('城市名最多 80 个字符，请勿包含控制字符');
-                    return;
-                }
-                commit(key, value);
-            });
+            if (key !== 'weatherCity') {
+                row.connect('apply', () => {
+                    const value = row.text.trim();
+                    if (key === 'accentColor' && !/^#[a-f0-9]{6}$/i.test(value)) {
+                        row.text = initial[key];
+                        toast('请输入 #RRGGBB 格式的颜色');
+                        return;
+                    }
+                    commit(key, value);
+                });
+            }
             bindings.push(() => { row.text = defaults[key]; });
             g.add(row);
             return row;
@@ -141,7 +149,7 @@ export default class IslandPreferences extends ExtensionPreferences {
             });
             row.connect('notify::selected', () => commit(key, keys[row.selected]));
             bindings.push(() => { row.selected = keys.indexOf(defaults[key]); });
-            g.add(row);
+            g.add(row, Object.values(choices[key]));
             return row;
         };
         const live = group(style, '实时预览', '示例内容，按所选屏幕的配置等比显示。');
@@ -153,11 +161,11 @@ export default class IslandPreferences extends ExtensionPreferences {
         choose(fusion, 'effect', '唤出动效');
         toggle(fusion, 'duet', '双岛并行', '自适应主题下并排显示音乐与专注，通知单独显示。');
         choose(fusion, 'idle', '空闲显示');
-        const placement = fold(style, '显示位置', '连接的屏幕发生变化时自动重新定位。选定的显示器断开后回到主屏。');
+        const placement = fold(style, '显示位置', '边框表示所选屏幕，顶部短线表示灵动岛位置。点击屏幕可固定位置。');
         const monitors = Gdk.Display.get_default().get_monitors();
         const display = new Adw.ComboRow();
         placement.add(display);
-        choose(placement, 'followMode', '跨屏跟随');
+        const followMode = choose(placement, 'followMode', '跨屏跟随');
 
         const sizes = fold(style, '界面尺寸', '选择全局默认或单独调整一块屏幕。顶栏时钟保持系统尺寸。');
         const scope = new Adw.ComboRow();
@@ -215,6 +223,22 @@ export default class IslandPreferences extends ExtensionPreferences {
         useDefaults.connect('clicked', () => updateDisplay(null));
         sizes.add(useDefaults);
         toggle(sizes, 'autoFit', '自动适配屏幕', '空间不足时临时缩小，保留桌面边距和已保存的比例。');
+        const displays = mountDisplays({group: placement, monitors, settings: () => initial, t: key => t(key),
+            request, Adw, Gtk, select: id => {
+                if (!ids.includes(id))
+                    return;
+                try {
+                    const changes = {connector: id, followMode: 'fixed'};
+                    saveConfig(changes);
+                    Object.assign(initial, changes);
+                    display.selected = ids.indexOf(id);
+                    followMode.selected = Object.keys(choices.followMode).indexOf('fixed');
+                    scope.selected = display.selected;
+                    displays.refresh();
+                } catch {
+                    toast('保存失败，请检查配置文件权限');
+                }
+            }});
         const refreshDisplays = () => {
             syncing = true;
             const labels = new Map();
@@ -241,6 +265,7 @@ export default class IslandPreferences extends ExtensionPreferences {
             preset.model = Gtk.StringList.new(['紧凑 · 100%', '舒适 · 125%', '宽大 · 140%', '自定义'].map(t));
             useDefaults.label = t('此屏幕恢复全局尺寸');
             showSizes();
+            displays.read();
         };
         localize(refreshDisplays);
         display.connect('notify::selected', () => {
@@ -248,6 +273,7 @@ export default class IslandPreferences extends ExtensionPreferences {
                 return;
             commit('connector', ids[display.selected]);
             scope.selected = ids.indexOf(initial.connector);
+            displays.refresh();
         });
         scope.connect('notify::selected', () => {
             if (!syncing && !resetting && ids[scope.selected] !== undefined) {
@@ -264,10 +290,6 @@ export default class IslandPreferences extends ExtensionPreferences {
                 values.scale.grab_focus();
         });
         const monitorWatch = monitors.connect('items-changed', refreshDisplays);
-        window.connect('close-request', () => {
-            monitors.disconnect(monitorWatch);
-            return false;
-        });
         bindings.push(() => {
             target = '';
             refreshDisplays();
@@ -322,14 +344,39 @@ export default class IslandPreferences extends ExtensionPreferences {
             }, localize, key => t(key), toast);
 
         const controls = page('交互', 'input-mouse-symbolic');
-        const tools = fold(controls, '文件暂存与系统监控',
-            '右键点击灵动岛，或按 Super + Shift + I 打开面板。暂存只记录文件位置，结束程序时清空。', true);
-        toggle(tools, 'shortcut', '启用面板快捷键', '快捷键发生冲突时可用 island --files 打开。');
+        const tools = fold(controls, '面板与快捷键', '右键点击时钟或灵动岛打开面板，右键点击面板顶部收起。', true);
+        const shortcut = toggle(tools, 'shortcut', '启用面板快捷键');
         const music = fold(controls, '音乐播放');
         toggle(music, 'spectrum', '实时音乐频谱', '仅在播放器展开时分析系统输出。无需麦克风，不保存音频。');
         choose(music, 'spectrumStyle', '频谱样式');
-        choose(tools, 'shortcutKey', '面板快捷键');
+        const keyCombo = choose(tools, 'shortcutKey', '面板快捷键');
         choose(tools, 'home', '默认面板');
+        const guide = new Gtk.Button({halign: Gtk.Align.CENTER});
+        tools.add(guide);
+        let session;
+        const refreshShortcut = () => {
+            const key = initial.shortcutKey;
+            const label = choices.shortcutKey[key];
+            const confirmed = session?.shortcutKey === key && session?.shortcut !== 'disabled';
+            const conflict = initial.shortcut && confirmed && session.shortcut === 'conflict';
+            keyCombo.sensitive = initial.shortcut;
+            shortcut.subtitle = !initial.shortcut ? t('快捷键已关闭') :
+                !session ? t('请先启用 RippleBar 扩展') :
+                !session.ready ? t('灵动岛正在启动') :
+                !confirmed ? t('正在检查快捷键') + ' · ' + label :
+                conflict ? label + ' · ' + t('无法注册，可能已被占用。请在下方改用其他组合。') :
+                t('快捷键已生效') + ' · ' + label;
+            if (conflict)
+                shortcut.add_css_class('warning');
+            else
+                shortcut.remove_css_class('warning');
+            guide.label = t('重播新手引导');
+            guide.sensitive = !!session?.ready && !!session.allowed;
+        };
+        localize(refreshShortcut);
+        shortcut.connect('notify::active', refreshShortcut);
+        keyCombo.connect('notify::selected', refreshShortcut);
+        guide.connect('clicked', () => request('guide'));
         toggle(music, 'spinCover', '旋转封面');
         toggle(music, 'lyrics', '显示本地 LRC 歌词');
         spin(music, 'hover', '时钟和音乐悬停延迟（毫秒）', 0, 1000, 50);
@@ -352,7 +399,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(notify, 'history', '通知回看', '仅在内存保留，锁屏时清空');
         spin(notify, 'historyMinutes', '保留分钟数', 1, 120, 1);
         spin(notify, 'noticeSeconds', '托盘提示时长（秒）', 2, 30, 1);
-        toggle(notify, 'sharePrivacy', '共享屏幕时隐藏详情');
+        const sharePrivacy = toggle(notify, 'sharePrivacy', '共享屏幕时隐藏详情');
         entry(notify, 'blockApps', '交给系统显示的应用 ID（逗号分隔）');
         const devices = fold(alerts, '设备提示');
         toggle(devices, 'levels', '音量和屏幕亮度');
@@ -542,9 +589,9 @@ export default class IslandPreferences extends ExtensionPreferences {
         entry(desktop, 'calendarFile', '日历文件（.ics 绝对路径）');
         spin(desktop, 'eventMinutes', '提前提醒（分钟）', 1, 60, 1);
         const weather = fold(features, '天气', '每 30 分钟更新。城市留空时使用 GNOME 天气中保存的首个城市，不自动定位。');
-        entry(weather, 'weatherCity', '城市（可加逗号和国家名）');
+        const city = entry(weather, 'weatherCity', '城市（可加逗号和国家名）');
         choose(weather, 'weatherUnit', '温度单位');
-        toggle(weather, 'weatherEnabled', '开启在线天气',
+        const online = toggle(weather, 'weatherEnabled', '开启在线天气',
             '向 Open-Meteo 发送城市名或城市坐标。免费接口仅供非商业使用。');
         const launcher = fold(features, '快捷启动器', '最多选择六个应用。留空使用 GNOME 收藏夹，打开启动器后可拖动排序。');
         const applications = Gio.AppInfo.get_all()
@@ -603,8 +650,18 @@ export default class IslandPreferences extends ExtensionPreferences {
         });
         bindings.push(refreshLauncher);
         const order = fold(features, '导航顺序', '按数字升序排列，0 表示隐藏。超过四项时，前三项常驻，其余收进“更多”。', true);
-        for (const [key, title] of Object.entries(modules))
-            spin(order, key + 'Rank', title, 0, Object.keys(modules).length, 1);
+        let weatherRank;
+        for (const [key, title] of Object.entries(modules)) {
+            const rank = spin(order, key + 'Rank', title, 0, Object.keys(modules).length, 1);
+            if (key === 'weather')
+                weatherRank = rank;
+        }
+        const cities = mountCityChoices({window, group: weather, city, online, rank: weatherRank, settings: () => initial,
+            localize, t: key => t(key), toast, bindings, Adw, Gtk,
+            save: changes => {
+                saveConfig(changes);
+                Object.assign(initial, changes);
+            }});
         const about = page('关于', 'help-about-symbolic');
         group(about, 'RippleBar', 'GNOME 46 · Wayland · Rust + GTK 4');
         group(about, '兼容性', 'GNOME 47 和 48 为实验性支持。');
@@ -635,5 +692,20 @@ export default class IslandPreferences extends ExtensionPreferences {
             }
         });
         group(controls, '全部选项').add(reset);
+        search.finish();
+        sharePrivacy.connect('notify::active', () => cities.session(session));
+        const stopSession = watchSession(value => {
+            session = value;
+            displays.update(session);
+            refreshShortcut();
+            cities.session(value);
+        });
+        window.connect('close-request', () => {
+            closed = true;
+            stopSession();
+            monitors.disconnect(monitorWatch);
+            displays.clear();
+            return false;
+        });
     }
 }

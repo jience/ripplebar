@@ -562,6 +562,11 @@ impl App {
         let at = usage::now();
         let h = &mut self.tools.hub;
         match kind {
+            "guide" => {
+                self.guide_origin =
+                    (id == "watch" && self.ui.allowed && !h.sharing).then_some(self.mode);
+                return;
+            }
             "edge" => match id {
                 "enter"
                     if !h.sharing

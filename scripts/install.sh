@@ -14,7 +14,7 @@ stage=$(mktemp -d "$root/.island.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 install -m 755 target/release/island "$stage/island"
 install -m 755 scripts/island-usage "$stage/"
-install -m 644 extension/{extension.js,desktop.js,weather.js,banners.js,system.js,config.js,appearance.js,prefs.js,clock.js,metadata.json,i18n.js,strings.tsv} "$stage/"
+install -m 644 extension/{extension.js,desktop.js,weather.js,cities.js,displays.js,search.js,session.js,guidance.js,banners.js,system.js,config.js,appearance.js,prefs.js,clock.js,metadata.json,i18n.js,strings.tsv} "$stage/"
 touch "$stage/.island-user-install"
 mv -T --no-clobber "$stage" "$dest"
 if [[ -e "$stage" ]]; then exit 1; fi

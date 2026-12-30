@@ -13,14 +13,20 @@ if [[ -L "$dest" || ! -f "$dest/.island-user-install" || ! -x "$dest/island" || 
 fi
 # Stage imports before the entry point. Only replace known released modules.
 changed=()
-for file in strings.tsv i18n.js weather.js desktop.js clock.js config.js appearance.js system.js banners.js prefs.js metadata.json extension.js; do
-    if [[ "$file" =~ ^((system|config|prefs|appearance|clock|i18n|desktop|weather)\.js|strings\.tsv)$ && ! -e "$dest/$file" && ! -L "$dest/$file" ]]; then
+for file in strings.tsv i18n.js weather.js cities.js desktop.js clock.js config.js appearance.js system.js banners.js displays.js search.js session.js guidance.js prefs.js metadata.json extension.js; do
+    if [[ "$file" =~ ^((system|config|prefs|appearance|clock|i18n|desktop|weather|cities|displays|search|session|guidance)\.js|strings\.tsv)$ && ! -e "$dest/$file" && ! -L "$dest/$file" ]]; then
         changed+=("$file")
         continue
     fi
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            appearance.js:9e8c80b0ee81f644cb65b491691cd229209e2d89c00e0e5553fcbc2cfe94f4a4|\
+            config.js:d3d422b797b51c300785e38abf2ef57afd12698e40b9fa921974694c1a6aa8f1|\
+            extension.js:9b2ecebd7f428cdbc3066ed0cf9a13a5b68a192671e9f64a73e66e4d7e2af2f2|\
+            prefs.js:625fac8c4e38ddef0dcb9b93bcc5badb2f37e546246a1d645b3f01d764344c6a|\
+            strings.tsv:09c8350f11a806103da29cdc1f6c1639cd78b0d605c6776879b145fc33120df6|\
+            weather.js:caac8a4d927ca8c9b7b71c552f359e56ea8203d68c081d8b7379c42ef14c4cc5|\
             extension.js:24c70bfaa182ee476071380169e7ee1af5bb95d155f6eef21ba6f6f8c8f91010|\
             config.js:ed97b07dbbf3e76ac215385bfe520ea0e119328dfaf745ad626ffd10f33fa417|\
             extension.js:61dff4d3716e7b9b8c178deb1e88f8221fe34dec11a46c8c18ff62310682b9be|\
@@ -123,7 +129,7 @@ install -m 755 target/release/island "$stage/island"
 if (( ${#changed[@]} )) || ! cmp -s "$dest/island" "$stage/island" || [[ ! -x "$dest/island-usage" ]] || ! cmp -s "$dest/island-usage" scripts/island-usage; then
     backup=$(mktemp -d "$PWD/target/island-backup.XXXXXXXX")
     cp -p "$dest"/{island,extension.js,banners.js,metadata.json} "$backup/"
-    for file in system.js desktop.js weather.js config.js appearance.js prefs.js clock.js i18n.js strings.tsv island-usage; do
+    for file in system.js desktop.js weather.js cities.js displays.js search.js session.js guidance.js config.js appearance.js prefs.js clock.js i18n.js strings.tsv island-usage; do
         if [[ -e "$dest/$file" ]]; then cp -p "$dest/$file" "$backup/"; fi
     done
     echo "旧版已备份到 $backup"

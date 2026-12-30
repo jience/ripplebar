@@ -108,6 +108,8 @@ export function mountLooks(group, current, apply, localize, translate, toast) {
     group.add(name);
     group.add(list);
     group.add(buttons);
+    group.index(use, [], buttons);
+    group.index(remove, [], buttons);
     let names = [];
     function reload(select = names[list.selected]) {
         names = [...savedLooks().keys()];

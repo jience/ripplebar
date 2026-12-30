@@ -15,7 +15,7 @@ const display = {
     restack() {for (const fn of [...restacks]) fn();},
 };
 const layout = {primaryIndex: 1, panelBox: {height: 32}};
-const main = {layoutManager: layout, sessionMode: {}, messageTray:{visible:false}};
+const main = {layoutManager: layout, sessionMode: {}, messageTray:{visible:false}, wm:{}};
 const watches = new Set();
 const pointer = {
     addWatch(interval, callback) {
@@ -58,7 +58,7 @@ const Gio = {
         return proc;
     }},
 };
-const shell = {BlurEffect: class {}, BlurMode: {BACKGROUND: 1}};
+const shell = {BlurEffect: class {}, BlurMode: {BACKGROUND: 1}, ActionMode: {NONE:0,NORMAL:1}};
 let backdrop;
 class Widget {
     constructor(opts) {Object.assign(this,opts);backdrop=this;}
@@ -78,6 +78,8 @@ class Widget {
     }
 }
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
+    './session.js':{exportSession(){}},'./guidance.js':{Guidance:class{}},
+    'gi://Meta':{default:{KeyBindingFlags:{NONE:0},external_binding_name_for_action:id=>'key-'+id}},
     './config.js': {defaults:{},loadConfig(){},saveConfig(){},watchConfig(){},
         selectMonitor(monitors, primary, connector) {
             return monitors?.find(m=>m.connector===connector) ?? primary;
@@ -270,6 +272,8 @@ config._applyConfig({...weatherSettings,weatherCity:'Tokyo',weatherUnit:'f'});
 assert.equal(desktopChanges,4,'weather and city changes reconfigure the source, local units do not');
 config._applyConfig({...weatherSettings,weatherCity:'Tokyo',weatherRank:0});
 assert.equal(desktopChanges,5,'a hidden weather panel stops updates');
+config._applyConfig({...weatherSettings,weatherCity:'Tokyo',weatherRank:0,weatherLocation:'Tokyo, JP'});
+assert.equal(desktopChanges,6,'choosing between cities with the same name updates the source');
 console.log('Visual-only settings preserve desktop state and identical packets are skipped');
 
 const follower=new mod.namespace.default();
@@ -528,3 +532,64 @@ assert.equal(edgeTimers.size,1);
 secondary._detach();
 assert.equal(watches.size+edgeTimers.size+hints.size+timers.size,0);
 console.log('Secondary edge dwell, handoff, privacy, monitor changes and cleanup passed');
+
+const registry=new mod.namespace.default();
+let help,changed=0;
+const registrations=[],released=[],bindings=[];
+main.wm.allowKeybinding=(name,flags)=>bindings.push([name,flags]);
+display.grab_accelerator=key=>{
+    registrations.push(key);
+    if (key==='invalid') throw Error('invalid shortcut');
+    return key==='busy' ? 0 : 24;
+};
+display.ungrab_accelerator=id=>released.push(id);
+context.global.backend={get_monitor_manager:()=>({get_monitor_for_connector(name){
+    return layout.monitors.find(m=>m.connector===name)?.index ?? -1;
+}})};
+Object.assign(registry,{
+    _settings:base,_owner:':registry',_window:surface,_sharing:new Map(),_banners:{sync(){}},_events:{},
+    _interface:config._interface,_bus:{emit_signal(){}},_clock:follower._clock,
+    _desktop:{configure(){}},_privacy(){},_session:{changed(){changed++;}},
+    _guidance:{sync(...args){help=args;}},
+});
+const choose=(key,connector='DP-2')=>registry._applyConfig({...base,connector,followMode:'fixed',
+    shortcut:!!key,shortcutKey:key});
+choose('busy');
+assert.equal(help[0].shortcut,'conflict');
+assert.equal(help[0].monitor.index,0);
+assert.equal(help[0].primary.index,1);
+assert.equal(help[0].fallback,false);
+assert.equal(help[2],-700);
+assert.equal(help[3],-180);
+choose('busy');
+assert.equal(registrations.length,1,'avoid repeated shortcut grabs when unrelated settings change');
+choose('free');
+assert.equal(help[0].shortcut,'active');
+assert.equal(help[0].shortcutKey,'free');
+choose('invalid','disconnected');
+assert.equal(help[0].fallback,true);
+assert.equal(help[0].monitor.index,1);
+assert.equal(help[0].shortcut,'conflict');
+assert.deepEqual(released,[24]);
+assert.deepEqual(bindings,[['key-24',1],['key-24',0]]);
+choose(null);
+assert.equal(help[0].shortcut,'disabled');
+assert.ok(changed>0);
+for (const [obj,key,reason] of [[main.sessionMode,'isLocked','locked'],[registry,'_overview','overview'],
+    [registry._clock,'calendarOpen','calendar'],[main.messageTray,'visible','banner']]) {
+    obj[key]=true;
+    registry._syncSession();
+    assert.equal(help[0].allowed,false);
+    assert.equal(help[0].reason,reason);
+    obj[key]=false;
+}
+fsIndex=0;
+assert.equal(registry._sessionState().reason,'fullscreen');
+fsIndex=-1;
+registry._sharing.set('sample',true);
+assert.equal(registry._sessionState().reason,'sharing');
+registry._sharing.clear();
+assert.equal(registry._sessionState().allowed,true);
+registry._owner=null;
+assert.equal(registry._sessionState().ready,false);
+console.log('Active monitor, fallback, shortcut registration and guidance visibility passed');

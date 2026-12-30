@@ -141,3 +141,79 @@ try {
     weather.destroy();
 }
 print('Weather location, consent, validation, caching, cancellation and cleanup passed');
+
+let onNetwork, available = true, unavailable = true;
+const retries = [], delays = [], reports = [];
+const fixed = {...config, weatherCity: 'Paris', weatherLocation: JSON.stringify({
+    query: 'Paris', name: 'Paris', admin1: 'Texas', country: 'United States', latitude: 33.661, longitude: -95.556,
+})};
+const pinned = new Weather((kind, state, value) => reports.push([state, value]), {
+    now: () => now,
+    async get(url) {
+        retries.push(url);
+        if (unavailable)
+            throw new Error('offline');
+        return forecast;
+    },
+    network: () => ({
+        get network_available() {return available;},
+        connect(signal, fn) {
+            check(signal === 'notify::network-available' && !onNetwork, 'one network watcher');
+            onNetwork = fn;
+            return 10;
+        },
+        disconnect(id) {
+            check(id === 10 && onNetwork, 'disconnect active watcher');
+            onNetwork = null;
+        },
+    }),
+});
+pinned._schedule = delay => delays.push(delay);
+try {
+    pinned.configure({...fixed, weatherLocation: '{"query":"Paris"}'});
+    await pinned.refresh();
+    check(!retries.length && reports.at(-1)[0] === 'no-city' && !onNetwork,
+        'a pending choice saved offline never loads the first result automatically');
+    await pinned.configure(fixed);
+    check(retries.length === 1 && retries[0].includes('forecast?latitude=33.66&longitude=-95.56'),
+        'chosen coordinates go directly to the forecast API');
+    check(reports.at(-1)[0] === 'error' && delays.at(-1) === 60, 'initial error retries in one minute');
+    now += 10;
+    onNetwork();
+    check(delays.at(-1) === 20, 'network recovery respects manual rate limiting');
+    now += 20;
+    await pinned.refresh();
+    check(delays.at(-1) === 180, 'continued failure backs off');
+    available = false;
+    onNetwork();
+    check(delays.at(-1) === 180, 'network unavailable does not restart polling');
+    available = true;
+    pinned.pause(true);
+    now += 35;
+    onNetwork();
+    check(delays.at(-1) === 180 && retries.length === 2, 'locked session ignores network changes');
+    unavailable = false;
+    await pinned.pause(false);
+    check(delays.at(-1) === 1800 && reports.at(-1)[0] === 'ok', 'success restores normal polling');
+    await pinned.configure({...fixed, language: 'ja', weatherUnit: 'f'});
+    check(retries.length === 3 && reports.at(-1)[1].startsWith('Paris\t'), 'language change preserves city');
+    now += 60;
+    unavailable = true;
+    await pinned.refresh();
+    check(delays.at(-1) === 60 && reports.at(-1)[0] === 'stale', 'cache retained through a new outage');
+    now += 35;
+    onNetwork();
+    check(delays.at(-1) === 1, 'reconnection schedules a quick recovery');
+    await pinned.configure({...fixed, weatherLocation: JSON.stringify({
+        query: 'Paris', name: 'Paris', latitude: 48.86, longitude: 2.35,
+    })});
+    check(retries.at(-1).includes('latitude=48.86&longitude=2.35') && reports.at(-1)[0] === 'error',
+        'same-name location change cannot reuse the previous forecast');
+    await pinned.configure({...fixed, weatherCity: 'London'});
+    check(retries.at(-1).includes('search?name=London'), 'manual edit ignores old coordinates');
+    pinned.configure({...fixed, weatherRank: 0});
+    check(!onNetwork && !pinned.place && !pinned.cache && !pinned.pending, 'disable clears selected city and watcher');
+} finally {
+    pinned.destroy();
+}
+print('Confirmed city, same-name changes, network recovery and pause passed');

@@ -3,8 +3,12 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Cairo from 'cairo';
 import {choices, defaults, loadConfig, providers, modules, saveConfig, sizeKeys} from '../extension/config.js';
 import {translator} from '../extension/i18n.js';
+import {mountCityChoices} from '../extension/cities.js';
+import {mountDisplays, displayLayout} from '../extension/displays.js';
+import {mountSearch} from '../extension/search.js';
 
 function check(ok, message) {
     if (!ok)
@@ -13,12 +17,29 @@ function check(ok, message) {
 
 class Widget {
     children = [];
+    styles = new Set();
+    text = '';
     signals = new Map();
     constructor(props) { Object.assign(this, props); }
     connect(key, fn) {
         const previous = this.signals.get(key);
-        this.signals.set(key, () => { previous?.(); return fn(); });
+        this.signals.set(key, (...args) => { previous?.(...args); return fn(this, ...args); });
+        return key;
     }
+    disconnect(key) { this.signals.delete(key); }
+    add_css_class(name) { this.styles.add(name); }
+    remove_css_class(name) { this.styles.delete(name); }
+    set_cursor_from_name(value) { this.cursor = value; }
+    set_draw_func(draw) { this.draw = draw; }
+    queue_draw() {}
+    get_width() { return 500; }
+    get_height() { return 152; }
+    get_ancestor() { return null; }
+    scroll_to_top() { this.top = true; }
+    set_propagation_phase() {}
+    add_controller(controller) { this.controller = controller; }
+    append(child) { this.add(child); }
+    remove_all() { this.children = []; }
     add(child) { this.children.push(child); }
     add_row(child) { this.add(child); }
     set_default_size() {}
@@ -57,13 +78,25 @@ try {
     const monitors = new Widget();
     let connectors = ['DP-2', 'HDMI-2'];
     monitors.get_n_items = () => connectors.length;
-    monitors.get_item = i => ({get_connector: () => connectors[i],
-        get_geometry: () => ({width: 1920, height: 1080})});
-    monitors.disconnect = () => monitors.signals.delete('items-changed');
+    const left = {x: -1600, y: -180, width: 1600, height: 900};
+    const right = {x: 0, y: 0, width: 1920, height: 1080};
+    const screen = id => new Widget({get_connector: () => id,
+        get_geometry: () => id === 'DP-2' ? left : right});
+    const outputs = {'DP-2': screen('DP-2'), 'HDMI-2': screen('HDMI-2')};
+    monitors.get_item = i => outputs[connectors[i]];
+    const requests = [];
+    let statusChanged, stopped = false;
     let applied, previews = 0;
     const variables = {
         mountLooks: (_group, _current, apply) => { applied = apply; },
         mountPreview: () => ({refresh() { previews++; }, localize() {}, show() {}}),
+        mountSearch, mountDisplays,
+        mountCityChoices: opts => mountCityChoices({...opts, search: async () => []}),
+        watchSession: callback => {
+            statusChanged = callback;
+            return () => { stopped = true; };
+        },
+        requestSession: async action => { requests.push(action); return true; },
         Gio: {
             AppInfo: {get_all: () => ['A','B','C'].map(name=>({should_show:()=>true,
                 get_id:()=>name+'.desktop',get_display_name:()=>name}))},
@@ -80,10 +113,13 @@ try {
                 get_child: () => ({query_exists: () => true, get_path: () => executable}),
             })})},
         },
-        Adw: Object.fromEntries(['PreferencesGroup', 'PreferencesPage', 'SwitchRow', 'SpinRow',
-            'ComboRow', 'EntryRow', 'PasswordEntryRow', 'ExpanderRow', 'Toast'].map(key => [key, Widget])),
-        Gtk: {Button: Widget, Align: {}, StringList: {new: labels => labels}},
-        Gdk: {Display: {get_default: () => ({get_monitors: () => monitors})}},
+        Adw: {StyleManager: {get_default: () => ({dark: false})},
+            ...Object.fromEntries(['PreferencesGroup', 'PreferencesPage', 'SwitchRow', 'SpinRow',
+                'ComboRow', 'EntryRow', 'PasswordEntryRow', 'ExpanderRow', 'Toast', 'ActionRow'].map(key => [key, Widget]))},
+        Gtk: {Button: Widget, Box: Widget, DrawingArea: Widget, SearchEntry: Widget, ListBox: Widget,
+            GestureClick: Widget, EventControllerKey: Widget, Align: {}, Orientation: {}, SelectionMode: {},
+            PropagationPhase: {}, accelerator_get_default_mod_mask: () => 15, StringList: {new: labels => labels}},
+        Gdk: {KEY_f: 102, ModifierType: {CONTROL_MASK: 4}, Display: {get_default: () => ({get_monitors: () => monitors})}},
         GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, defaults, providers, modules, translator, sizeKeys,
         loadConfig: () => loadConfig(path), saveConfig: changes => saveConfig(changes, path),
     };
@@ -107,7 +143,74 @@ try {
     order[7].value = 0;
     check(loadConfig(path).aiRank === 0, 'AI navigation visibility saved');
     order[7].value = 8;
-    const fold = (page, i) => page.children[i].children[0].children;
+    const groups = page => page.children.filter(group => group.name !== 'ripplebar-search');
+    const fold = (page, i) => groups(page)[i].children[0].children;
+    const [displayRow, followMode, map, displayStatus, actions] = fold(appearance, 2);
+    const [locate, test] = actions.children;
+    const [shortcut, keyCombo, ,guide] = fold(controls, 0);
+    const live = {ready:true, allowed:true, primary:right, monitor:right, connector:initial.connector,
+        fallback:false, shortcut:'active', shortcutKey:defaults.shortcutKey};
+    check(!guide.sensitive && !locate.sensitive && !test.sensitive, 'actions wait for the live session');
+    statusChanged(live);
+    check(guide.sensitive && test.sensitive && locate.sensitive &&
+        displayStatus.subtitle.includes('HDMI-2') && displayStatus.subtitle.includes('主屏'), 'current monitor');
+    await locate.signals.get('clicked')();
+    await test.signals.get('clicked')();
+    await guide.signals.get('clicked')();
+    check(requests.join(',') === 'locate,test,guide', 'session controls route to the active extension');
+    statusChanged({...live, allowed:false, reason:'fullscreen'});
+    check(!locate.sensitive && !test.sensitive && !guide.sensitive && displayStatus.subtitle.includes('全屏'),
+        'explain why session actions are blocked');
+    statusChanged({...live, shortcut:'conflict'});
+    check(shortcut.styles.has('warning') && shortcut.subtitle.includes('Super + Shift + I') &&
+        shortcut.subtitle.includes('占用'), 'conflict warns with the attempted combination');
+    keyCombo.selected = 1;
+    check(!shortcut.styles.has('warning') && shortcut.subtitle.includes('Super + Shift + U') &&
+        loadConfig(path).shortcutKey === '<Super><Shift>u', 'shortcut selection clears stale conflict');
+    statusChanged({...live, shortcutKey:'<Super><Shift>u'});
+    check(shortcut.subtitle.includes('已生效') && shortcut.subtitle.includes('Super + Shift + U'),
+        'active shortcut follows the live session');
+    shortcut.active = false;
+    check(!keyCombo.sensitive && shortcut.subtitle.includes('已关闭'), 'shortcut can be disabled');
+    shortcut.active = true;
+    keyCombo.selected = 0;
+    statusChanged(live);
+    const tiles = displayLayout([{id:'DP-2',...left}, {id:'HDMI-2',...right}], 500, 152, 'DP-2', live);
+    const [a,b] = tiles;
+    check(a.selected && !a.primary && !a.current && !b.selected && b.primary && b.current &&
+        a.x + a.width < b.x && a.y < b.y && Math.abs((a.width+6)/(b.width+6) - 1600/1920) < 0.001,
+        'negative origin, vertical offset, relative widths and distinct selected/live markers');
+    const surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, 500, 152);
+    const cr = new Cairo.Context(surface);
+    map.draw(map,cr,500,152);
+    cr.$dispose();
+    followMode.selected = 1;
+    map.controller.signals.get('released')(1, a.x+5, a.y+5);
+    check(displayRow.selected === 1 && loadConfig(path).connector === 'DP-2' &&
+        followMode.selected === 0 && loadConfig(path).followMode === 'fixed', 'click a screen to pin placement');
+    map.controller.signals.get('released')(1, 0, 0);
+    check(displayRow.selected === 1,'outside map click has no effect');
+    map.controller.signals.get('released')(1, b.x+5, b.y+5);
+    check(displayRow.selected === 2 && loadConfig(path).connector === 'HDMI-2', 'reselect HDMI');
+    window.visible_page = appearance;
+    const [query, results] = appearance.children[0].children[0].children;
+    const search = value => {
+        query.text = value;
+        query.signals.get('search-changed')();
+        return results.children;
+    };
+    check(window.controller.signals.get('key-pressed')(102,0,4) && query.focused && appearance.top,
+        'Ctrl+F focuses the search entry');
+    check(search('交互 音乐播放 频谱').some(row=>row.title==='实时音乐频谱'), 'index nested controls by page and section');
+    search('交互 音乐播放 频谱').find(row=>row.title==='实时音乐频谱').signals.get('activated')();
+    check(window.visible_page === controls && groups(controls)[1].children[0].expanded &&
+        fold(controls,1)[0].focused && query.text === '' && !results.visible && !loadConfig(path).spectrum,
+        'navigate and expand without activating a switch');
+    window.visible_page = appearance;
+    check(search('测试唤出').some(row=>row.title==='测试唤出'), 'display commands are searchable');
+    check(search('液态玻璃').some(row=>row.title==='主题'), 'static choices are searchable');
+    check(search('天气')[0].subtitle === '功能 → 天气', 'weather group takes precedence over a combo choice');
+    search('');
     const weather = window.children[4].children.map(g => g.children[0]).find(row => row.title === '天气');
     const [city, unit, online] = weather.children;
     check(!online.active && city.show_apply_button && unit.selected === 0, 'weather starts offline in Celsius');
@@ -142,9 +245,18 @@ try {
     const savedWeather = loadConfig(path);
     check(savedWeather.weatherEnabled && savedWeather.weatherUnit === 'f' &&
         savedWeather.idle === 'weather' && savedWeather.home === 'weather', 'weather controls and navigation persist');
-    const language = appearance.children[0].children[0];
+    const language = groups(appearance)[0].children[0];
     language.selected = 2;
     check(appearance.title === 'Appearance' && controls.title === 'Interaction' && alerts.title === 'Alerts', 'translated tabs');
+    check(search('features weather TEMPERATURE').some(r=>r.title === 'Temperature unit'),
+        'search uses the new language and case-insensitive terms');
+    query.signals.get('activate')();
+    check(window.visible_page === window.children[4] && weather.expanded && unit.focused,
+        'Enter reveals the first match in the selected locale');
+    window.visible_page = appearance;
+    check(search('南京')[0].title === 'No matching settings', 'city values do not enter search');
+    query.signals.get('stop-search')();
+    check(!results.visible && !query.text, 'Escape clears the query');
     check(edge.title === 'Secondary display gestures' && edgeHover.title === 'Open at the top edge' &&
         edgeDelay.title === 'Hover delay (ms)' && edgeWidth.title === 'Trigger width (logical pixels)' &&
         !edgeHover.active && edgeDelay.value === 320 && edgeWidth.value === 216, 'edge controls follow language changes');
@@ -189,6 +301,9 @@ try {
     connectors = ['DP-2'];
     monitors.signals.get('items-changed')();
     check(display.model[2].includes('disconnected') && expanded.value===155, 'hot unplug retains target');
+    statusChanged({...live, primary:left, monitor:left, fallback:true});
+    check(displayStatus.subtitle.includes('DP-2') && displayStatus.subtitle.includes('disconnected') &&
+        !outputs['HDMI-2'].signals.has('notify::geometry'), 'primary fallback and unplugged monitor cleanup');
     connectors = ['HDMI-2','DP-2'];
     monitors.signals.get('items-changed')();
     check(scope.selected===2 && display.selected===1 && expanded.value===155, 'reordered monitors');
@@ -238,6 +353,8 @@ try {
     check(!loadConfig(path).ClaudeAuto && manual.sensitive, 'hook disconnected');
     const [,deepAuto,,,password,deepRefresh] = fold(ai,5);
     password.text = 'example-key';
+    check(search(password.text)[0].title === 'No matching settings', 'credential values never enter search');
+    search('');
     await password.signals.get('apply')();
     check(password.text === '' && window.toast.title === 'Saved to the system keyring' &&
         !new TextDecoder().decode(GLib.file_get_contents(path)[1]).includes('example-key'), 'keyring save');
@@ -245,7 +362,7 @@ try {
     deepAuto.active = true;
     await deepRefresh.signals.get('clicked')();
     check(window.toast.title==='API balance updated', 'balance refresh');
-    const refreshAll = ai.children[1].children[0];
+    const refreshAll = groups(ai)[1].children[0];
     await refreshAll.signals.get('clicked')();
     check(window.toast.title==='Updated' && refreshAll.sensitive,'refresh all connected sources');
     const deepRows=fold(ai,5);
@@ -255,7 +372,7 @@ try {
     check(!used.sensitive && enabled.active, 'manual entry disabled by default');
     manual.active = true;
     used.value = 73;
-    ai.children[0].children[0].selected = 0;
+    groups(ai)[0].children[0].selected = 0;
     language.selected = 4;
     const saved = loadConfig(path);
     check(used.sensitive && saved.ClaudePercent === 73 && saved.ClaudeManual && saved.aiLayout === 'list', 'AI preferences persisted');
@@ -271,8 +388,9 @@ try {
     check(preset.selected===1 && expanded.value===125 && compact.value===100 && scope.selected===0 &&
         !Object.keys(loadConfig(path).displayScales).length,'restore default sizes and clear overrides');
     window.signals.get('close-request')();
-    check(!monitors.signals.has('items-changed'),'monitor listener removed');
-    print('Preferences layout, translation callbacks and AI controls passed');
+    check(stopped && !monitors.signals.has('items-changed') &&
+        !Object.values(outputs).some(m=>m.signals.has('notify::geometry')), 'session and monitor listeners removed');
+    print('Preferences search, display map, shortcuts, translation callbacks and AI controls passed');
 } finally {
     Gio.File.new_for_path(path).delete(null);
     Gio.File.new_for_path(dir).delete(null);

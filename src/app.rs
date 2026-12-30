@@ -144,6 +144,7 @@ pub struct App {
     ack: Option<u32>,
     indicator_ack: Option<u32>,
     indicator_timer: u32,
+    guide_origin: Option<Mode>,
     connected: bool,
     header: Option<(&'static str, String)>,
 }
@@ -802,6 +803,23 @@ impl App {
             hot,
         }
         .draw_projected(cr, projection);
+        // Only advance the tutorial when the requested interaction actually
+        // reaches a visible frame. Banners and ignored hovers never count.
+        if let Some(origin) = self.guide_origin {
+            if !self.ui.allowed || self.tools.hub.sharing {
+                self.guide_origin = None;
+            } else if !matches!(self.mode, Mode::Panel(_) | Mode::Expanded) {
+                self.guide_origin = Some(self.mode);
+            } else if self.mode != origin && shape.h >= 100. && shape.opacity > 0.8 {
+                let kind = match self.mode {
+                    Mode::Expanded => "player",
+                    Mode::Panel(_) if self.ui.panel.is_none() => "temporary",
+                    _ => "panel",
+                };
+                bus::desktop(self.conn, "guide-painted", kind);
+                self.guide_origin = None;
+            }
+        }
         if self.mode == Mode::Notice && shape.h >= 20. {
             if let Some(serial) = self.ack.take() {
                 bus::send(self.conn, c"Painted", serial);

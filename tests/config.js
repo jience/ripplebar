@@ -41,15 +41,17 @@ try {
     check(fallback.followMode==='fixed' && fallback.magnet==='normal' && fallback.unreadLight &&
         !fallback.spectrum && fallback.spectrumStyle==='bars' && fallback.liquidBlur===22 &&
         fallback.liquidTone==='mist' && fallback.launcherRank===11,'interactive feature defaults');
-    check(fallback.weatherEnabled === false && fallback.weatherCity === '' && fallback.weatherUnit === 'c' &&
+    check(fallback.weatherEnabled === false && fallback.weatherCity === '' && fallback.weatherLocation === '' && fallback.weatherUnit === 'c' &&
         fallback.weatherRank === 12, 'weather requests require explicit opt-in');
+    const weatherLocation = JSON.stringify({query: '东京, 日本', name:'东京', latitude:35.68, longitude:139.69});
     saveConfig({weatherEnabled: true, weatherCity: '东京, 日本', weatherUnit: 'f', weatherRank: 99,
-        idle: 'weather', home: 'weather'}, path);
+        weatherLocation, idle: 'weather', home: 'weather'}, path);
     const weather = loadConfig(path);
     const native = packet(weather).deepUnpack()[0];
     check(weather.weatherCity === '东京, 日本' && native.weatherEnabled.unpack() && native.weatherRank.unpack() === 12 &&
         native.weatherUnit.unpack() === 'f' && native.idle.unpack() === 'weather' && native.home.unpack() === 'weather' &&
-        !('weatherCity' in native), 'weather configuration keeps the search term out of the settings packet');
+        weather.weatherLocation === weatherLocation && !('weatherCity' in native || 'weatherLocation' in native),
+        'settings retain the confirmed location locally without forwarding the query or coordinates to GTK');
     saveConfig({weatherUnit: 'invalid', weatherRank: -1}, path);
     check(loadConfig(path).weatherUnit === 'c' && loadConfig(path).weatherRank === 0, 'validate weather units and rank');
     saveConfig({followMode:'pointer',magnet:'strong',liquidTone:'airy',liquidBlur:90,spectrum:true,
@@ -61,7 +63,8 @@ try {
         !options.launcherApps, 'native options and Shell-local application IDs');
     saveLook('Liquid',live,path);
     const preset = savedLooks(path).get('Liquid');
-    check(!('weatherEnabled' in preset || 'weatherCity' in preset), 'appearance presets cannot enable weather or copy a city');
+    check(!('weatherEnabled' in preset || 'weatherCity' in preset || 'weatherLocation' in preset),
+        'appearance presets cannot enable weather or copy a city');
     check(preset.liquidTone==='airy' && preset.spectrumStyle==='wave' &&
         !('spectrum' in preset || 'launcherApps' in preset || 'followMode' in preset), 'visual presets cannot opt into audio capture');
     saveConfig({spectrumStyle:'constructor',liquidTone:'bad',followMode:'unknown',magnet:'bad'},path);

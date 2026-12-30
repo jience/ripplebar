@@ -44,7 +44,7 @@ def check(bus):
     if not players:
         print('未检测到接入 MPRIS 的播放器。')
     if running and not playing:
-        print('没有播放中的媒体，空闲时灵动岛会隐藏。')
+        print('当前没有播放中的媒体。请检查「外观 → 空闲显示」，或在「显示位置」中点击「定位灵动岛」。')
     if not running:
         print('主程序未在当前会话注册，无法显示灵动岛。')
     return running
