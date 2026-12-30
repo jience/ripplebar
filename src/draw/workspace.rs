@@ -147,13 +147,6 @@ impl View<'_> {
         c.glow(CX - 132., 14., 141., self.accent(color), self.glow * 0.22);
         if h.style.theme == Theme::Glass {
             c.glow(CX + 93., 0., 244., LILAC, 0.14);
-            c.color(WHITE, 0.17);
-            c.pill(
-                CX - self.shape.w / 2. + 23.,
-                self.shape.h - 1.,
-                self.shape.w - 46.,
-                1.,
-            );
         }
     }
     pub(super) fn feedback(&self, c: &Canvas) {

@@ -336,10 +336,19 @@ impl Shape {
         }
     }
 
+    fn bottom_radius(&self) -> f64 {
+        (self.h * 0.45).min(self.radius)
+    }
+
+    // The largest equal-inset rectangle touches each bottom arc at 45°.
+    pub fn glass_inset(&self) -> f64 {
+        self.bottom_radius() * (1. - std::f64::consts::FRAC_1_SQRT_2)
+    }
+
     // Each scanline is used both for the Cairo path and for the GDK input mask.
     pub fn half_width(&self, y: f64) -> f64 {
         let shoulder = 14_f64.min(self.h * 0.4);
-        let radius = (self.h * 0.45).min(self.radius);
+        let radius = self.bottom_radius();
         let cut = |r: f64, d: f64| r - (r * r - d * d).max(0.).sqrt();
         if y < shoulder {
             self.w / 2. + cut(shoulder, shoulder - y)

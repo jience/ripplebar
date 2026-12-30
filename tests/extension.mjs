@@ -179,6 +179,12 @@ parent.children=[actor];
 display.restack();
 assert.equal(actor.get_previous_sibling(),backdrop,'restore blur after a temporary unparent');
 assert.equal(restacks.size,1);
+// The fourth field in new packets is the inset for both sides and the bottom.
+island._action('glass','490,283,35,12');
+assert.deepEqual(backdrop.size,[466,271]);
+assert.deepEqual(backdrop.position,[rect.x+(832-490)/2+12,rect.y]);
+island._action('glass','320,42,28,7');
+assert.deepEqual(backdrop.size,[306,35]);
 island._settings.liquidBlur=0;
 island._action('glass','627,362,45');
 assert.ok(backdrop.gone);

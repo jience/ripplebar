@@ -1,6 +1,7 @@
 // Exercise the same PNG pipe used by GNOME preferences without needing a display.
 import Gio from 'gi://Gio';
 import Gdk from 'gi://Gdk?version=4.0';
+import GdkPixbuf from 'gi://GdkPixbuf';
 import {choices} from '../extension/config.js';
 import {translator} from '../extension/i18n.js';
 
@@ -21,6 +22,35 @@ for (const theme of Object.keys(choices.theme)) {
     for (const scene of ['player','compact','inline','focus','duet','notice','spectrum','launcher','weather']) {
         if (!render(scene, theme, 1.25, 'art'))
             throw new Error('Missing preview for ' + theme + '/' + scene);
+    }
+}
+
+// The preview has a 42 px top bar. Sample fully covered rows and compare the
+// outer pixels with the same wallpaper painted behind a smaller island.
+function pixelSource(scene, theme, scale) {
+    const stream = Gio.MemoryInputStream.new_from_bytes(render(scene, theme, scale, 'art'));
+    const image = GdkPixbuf.Pixbuf.new_from_stream(stream, null);
+    const pixels = image.get_pixels();
+    return (x, y) => {
+        const offset = y * image.rowstride + x * image.n_channels;
+        return pixels.slice(offset, offset + 3);
+    };
+}
+const wallpaper = pixelSource('inline', 'adaptive', 1);
+for (const theme of ['glass', 'liquid']) {
+    for (const scale of [0.85, 1.25, 1.6]) {
+        const pixel = pixelSource('focus', theme, scale);
+        const bottom = 42 + 226 * scale;
+        const y = Math.floor(bottom) - 1;
+        const above = pixel(416, y - 1);
+        if (pixel(416, y).some((v, i) => v > above[i] + 8))
+            throw new Error(`Bright bottom rule on ${theme} at ${scale}`);
+        for (const [x, row] of [[416, Math.ceil(bottom)], [Math.floor(416 - 196 * scale) - 1, 128],
+            [Math.ceil(416 + 196 * scale), 128]]) {
+            const bg = wallpaper(x, row);
+            if (pixel(x, row).some((v, i) => v !== bg[i]))
+                throw new Error(`Glass outline spilled onto the desktop at ${x},${row} (${theme}, ${scale})`);
+        }
     }
 }
 function player(scene, theme, spectrum, style = 'bars') {

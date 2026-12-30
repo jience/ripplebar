@@ -9,7 +9,7 @@ pub(super) struct InputRegion {
     pending: Vec<Rect>,
     dirty: bool,
     force: bool,
-    blur: Option<(i32, i32, i32)>,
+    blur: Option<(i32, i32, i32, i32)>,
 }
 
 impl InputRegion {
@@ -30,11 +30,14 @@ impl InputRegion {
                 (shape.w * scale).round() as i32,
                 height,
                 (shape.radius * scale).ceil() as i32,
+                // One extra pixel covers fractional centering and size rounding.
+                (shape.glass_inset() * scale).ceil() as i32 + 1,
             )
         });
         let change = (blur != self.blur || self.force && glass).then(|| {
             self.blur = blur;
-            blur.map_or_else(String::new, |(w, h, r)| format!("{w},{h},{r}"))
+            // Older Shell sessions still use the third field as the corner radius.
+            blur.map_or_else(String::new, |(w, h, r, pad)| format!("{w},{h},{r},{pad}"))
         });
         let key = (
             shape.layout,
@@ -101,6 +104,32 @@ impl InputRegion {
             cairo_region_destroy(region);
         }
         self.dirty = false;
+    }
+}
+
+#[test]
+fn glass_blur_fits_the_bottom_curve_without_full_radius_side_gutters() {
+    for mode in [Mode::AiSummary, Mode::Panel(Panel::Usage), Mode::Expanded] {
+        for scale in [0.85, 1., 1.25, 1.6] {
+            for radius in [8., 28., 40.] {
+                let mut shape = Shape::for_mode(mode);
+                shape.scale = scale;
+                shape.radius = radius;
+                let p = Surface::MAX.project(shape);
+                let mut region = InputRegion::default();
+                let packet = region.update(shape, p, true).unwrap();
+                let dims: Vec<i32> = packet.split(',').map(|n| n.parse().unwrap()).collect();
+                assert_eq!(dims.len(), 4);
+                let (w, h, inset) = (dims[0], dims[1], dims[3]);
+                let r = radius.min(shape.h * 0.45) * p.scale;
+                assert!(f64::from(inset) < r / 2. + 1.);
+                let bottom = f64::from(h - inset) / p.scale;
+                let half_width = (f64::from(w) / 2. - f64::from(inset) + 0.5) / p.scale;
+                assert!(half_width <= shape.half_width(bottom));
+                assert_eq!(region.update(shape, p, true), None);
+                assert_eq!(region.update(shape, p, false), Some(String::new()));
+            }
+        }
     }
 }
 

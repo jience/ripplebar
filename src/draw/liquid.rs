@@ -3,6 +3,37 @@ use super::*;
 use crate::tools::Action;
 
 impl View<'_> {
+    // The Shell blur is rectangular. Blend the material into its own tint
+    // before that rectangle ends, so the raw desktop cannot outline it.
+    pub(super) fn glass_edges(&self, c: &Canvas, base: Rgb, density: f64) {
+        let s = self.shape;
+        // Cover rounding at fractional scales. A wide fade and a neutral reflection
+        // avoid replacing the seam with a dark strip on lighter backgrounds.
+        let pad = s.glass_inset() + 3.;
+        let alpha = s.opacity * self.opacity;
+        let tint = |v: f64| v * density + 0.32 * (1. - density);
+        let rim = (tint(base.0), tint(base.1), tint(base.2));
+        let x = (pad / s.w).min(0.45);
+        let end = (x + 0.22).min(0.5);
+        c.gradient(
+            (CX - s.w / 2., 0.),
+            (CX + s.w / 2., 0.),
+            &[
+                (x, rim, alpha),
+                (end, rim, 0.),
+                (1. - end, rim, 0.),
+                (1. - x, rim, alpha),
+            ],
+        );
+        unsafe { cairo_paint_with_alpha(c.0, 1.) };
+        c.gradient(
+            (0., s.h * 0.64 - pad),
+            (0., s.h - pad),
+            &[(0., rim, 0.), (1., rim, alpha)],
+        );
+        unsafe { cairo_paint_with_alpha(c.0, 1.) };
+    }
+
     pub(super) fn liquid_material(&self, c: &Canvas) {
         let s = self.shape;
         let style = &self.tools.hub.style;
@@ -16,7 +47,6 @@ impl View<'_> {
             "ink" => 0.038,
             _ => 0.12,
         } * opacity;
-        let left = CX - s.w * 0.5;
         c.gradient(
             (CX, 0.),
             (CX, s.h),
@@ -32,17 +62,10 @@ impl View<'_> {
         c.glow(x, y, s.w * 0.49, WHITE, strength);
         c.glow(CX + (CX - x) * 0.6, s.h, s.w * 0.55, tint, strength * 1.15);
         c.glow(x, s.h + 7., 64., WHITE, strength * 1.4);
-        c.gradient(
-            (left, 0.),
-            (left + s.w, 0.),
-            &[
-                (0., WHITE, strength * 1.45),
-                (0.046, WHITE, 0.),
-                (0.955, WHITE, 0.),
-                (1., tint, strength * 1.6),
-            ],
-        );
-        unsafe { cairo_paint_with_alpha(c.0, 1.) };
+        // Keep the reflections local so neither side forms a full-height rail.
+        let spread = (s.h * 0.7).min(92.);
+        c.glow(CX - s.w * 0.48, 0., spread, WHITE, strength);
+        c.glow(CX + s.w * 0.46, s.h * 0.8, spread, tint, strength);
     }
 
     pub(super) fn pin_button(&self, c: &Canvas, x: f64, y: f64) {

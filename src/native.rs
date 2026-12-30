@@ -253,7 +253,6 @@ unsafe extern "C" {
     pub fn cairo_set_line_width(cr: Ptr, width: f64);
     pub fn cairo_set_line_cap(cr: Ptr, cap: i32);
     pub fn cairo_stroke(cr: Ptr);
-    pub fn cairo_stroke_preserve(cr: Ptr);
     pub fn cairo_arc(cr: Ptr, x: f64, y: f64, r: f64, a: f64, b: f64);
     pub fn cairo_close_path(cr: Ptr);
     pub fn cairo_clip(cr: Ptr);

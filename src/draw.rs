@@ -451,35 +451,30 @@ impl View<'_> {
             cairo_close_path(ctx);
             let glass = self.tools.hub.style.theme == crate::hub::Theme::Glass;
             let liquid = self.tools.hub.style.theme == crate::hub::Theme::Liquid;
-            c.color(
-                if liquid {
-                    (0.058, 0.055, 0.126)
-                } else if glass {
-                    (0.075, 0.075, 0.105)
-                } else {
-                    (0., 0., 0.)
-                },
-                s.opacity
-                    * self.opacity
-                    * if liquid {
-                        match self.tools.hub.style.liquid_tone.as_str() {
-                            "airy" => 0.49,
-                            "ink" => 0.95,
-                            _ => 0.72,
-                        }
-                    } else if glass {
-                        0.85
-                    } else {
-                        1.
-                    },
-            );
+            let base = if liquid {
+                (0.058, 0.055, 0.126)
+            } else if glass {
+                (0.075, 0.075, 0.105)
+            } else {
+                (0., 0., 0.)
+            };
+            let density = if liquid {
+                match self.tools.hub.style.liquid_tone.as_str() {
+                    "airy" => 0.49,
+                    "ink" => 0.95,
+                    _ => 0.72,
+                }
+            } else if glass {
+                0.85
+            } else {
+                1.
+            };
+            c.color(base, s.opacity * self.opacity * density);
             cairo_fill_preserve(ctx);
-            if liquid {
-                c.color(WHITE, 0.33 * s.opacity);
-                cairo_set_line_width(ctx, 2.2);
-                cairo_stroke_preserve(ctx);
-            }
             cairo_clip(ctx);
+            if glass || liquid {
+                self.glass_edges(&c, base, density);
+            }
             if liquid {
                 self.liquid_material(&c);
             }

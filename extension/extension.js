@@ -285,7 +285,7 @@ export default class Island extends Extension {
     }
 
     _glass(size) {
-        const [w, h, radius] = size.split(',').map(Number);
+        const [w, h, radius, pad] = size.split(',').map(Number);
         const liquid = this._settings.theme === 'liquid';
         const blur = liquid ? Math.min(48, Math.max(0, this._settings.liquidBlur ?? 22)) : 24;
         if (!this._window || !this._allowed() || (!liquid && this._settings.theme !== 'glass') || !blur ||
@@ -324,10 +324,13 @@ export default class Island extends Extension {
         this._blurEffect.brightness = !liquid ? 0.74 :
             this._settings.liquidTone === 'airy' ? 0.92 : this._settings.liquidTone === 'ink' ? 0.48 : 0.72;
         const rect = this._window.get_frame_rect();
-        const inset = Number.isFinite(radius) ? Math.max(0, Math.min(64, radius)) :
+        // The native outline supplies the safe inset for the current animation
+        // frame. Older clients only send a radius and use a two-pixel bottom gap.
+        const fitted = Number.isInteger(pad) && pad > 0 && pad < Math.min(w / 2, h);
+        const inset = fitted ? pad : Number.isFinite(radius) ? Math.max(0, Math.min(64, radius)) :
             Math.ceil(this._settings.radius * this._settings.scale);
         this._blur.set_position(rect.x + Math.round((rect.width - w) / 2) + inset, rect.y);
-        this._blur.set_size(Math.max(1, w - 2 * inset), Math.max(1, h - 2));
+        this._blur.set_size(Math.max(1, w - 2 * inset), h - (fitted ? pad : 2));
     }
 
     _privacy() {
