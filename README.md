@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-en.gif" width="888" alt="A music spectrum and focus timer sit side by side. A message arrives below them. The pointer snoozes it for ten minutes, then hovers over the clock to reveal the player again."><br>
-  <sub>Demo from main · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
+  <sub>RippleBar v1.5.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
 </p>
 
 ## What you can do
@@ -37,7 +37,7 @@ Right-click the clock or press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd
 
 | Put your favorite tools first | Launch apps from the clock |
 | :--- | :--- |
-| [![The More menu on main shows Playback, Agenda, Monitor, Clipboard, AI usage, Audio devices, Transfers, Quick launcher and Weather](docs/assets/daily/en/more.png)](docs/assets/daily/en/more.png) | [![Six apps in the Liquid Glass launcher, including Files and Web](docs/assets/daily/en/liquid-launcher.png)](docs/assets/daily/en/liquid-launcher.png) |
+| [![The More menu shows Playback, Agenda, Monitor, Clipboard, AI usage, Audio devices, Transfers, Quick launcher and Weather](docs/assets/daily/en/more.png)](docs/assets/daily/en/more.png) | [![Six apps in the Liquid Glass launcher, including Files and Web](docs/assets/daily/en/liquid-launcher.png)](docs/assets/daily/en/liquid-launcher.png) |
 | Under **Features → Navigation order**, give a tool a lower number to move it up, or set it to 0 to hide it. [Keyboard controls](docs/guide.md#desktop-tools) | Open **More → Quick launcher** to use GNOME favorites or choose up to six apps. Drag icons to reorder them just in RippleBar. |
 
 <sub>Click a screenshot to enlarge it. RippleBar renders the island with sample data, a simulated desktop and a simulated pointer.</sub>
@@ -49,7 +49,7 @@ Right-click the clock or press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd
 | [![Shanghai at 23°C with a three-day forecast, an 85% chance of rain tomorrow, humidity and wind](docs/assets/daily/en/weather.png)](docs/assets/daily/en/weather.png) | [![Design review, a task to send notes and lunch in Agenda, with a 15-minute countdown](docs/assets/daily/en/agenda.png)](docs/assets/daily/en/agenda.png) |
 | Under **Features → Weather**, enter a city, press Enter and enable online weather. Select **Appearance → Idle display → Weather**, then hover over the clock when idle for a three-day forecast. | Enable **Read a local calendar** under **Features → Desktop integration** and enter the absolute path to your `.ics` file. Open **More → Agenda** and click a meeting to open its HTTPS link. |
 
-**Weather requires a [source build from `main`](#try-or-install-from-source)**. The v1.4.0 DEB predates it. Weather is off by default. Once enabled, it updates every 30 minutes via [Open-Meteo](https://open-meteo.com/). Leave the city blank to use the first saved city in GNOME Weather. [Weather settings and privacy](docs/guide.md#weather)
+**New in v1.5.0** · Open **More → Weather** or run `island --weather`. Weather is off by default. Once enabled, it updates every 30 minutes via [Open-Meteo](https://open-meteo.com/). Leave the city blank to use the first saved city in GNOME Weather. [Weather settings and privacy](docs/guide.md#weather)
 
 ### Copy a PDF across screens, even if the target folder is closed
 
@@ -143,13 +143,13 @@ Enable **Alerts → Notifications → WeChat and DingTalk tray alerts**. When a 
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the [v1.4.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.4.0/island-notch_1.4.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.4.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
+**Ubuntu 24.04 on amd64?** Download the [v1.5.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.5.0/island-notch_1.5.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.5.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.4.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.5.0_amd64.deb
 ```
 
-Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [Explore the eight features added in 1.4](docs/guide.md#new-in-14)
+Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 1.5](docs/guide.md#new-in-15)
 
 <details>
 <summary><strong>Prefer a standalone demo or a per-user install? Build from source</strong></summary>
@@ -196,10 +196,10 @@ To try the ripple effect with a sample track after a DEB install, run `island --
 
 In **Appearance**, [preview a scene](docs/assets/daily/appearance.png), pick colors from the cover, choose separate light and dark themes and save your own presets. Set a different size on each display. [Configure appearance and sizing](docs/guide.md#preferences)
 
-| Liquid Glass with gradient bars | Adaptive with a wave and focus timer · main |
+| Liquid Glass with gradient bars | Adaptive with a wave and focus timer |
 | :--- | :--- |
 | [![Liquid Glass with a colorful spectrum and pin button](docs/assets/daily/en/spectrum-bars.png)](docs/assets/daily/en/spectrum-bars.png) | [![Adaptive player with a wave spectrum and a focus countdown on the right](docs/assets/daily/en/duet-player.png)](docs/assets/daily/en/duet-player.png) |
-| Choose **Liquid Glass** under **Appearance → Theme and appearance** to change the finish and blur. Click the pin to keep the player open. | Start a focus session and play music, then click the timer to bring it forward. On v1.4.0, turn off the live spectrum to see both cards. |
+| Choose **Liquid Glass** under **Appearance → Theme and appearance** to change the finish and blur. Click the pin to keep the player open. | Start a focus session while music plays. The timer appears next to the player, with the spectrum still visible. Click the timer to bring it forward. |
 
 | Give the cover more room | Put a record on |
 | :--- | :--- |
@@ -216,7 +216,7 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 ## Compatibility and privacy
 
-- RippleBar v1.4.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
+- RippleBar v1.5.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
 - Online cover art is optional. The clock waveform is decorative. The optional live spectrum analyzes system audio output while the player is expanded. It uses no microphone input and saves no audio.
 - Online weather sends a manually entered city name and the coordinates needed for a forecast to Open-Meteo. RippleBar never requests device location.

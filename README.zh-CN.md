@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-zh.gif" width="888" alt="音乐频谱与专注计时并排显示。新消息在下方展开，点击 10 分钟后，随后悬停时钟，水波再次展开播放器。"><br>
-  <sub>当前源码版演示 · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
+  <sub>RippleBar v1.5.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
 </p>
 
 ## 日常怎么用
@@ -37,7 +37,7 @@
 
 | 把常用工具放到前面 | 从时钟启动应用 |
 | :--- | :--- |
-| [![当前源码版的更多菜单，列出音乐、日程、系统监控、剪贴板、AI 用量、音频设备、传输、快捷启动器和天气](docs/assets/daily/more.png)](docs/assets/daily/more.png) | [![液态玻璃主题下的快捷启动器，显示文件、浏览器等六个应用](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
+| [![更多菜单列出音乐、日程、系统监控、剪贴板、AI 用量、音频设备、传输、快捷启动器和天气](docs/assets/daily/more.png)](docs/assets/daily/more.png) | [![液态玻璃主题下的快捷启动器，显示文件、浏览器等六个应用](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
 | 在 **功能 → 导航顺序** 调整位置，数字越小越靠前，设为 0 就能隐藏。[键盘操作](docs/guide.zh-CN.md#桌面工具) | 打开 **更多 → 快捷启动器**，直接使用 GNOME 收藏夹，或选择最多六个应用。拖动图标可单独调整岛内顺序。 |
 
 <sub>点击图片可查看大图。灵动岛由 RippleBar 原生绘制，使用模拟桌面、指针和示例数据。</sub>
@@ -49,7 +49,7 @@
 | [![上海天气示例，当前 23°C，明天降水概率为 85%，下方显示体感、湿度和风速](docs/assets/daily/weather.png)](docs/assets/daily/weather.png) | [![日程面板列出设计评审、发送纪要待办和午餐安排，右上角有 15 分钟倒计时](docs/assets/daily/agenda.png)](docs/assets/daily/agenda.png) |
 | 在 **功能 → 天气** 输入城市，按回车并开启在线天气。把 **外观 → 空闲显示** 设为「天气」，空闲时悬停时钟就能看三天预报。 | 在 **功能 → 桌面集成** 开启「读取本地日历」，填入 `.ics` 文件的绝对路径。打开 **更多 → 日程**，点击会议可打开附带的 HTTPS 链接。 |
 
-**天气需要[从 `main` 分支安装](#从源码试用或安装)**，v1.4.0 安装包尚未包含。天气默认关闭，开启后每 30 分钟通过 [Open-Meteo](https://open-meteo.com/) 更新。城市留空时使用 GNOME 天气中保存的首个城市。[天气设置和隐私](docs/guide.zh-CN.md#天气)
+**v1.5.0 新增天气** · 打开 **更多 → 天气** 或运行 `island --weather`。天气默认关闭，开启后每 30 分钟通过 [Open-Meteo](https://open-meteo.com/) 更新。城市留空时使用 GNOME 天气中保存的首个城市。[天气设置和隐私](docs/guide.zh-CN.md#天气)
 
 ### 跨屏复制 PDF，目标文件夹还没打开怎么办？
 
@@ -143,13 +143,13 @@
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.4.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.4.0/island-notch_1.4.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.4.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.5.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.5.0/island-notch_1.5.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.5.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.4.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.5.0_amd64.deb
 ```
 
-安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.4 版的八项新功能](docs/guide.zh-CN.md#14-新功能)
+安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.5 版更新](docs/guide.zh-CN.md#15-更新)
 
 <details>
 <summary><strong>想先试用，或只为当前用户安装？展开查看源码方式</strong></summary>
@@ -196,10 +196,10 @@ gnome-extensions prefs island@local
 
 在 **外观** 里可以[实时预览场景](docs/assets/daily/appearance.png)、从专辑封面取色、切换明暗主题和保存自定义方案。各显示器可以分别设置展开、收起和通知尺寸。
 
-| 液态玻璃与渐变频谱 | 自适应双岛与波浪频谱 · 源码版 |
+| 液态玻璃与渐变频谱 | 自适应双岛与波浪频谱 |
 | :--- | :--- |
 | [![液态玻璃播放器中的渐变柱状频谱和固定按钮](docs/assets/daily/spectrum-bars.png)](docs/assets/daily/spectrum-bars.png) | [![自适应播放器保留波浪频谱，右侧独立显示专注倒计时](docs/assets/daily/duet-player.png)](docs/assets/daily/duet-player.png) |
-| 在 **外观 → 主题与外观** 选择液态玻璃，调整质感和模糊半径。点图钉让播放器保持展开。 | 开始专注计时再播放音乐，点击计时卡进入专注页。使用 v1.4.0 时，先关闭实时频谱即可看到双岛。 |
+| 在 **外观 → 主题与外观** 选择液态玻璃，调整质感和模糊半径。点图钉让播放器保持展开。 | 播放音乐时开始专注计时，计时卡会在播放器旁展开，实时频谱继续显示。点击计时卡进入专注页。 |
 
 | 想让封面更醒目 | 喜欢复古的按键 |
 | :--- | :--- |
@@ -216,7 +216,7 @@ gnome-extensions prefs island@local
 
 ## 兼容性与隐私
 
-- v1.4.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
+- v1.5.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
 - 在线封面可关闭。时钟旁的音波是装饰动画。可选的实时频谱在播放器展开时分析系统音频输出，不使用麦克风，也不保存音频。
 - 在线天气会向 Open-Meteo 发送手动输入的城市名和查询所需的城市坐标。RippleBar 不请求设备定位。

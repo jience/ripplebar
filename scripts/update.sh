@@ -21,6 +21,7 @@ for file in strings.tsv i18n.js weather.js desktop.js clock.js config.js appeara
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            metadata.json:9b5cca350a71d19bce866bf8baa92564c5c8bd589ef5a57c555d2c2fc8d9c6f6|\
             appearance.js:a326c9be7884cef17d32523300ac4d6c51acd04c0ac02ea16d4209f321f1cf3d|\
             clock.js:87d2e8159213f2b60c485dc39d11df2211eff3e6be6d26455f321338b4a933a6|\
             config.js:e2c635047b89a365abdefc044811cd511fc3362a774b92e53d385428e9c01d68|\
@@ -99,6 +100,7 @@ if [[ -L "$dest/island-usage" || ( -e "$dest/island-usage" && ! -f "$dest/island
 fi
 if [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-usage"; then
     case "$(sha256sum < "$dest/island-usage" | cut -d' ' -f1)" in
+        522447f71fe324bc656aa8ea63af9c158237918f8187500c75d28f543950eba1|\
         0379dd87506ea5b33eafa3519dc5e7a612ba567bf44a21dd259a4b3c2919b4c2|\
         f10fc7289a248ae2daffa401d4acbf36b54c0be840b110d9b45647d38820373a|\
         71961e5fc48a1c109038468b90e504899bc3996b5ea4f74115faea35f5822134|\

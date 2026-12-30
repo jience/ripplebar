@@ -12,7 +12,7 @@ cargo fmt --check
 cargo clippy --locked --offline --all-targets -- -D warnings
 G_DEBUG=fatal-warnings cargo test --locked --offline
 for file in extension/*.js; do node --check --input-type=module < "$file" || exit 1; done
-for file in tests/{banners,config,desktop,preferences,system}.js; do gjs -m "$file" || exit 1; done
+for file in tests/{banners,config,desktop,preferences,system,weather}.js; do gjs -m "$file" || exit 1; done
 python3 tests/usage.py
 /usr/bin/python3 tests/release.py
 node --experimental-vm-modules tests/clock.mjs
@@ -27,6 +27,10 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 
 ## Live GNOME session / 真机测试
 
+- [ ] Verify weather is off by default. Try a city name and the first saved GNOME city. Check Celsius, Fahrenheit, both clock layouts and `island --weather`. 确认天气默认关闭，测试手动输入和 GNOME 首个已保存城市、摄氏度与华氏度、两种时钟布局及命令行入口。
+- [ ] Check cached data after a failed weather refresh, recovery, city changes, lock and privacy-protected sharing. 验证断网刷新后的缓存标记、恢复联网、切换城市、锁屏和共享隐私保护。
+- [ ] With the Adaptive theme, start focus during playback. Confirm the expanded player keeps its colors and selected spectrum style beside the timer. 在自适应主题下播放音乐并开始专注，确认双岛展开后播放器保留原有配色和频谱样式。
+- [ ] In both glass themes, switch windows and workspaces and enter and exit Overview. Check text and buttons stay clear even when the island size is unchanged. 分别在流光玻璃和液态玻璃下切换窗口及工作区，进入再退出概览，确认静止时文字和按钮也不会被模糊层遮住。
 - [ ] Switch between fixed display, pointer and focused window. Test a brief crossing, negative monitor coordinates, mixed scales and unplugging the active display. 验证三种位置策略、短暂跨屏、负坐标、分数缩放和热插拔。
 - [ ] Confirm the magnetic halo never intercepts calendar clicks. Check tone, blur, highlight and pinning while playing, pausing and receiving an alert. 检查磁吸光晕、日历点击、玻璃质感、模糊、高光及播放暂停和通知期间的固定状态。
 - [ ] Test all three spectrum styles on a known output. Check the PipeWire graph on sink change, pause, collapse, lock, sharing and exit. Verify there is no microphone link. 验证三种频谱，在切换输出、暂停、收起、锁屏、共享和退出时检查音频连接，确认没有连接麦克风。

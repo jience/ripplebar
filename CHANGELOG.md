@@ -2,7 +2,14 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.4.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.5.0...main)
+
+## [1.5.0](https://github.com/jience/ripplebar/releases/tag/v1.5.0) · 2026-12-30
+
+- **Weather · 天气** — Check current conditions and a three-day forecast in the island or put the temperature beside the clock. Choose a city or use the first saved city in GNOME Weather. Online weather is off by default. 新增当前天气、三天预报和时钟温度摘要，可手动输入城市或使用 GNOME 天气中保存的首个城市，联网默认关闭。
+- **Dual islands · 双岛并行** — Keep the Adaptive theme and live spectrum when the focus timer appears next to the player. 修复双栏展开后自适应主题样式改变、音乐频谱消失的问题。
+- **Glass · 玻璃主题** — Keep the blur behind the controls when GNOME reorders windows. 修复切换窗口后流光玻璃和液态玻璃的模糊层遮挡文字和按钮的问题。
+- **Previews · 效果预览** — Updated English and Chinese demos show weather, reminders, audio devices and transfers. 更新中英文首页动图和天气、提醒、音频设备、传输等功能示例。
 
 ## [1.4.0](https://github.com/jience/ripplebar/releases/tag/v1.4.0) · 2026-12-29
 

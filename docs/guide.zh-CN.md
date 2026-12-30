@@ -17,7 +17,7 @@ RippleBar 面向 Ubuntu 24.04、GNOME Shell 46 和 Wayland。Rust 程序通过 G
 **系统安装**适用于已有 amd64 安装包的用户。源码不附带安装包，可按下文的构建步骤生成。若文件保存在其他位置，请替换下面的路径。
 
 ```bash
-sudo apt install ./dist/island-notch_1.4.0_amd64.deb
+sudo apt install ./dist/island-notch_1.5.0_amd64.deb
 ```
 
 首次安装后，GNOME 如果尚未识别新扩展，请注销并重新登录 Wayland 会话。启用后扩展会随登录启动，无需另加启动项。
@@ -33,6 +33,12 @@ gnome-extensions info island@local
 
 如果旧版通过 `scripts/install.sh` 安装，请在新版源码根目录执行 `bash scripts/update.sh`。脚本会先备份旧版，再更新用户级主程序和扩展，保留个人配置。升级后请保存工作，注销并重新登录一次。通过 apt 安装的用户请使用新版 DEB 包升级。
 
+## 1.5 更新
+
+- **天气** 默认关闭。在 **功能 → 天气** 输入城市并应用，开启在线天气后选择 **更多 → 天气**，或运行 `island --weather`。空闲显示、温度单位、缓存及隐私说明见[天气](#天气)。
+- **双岛并行** 现在会保留自适应主题和实时频谱。开启 **外观 → 双岛并行** 和 **交互 → 音乐播放 → 实时音乐频谱**，在播放期间开始专注计时，展开播放器即可同时查看频谱和倒计时。
+- **流光玻璃和液态玻璃** 修复了窗口重新排序后模糊层遮挡文字和按钮的问题。升级后请注销并重新登录，让 GNOME 加载新版扩展。
+
 ## 1.4 新功能
 
 RippleBar v1.4.0 新增以下八项功能。运行 `gnome-extensions prefs island@local` 可打开设置。通过源码脚本安装的用户可在项目目录中用 `target/release/island` 替代下表命令中的 `island`。
@@ -46,7 +52,7 @@ RippleBar v1.4.0 新增以下八项功能。运行 `gnome-extensions prefs islan
 | 稍后提醒 | 在通知底部选择 **5、10 或 30 分钟**，到 **消息** 面板（`island --inbox`）管理提醒。队列只保留在内存中，锁屏时保护消息隐私，系统免打扰期间不弹出提醒。 |
 | 跨屏跟随 | 在 **外观 → 显示位置** 选择固定显示位置（默认）、跟随鼠标或跟随活动窗口。选择跟随鼠标后，将指针移到另一块屏幕并稍作停留即可切换。 |
 | 临时固定展开 | 点击展开播放器右上角的图钉，移开指针后仍保持展开，再次点击可取消固定。悬停唤出的临时面板也可固定。运行 `island --close` 或锁屏会解除固定。 |
-| 快捷启动器 | 从 **更多 → 启动** 打开，或运行 `island --launcher`。在 **功能 → 快捷启动器** 选择最多六个应用，全部留空时使用 GNOME 收藏夹。将图标拖到另一个图标上可保存 RippleBar 独立顺序。点击 **恢复 GNOME 收藏夹** 后重新跟随系统列表。 |
+| 快捷启动器 | 从 **更多 → 快捷启动器** 打开，或运行 `island --launcher`。在 **功能 → 快捷启动器** 选择最多六个应用，全部留空时使用 GNOME 收藏夹。将图标拖到另一个图标上可保存 RippleBar 独立顺序。点击 **恢复 GNOME 收藏夹** 后重新跟随系统列表。 |
 
 **频谱与隐私。** 日常使用时，仅在音乐播放、播放器展开可见且未共享屏幕时分析声音。[PipeWire 录音工具](https://pipewire.pages.freedesktop.org/pipewire/page_man_pw-cat_1.html) 监听默认输出设备的混音，同一设备上其他应用的声音也会反映在频谱中。RippleBar 不选择麦克风，不保存音频。没有频谱时，请确认 PipeWire 和 WirePlumber 正在运行，并检查 `wpctl` 和 `pw-record`。Ubuntu 可用 `sudo apt install wireplumber pipewire-bin` 补齐缺少的工具。演示和预览使用示例数据。
 

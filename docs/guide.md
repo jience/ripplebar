@@ -40,10 +40,16 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.4.0_amd64.deb
+sudo apt install ./dist/island-notch_1.5.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
+
+## New in 1.5
+
+- **Weather** is optional. Open **Features → Weather**, apply a city and enable online weather. Choose **More → Weather** or run `island --weather`. See [Weather](#weather) for the idle display, units, cache and privacy settings.
+- **Dual islands** keep the Adaptive theme and live spectrum when a focus timer joins the expanded player. Enable **Appearance → Dual islands** and **Interaction → Playback → Live music spectrum** to try it.
+- **Frosted Glass and Liquid Glass** keep the blur behind the island when GNOME changes the order of windows. Sign out and back in after updating to load the new Shell module.
 
 ## New in 1.4
 
@@ -58,7 +64,7 @@ RippleBar v1.4.0 adds eight ways to use the island. Open settings with `gnome-ex
 | Remind me later | Choose **5**, **10** or **30 minutes** at the bottom of a notification. Manage reminders in **Inbox** (`island --inbox`). The queue lives in memory only. Reminders respect lock-screen privacy and Do Not Disturb. |
 | Multiple displays | Under **Appearance → Placement**, keep a fixed display (default), follow the pointer or follow the active window. In pointer mode, pause briefly on the other display to move the island. |
 | Pin open | Click the pin at the upper right of the expanded player to keep it open after moving away. Click it again to unpin. You can also pin a panel opened by hovering. Run `island --close` or lock the screen to release it. |
-| Quick launcher | Open **More → Apps** or run `island --launcher`. Choose up to six apps under **Features → Quick launcher**, or leave all slots empty to use GNOME favorites. Drag an icon over another to save a custom order in RippleBar. Click **Use GNOME favorites** to follow the system list again. |
+| Quick launcher | Open **More → Quick launcher** or run `island --launcher`. Choose up to six apps under **Features → Quick launcher**, or leave all slots empty to use GNOME favorites. Drag an icon over another to save a custom order in RippleBar. Click **Use GNOME favorites** to follow the system list again. |
 
 **Spectrum and privacy.** During normal playback, analysis runs only while the expanded player is visible and screen sharing is inactive. The [PipeWire recorder](https://pipewire.pages.freedesktop.org/pipewire/page_man_pw-cat_1.html) reads the default output monitor, including other apps playing through that output. RippleBar never selects a microphone or saves audio. If the spectrum is unavailable, check that PipeWire and WirePlumber are running and that `wpctl` and `pw-record` are installed. On Ubuntu, install missing tools with `sudo apt install wireplumber pipewire-bin`. Demo and preview scenes use sample data.
 

@@ -1,7 +1,7 @@
 {
   "uuid": "island@local",
   "name": "RippleBar",
-  "description": "A clock companion with media controls, file shelf, focus timer, desktop events and AI usage. Press Super + Shift + I to open the tools.",
+  "description": "A clock companion with media controls, weather forecasts, a file shelf, a focus timer, desktop alerts and AI usage. Press Super + Shift + I to open the tools.",
   "shell-version": ["46", "47", "48"],
-  "version": 10
+  "version": 11
 }
