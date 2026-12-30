@@ -12,6 +12,8 @@ Current priorities include checking automatic AI updates with real accounts and 
 
 | Goal · 目标 | What success looks like · 验收方式 |
 | --- | --- |
+| Dashboard · 智能首页 | Keep the clock usable as cards move, disappear or open a panel. 检查卡片重排、消失或展开面板时，时钟和日历仍能正常操作。 |
+| Local forecasts · 城市天气 | Verify city switching, local midnight, rain alerts and optional air quality on a live desktop. 真机核对城市切换、当地跨日、降雨提醒和可选空气质量数据。 |
 | AI usage · AI 用量 | Compare limits, turns and balances with their sources. Verify hook removal, failed sync and recovery. 对照来源核验额度、轮次和余额，检查钩子移除、同步失败与恢复。 |
 | English interface · 英文界面 | Switch the player, shelf, monitor and preferences between English and Simplified Chinese without clipping. 切换中英文时，播放器、文件暂存、监控和设置面板文字完整可读。 |
 | Reliable display changes · 多屏稳定性 | Check clock alignment after hotplug, mixed scaling and changing the primary display. 验证热插拔、混合缩放和切换主屏后的时钟对齐。 |

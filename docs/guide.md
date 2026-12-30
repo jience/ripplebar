@@ -40,10 +40,17 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.6.0_amd64.deb
+sudo apt install ./dist/island-notch_1.7.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
+
+## New in 1.7
+
+- **Dashboard** · Open **More → Dashboard** or run `island --dashboard`. Pick up to seven cards and let upcoming meetings, focus timers and transfers take priority. [Customize the dashboard](#dashboard)
+- **Hourly forecast** · Switch between up to five saved cities, check the next 24 hours in six-hour steps and see local sunrise and sunset times. Only the selected city is queried.
+- **Precipitation alerts and air quality** · Under **Features → Weather**, choose a threshold for rain alerts in the next hour or enable US AQI. Both are off by default. [Weather settings and privacy](#weather)
+- **Live preview** · Try Dashboard, Hourly forecast and Weather details with sample data under **Appearance → Live preview**.
 
 ## New in 1.6
 
@@ -139,7 +146,9 @@ Under **Appearance → Interface size**, choose **Compact (100%)**, **Comfortabl
 
 **Fit to display** temporarily limits the island to 90% of the display width and 85% of the height below the top bar. Turning it off removes the margins. The island still fits the screen, and the saved percentages do not change.
 
-**Adaptive** is the default for new installations. In **Appearance → Theme and appearance**, pick a scene in the live preview. It uses the native renderer with sample data. Pick a theme and choose the album artwork, theme default or a custom `#RRGGBB` accent. Colors are adjusted for legibility. With **Follow system appearance** enabled, the default system style uses your light theme and the dark preference uses your dark theme.
+**Adaptive** is the default for new installations. In **Appearance → Live preview**, pick a scene rendered with sample data. Try **Dashboard**, **Hourly forecast** and **Weather details** without enabling online weather.
+
+In **Theme and appearance**, pick a theme and choose the album artwork, theme default or a custom `#RRGGBB` accent. Colors are adjusted for legibility. With **Follow system appearance** enabled, the default system style uses your light theme and the dark preference uses your dark theme.
 
 Under **My presets**, enter a new name and press Enter. Apply or delete the selected preset with the corresponding button. Presets contain only visual settings and never overwrite per-display sizes, credentials or privacy preferences. Enable **Reduced motion** to skip secondary animations.
 
@@ -184,12 +193,23 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 | `island --music` | Select a player or click it again to use automatic selection. Star a title and artist locally. Click the waveform in the expanded player to open this page. Use the wheel over the player for volume. Shuffle, repeat and volume require player support. Optional lyrics use your own files in `~/.config/island/lyrics/<track title>.lrc`. |
 | `island --agenda` | Set a 15-minute reminder or enable a local .ics file using an absolute path. Single events for today and tasks appear here. Click to open a supplied HTTPS meeting link or the system calendar. Task completion is session-only. Recurrences are not expanded. |
 | `island --weather` | Open **More → Weather** for the current temperature, feels-like temperature, humidity, wind and three days of highs, lows and peak precipitation probability. |
+| `island --dashboard` | Open [Dashboard](#dashboard) to see up to four cards at once. |
 | `island --devices` | Choose a system audio output. Enable Bluetooth status for connected devices, reported battery levels and low battery alerts. The × button disconnects a Bluetooth device. |
 | `island --transfers` | Enable launcher progress, .part and .crdownload changes in Downloads, and BlueZ OBEX transfers. Unknown sizes show available data only. Coverage depends on each application. The folder button opens Downloads. |
 
 **Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes a reference, Ctrl+C copies selected paths and Ctrl+Z undoes removal. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
 
 **Privacy** Clipboard, history, screenshot collection, calendar, Bluetooth and transfer monitoring default to off. Use a dedicated screenshot directory because newly created images there can enter the shelf. Clipboard and alert history are memory-only and clear on lock. When Shell reports a new sharing session, the default privacy setting clears both and hides island notification details. Check GNOME’s own banner settings before sharing. Sensitive-format and password manager filters cannot identify every secret. Exclude apps or turn off capture when needed. Pins, favorite titles, focus totals and optional panel memory use the island directory under XDG_STATE_HOME (normally `~/.local/state/island/`). Uninstall retains user data.
+
+### Dashboard
+
+Open **More → Dashboard**. To go straight there with **Super+Shift+I**, choose **Dashboard** under **Interaction → Panel and shortcut → Default panel**. To see a summary by the clock, choose **Appearance → Idle display → Dashboard**. Hover to expand.
+
+- **Choose cards** under **Features → Dashboard**. Set Weather, Focus, Agenda, Transfers, AI usage, Files and Monitor to 1–7 in your preferred order. Set a card to 0 to hide it just here. Hiding the tool in **Navigation order** also hides its card.
+- **Smart ordering** puts a countdown or an event due within 15 minutes first, followed by a running focus timer and active transfers. Turn it off to keep your own order.
+- **Open a tool** by clicking its card. With more than four cards, click **Next group**. After opening with the shortcut, use **↑ / ↓** to select, **Enter** to open and **PageUp / PageDown** to switch groups.
+
+Dashboard uses enabled tools and skips empty cards. It shows a count for files on the shelf. Screen sharing with privacy protection hides all cards.
 
 ### Weather
 
@@ -199,7 +219,15 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 
 Typing sends no requests. Applying a city while online weather is off saves a pending search locally. Choosing a match stores the name, region, country and coordinates rounded to two decimal places in preferences. Changing the interface language preserves the chosen location. Existing city-only configurations still work. Search again to resolve an ambiguous name.
 
-Weather is off by default. Manual city searches use [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). Forecast requests use city coordinates rounded to two decimal places. RippleBar never requests device location. Requests pause while locked, during privacy-protected screen sharing or when the weather navigation rank is zero. Weather data comes from [Open-Meteo](https://open-meteo.com/). Its free API is [for non-commercial use only](https://open-meteo.com/en/terms). Online weather requires `gir1.2-soup-3.0`. Reading GNOME's saved city also requires `gir1.2-gweather-4.0`.
+**More weather options**
+
+- **Saved cities** keeps the last five cities you confirm. Select a saved city in preferences. With two or more saved and one selected, click **Next city** in the panel to cycle through them. **Remove current city** selects the next city. Click **Clear city list** twice to erase all saved cities and return to GNOME Weather.
+- **Hourly** shows temperature and precipitation probability in local time for the selected city. Click **Next 6 h** to step through four pages, **Details** for sunrise, sunset and optional US AQI, then **3 days** to return. When you open the panel with the shortcut, use **PageUp / PageDown** to move backward or forward. Turn off **Animated weather background** for a still forecast.
+- **Precipitation alerts for the next hour** use the existing forecast. A fresh forecast must predict rain or showers and meet the probability threshold (default 70%, range 10–100%). Alerts appear at most once per city per hour. They respect banner settings, Do Not Disturb, privacy mode and screen sharing, and skip open panels or other alerts.
+
+**Data and privacy** Weather, precipitation alerts and air quality are off by default. Manual searches use [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). [Open-Meteo forecasts](https://open-meteo.com/en/docs) use only the current city’s coordinates rounded to two decimal places. **Show air quality (US AQI)** sends the same coordinates in a separate request to the air quality service. Air quality data comes from [CAMS ENSEMBLE / Open-Meteo](https://open-meteo.com/en/docs/air-quality-api).
+
+RippleBar never requests device location. Queries pause while locked, during privacy-protected screen sharing or when the weather navigation rank is zero. The free API is [for non-commercial use only](https://open-meteo.com/en/terms). Online weather requires `gir1.2-soup-3.0`. Reading GNOME’s saved city also requires `gir1.2-gweather-4.0`.
 
 ## AI usage
 

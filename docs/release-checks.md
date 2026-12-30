@@ -29,6 +29,10 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 
 ## Live GNOME session / 真机测试
 
+- [ ] Open `island --dashboard`, change the card order, hide every card and reopen settings. Check the second group as a transfer completes. 用命令打开首页，调整排序、隐藏全部组件并重新打开设置。传输完成时检查第二组的点击与键盘焦点。
+- [ ] Set Dashboard as the idle summary. Check clock clicks, the secondary display edge, music, notifications and private screen sharing. Verify a hidden monitor card stops sampling. 将首页设为空闲摘要，验证时钟点击、副屏唤出、音乐、消息和共享隐私，确认隐藏监控卡片后停止采样。
+- [ ] Switch saved cities while preferences are open. Compare the next 24 hours and sun times against the city's local time. Verify Page Up and Page Down, reduced motion and disabling AQI. 设置窗口打开时切换已保存城市，对照当地时间检查逐小时预报和日出日落，检查双向翻页、轻量动画和关闭空气质量。
+- [ ] Check the rain threshold with banners enabled, disabled and in Do Not Disturb. Verify a second refresh stays quiet after an accepted alert. 分别在允许通知、关闭通知和勿扰模式下测试降雨阈值，确认提醒出现后同城一小时内刷新不重复提示。
 - [ ] On first launch, follow the hint into a panel, close it, then replay it from Interaction. Check that no banner, lock screen or sharing session gets an overlay. 跟随新手提示唤出并收起面板，在交互设置中重播，确认系统横幅、锁屏及共享时引导消失。
 - [ ] Select each display on the map and compare Locate island and Test activation with the screen marker. Unplug the selected screen and check the fallback. 点击布局图中的显示器，对照定位、测试唤出与实际落屏，验证断线回退。
 - [ ] Try an occupied shortcut and switch to an available one. Search for a nested setting with Ctrl+F and Enter in all five languages. 验证快捷键冲突和更换组合，切换五种语言后用 Ctrl+F 和回车跳转到折叠的设置项。

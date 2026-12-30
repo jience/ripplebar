@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-zh.gif" width="888" alt="音乐频谱与专注计时并排显示。新消息在下方展开，点击 10 分钟后，随后悬停时钟，水波再次展开播放器。"><br>
-  <sub>RippleBar v1.6.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
+  <sub>RippleBar v1.7.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
 </p>
 
 ## 日常怎么用
@@ -37,16 +37,27 @@
 
 **副屏没有时钟？** 把鼠标移到灵动岛所在副屏的顶部中央，停留 260 毫秒即可唤出。移开鼠标自动收起，点击面板空白处可保持展开。[调整副屏手势](docs/guide.zh-CN.md#副屏顶部唤出)
 
-**找不到灵动岛？** v1.6.0 首次启动会标出入口。在设置中按 <kbd>Ctrl</kbd> + <kbd>F</kbd> 搜「定位灵动岛」，查看[显示器布局图](docs/assets/daily/display-map.png)并测试唤出。快捷键被占用时，在 **交互 → 面板与快捷键** 换一个组合。[设置与引导](docs/guide.zh-CN.md#可视化设置)
+**找不到灵动岛？** RippleBar 首次启动时会标出入口。在设置中按 <kbd>Ctrl</kbd> + <kbd>F</kbd> 搜「定位灵动岛」，查看[显示器布局图](docs/assets/daily/display-map.png)并测试唤出。快捷键被占用时，在 **交互 → 面板与快捷键** 换一个组合。[设置与引导](docs/guide.zh-CN.md#可视化设置)
 
 默认前三项是「文件」「专注」「消息」。打开「更多」找其他工具，或用滚轮切换。
 
 | 把常用工具放到前面 | 从时钟启动应用 |
 | :--- | :--- |
-| [![更多菜单列出音乐、日程、系统监控、剪贴板、AI 用量、音频设备、传输、快捷启动器和天气](docs/assets/daily/more.png)](docs/assets/daily/more.png) | [![液态玻璃主题下的快捷启动器，显示文件、浏览器等六个应用](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
+| [![更多菜单列出天气、智能首页等工具](docs/assets/daily/more.png)](docs/assets/daily/more.png) | [![液态玻璃主题下的快捷启动器，显示文件、浏览器等六个应用](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
 | 在 **功能 → 导航顺序** 调整位置，数字越小越靠前，设为 0 就能隐藏。[键盘操作](docs/guide.zh-CN.md#桌面工具) | 打开 **更多 → 快捷启动器**，直接使用 GNOME 收藏夹，或选择最多六个应用。拖动图标可单独调整岛内顺序。 |
 
 <sub>点击图片可查看大图。灵动岛由 RippleBar 原生绘制，使用模拟桌面、指针和示例数据。</sub>
+
+### 专注还剩多久？下一场会议来得及吗？
+
+打开 **更多 → 智能首页** 或运行 `island --dashboard`。图中专注还剩 18 分钟，下载已完成 76%，设计评审 22 分钟后开始。开启「智能排序」后，会议开始前 15 分钟，日程卡片会自动排到最前。
+
+| 看一眼当前进度 | 展开查看下一场会议 |
+| :--- | :--- |
+| [![时钟下方同时显示专注倒计时、下载进度和气温](docs/assets/daily/dashboard-summary.png)](docs/assets/daily/dashboard-summary.png) | [![智能首页同时显示专注倒计时、传输进度、天气和下一场会议](docs/assets/daily/dashboard.png)](docs/assets/daily/dashboard.png) |
+| 将 **外观 → 空闲显示** 设为「智能首页」。双行模式最多显示三项，单行模式在时钟两侧各显示一项。 | 悬停时钟展开首页，点击卡片进入对应工具。超过四张卡片时，点击底部「切换分组」。 |
+
+在 **功能 → 智能首页** 选择卡片并调整顺序。把 **交互 → 面板与快捷键 → 默认面板** 设为「智能首页」，以后按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> 就能直达。[自定义智能首页](docs/guide.zh-CN.md#智能首页)
 
 ### 出门前看天气，顺手确认下一场会议
 
@@ -55,7 +66,14 @@
 | [![上海天气示例，当前 23°C，明天降水概率为 85%，下方显示体感、湿度和风速](docs/assets/daily/weather.png)](docs/assets/daily/weather.png) | [![日程面板列出设计评审、发送纪要待办和午餐安排，右上角有 15 分钟倒计时](docs/assets/daily/agenda.png)](docs/assets/daily/agenda.png) |
 | 在 **功能 → 天气** 输入城市，按回车并开启在线天气。遇到同名城市时，在 **城市候选** 中选择地区。把 **外观 → 空闲显示** 设为「天气」即可悬停查看三天预报。 | 在 **功能 → 桌面集成** 开启「读取本地日历」，填入 `.ics` 文件的绝对路径。打开 **更多 → 日程**，点击会议可打开附带的 HTTPS 链接。 |
 
-打开 **更多 → 天气** 或运行 `island --weather`。天气默认关闭，开启后每 30 分钟通过 [Open-Meteo](https://open-meteo.com/) 更新。城市留空时使用 GNOME 天气中保存的首个城市。[天气设置和隐私](docs/guide.zh-CN.md#天气)
+打开 **更多 → 天气** 或运行 `island --weather`。天气默认关闭，开启后每 30 分钟通过 [Open-Meteo](https://open-meteo.com/en/docs) 更新。城市留空时使用 GNOME 天气中保存的首个城市。
+
+最多可保存 5 个城市，在面板内直接切换。在 **功能 → 天气** 开启「未来一小时降水提醒」，出门前就能收到可能降雨的提示。[天气设置和隐私](docs/guide.zh-CN.md#天气)
+
+| 散步选个不下雨的时段 | 出发前看看几点日落 |
+| :--- | :--- |
+| [![逐小时预报展示六小时内的温度曲线和降水概率](docs/assets/daily/weather-hourly.png)](docs/assets/daily/weather-hourly.png) | [![天气详情展示日出、日落时间和美国空气质量指数](docs/assets/daily/weather-details.png)](docs/assets/daily/weather-details.png) |
+| 点击「逐小时」，再点「下 6 小时」，分四页查看未来 24 小时的预报。 | 第四页后点击「详情」。可选的美国 AQI 数据来自 [CAMS ENSEMBLE / Open-Meteo](https://open-meteo.com/en/docs/air-quality-api)。 |
 
 ### 跨屏复制 PDF，目标文件夹还没打开怎么办？
 
@@ -149,13 +167,13 @@
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.6.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.6.0/island-notch_1.6.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.6.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.7.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.7.0/island-notch_1.7.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.7.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.6.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.7.0_amd64.deb
 ```
 
-安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.6 版更新](docs/guide.zh-CN.md#16-更新)
+安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.7 版更新](docs/guide.zh-CN.md#17-更新)
 
 <details>
 <summary><strong>想先试用，或只为当前用户安装？展开查看源码方式</strong></summary>
@@ -222,10 +240,10 @@ gnome-extensions prefs island@local
 
 ## 兼容性与隐私
 
-- v1.6.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
+- v1.7.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
 - 在线封面可关闭。时钟旁的音波是装饰动画。可选的实时频谱在播放器展开时分析系统音频输出，不使用麦克风，也不保存音频。
-- 在线天气会向 Open-Meteo 发送手动输入的城市名和查询所需的城市坐标。RippleBar 不请求设备定位。
+- 在线天气会向 Open-Meteo 发送手动搜索的城市名，仅用当前城市的近似坐标查询预报。开启美国 AQI 后会向 Open-Meteo 空气质量服务另发一份相同的坐标。RippleBar 不请求设备定位。
 - 为兼容已有安装，程序命令仍是 `island`，扩展标识仍是 `island@local`。
 
 [配置示例](config.ini) · [升级](docs/guide.zh-CN.md#从旧版本升级) · [卸载](docs/guide.zh-CN.md#卸载) · [构建与测试](docs/guide.zh-CN.md#构建与检查)

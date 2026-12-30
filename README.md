@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-en.gif" width="888" alt="A music spectrum and focus timer sit side by side. A message arrives below them. The pointer snoozes it for ten minutes, then hovers over the clock to reveal the player again."><br>
-  <sub>RippleBar v1.6.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
+  <sub>RippleBar v1.7.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
 </p>
 
 ## What you can do
@@ -37,16 +37,27 @@ Right-click the clock on the primary display or press <kbd>Super</kbd> + <kbd>Sh
 
 **No clock on your second display?** Move the pointer to the center of the top edge on the display hosting the island. Pause for 260 ms to open the panel. Move away to close it or click an empty area to keep it open. [Adjust the gesture](docs/guide.md#top-edge-on-a-secondary-display)
 
-**Can’t find the island?** RippleBar v1.6.0 highlights the entry point on first launch. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> in preferences and search for **Locate island** to see the [display map](docs/assets/daily/en/display-map.png) and test activation. If the shortcut is taken, pick another under **Interaction → Panel and shortcut**. [Preferences and introduction](docs/guide.md#preferences)
+**Can’t find the island?** RippleBar highlights the entry point on first launch. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> in preferences and search for **Locate island** to see the [display map](docs/assets/daily/en/display-map.png) and test activation. If the shortcut is taken, pick another under **Interaction → Panel and shortcut**. [Preferences and introduction](docs/guide.md#preferences)
 
 Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
 
 | Put your favorite tools first | Launch apps from the clock |
 | :--- | :--- |
-| [![The More menu shows Playback, Agenda, Monitor, Clipboard, AI usage, Audio devices, Transfers, Quick launcher and Weather](docs/assets/daily/en/more.png)](docs/assets/daily/en/more.png) | [![Six apps in the Liquid Glass launcher, including Files and Web](docs/assets/daily/en/liquid-launcher.png)](docs/assets/daily/en/liquid-launcher.png) |
+| [![The More menu with Weather and Dashboard among the available tools](docs/assets/daily/en/more.png)](docs/assets/daily/en/more.png) | [![Six apps in the Liquid Glass launcher, including Files and Web](docs/assets/daily/en/liquid-launcher.png)](docs/assets/daily/en/liquid-launcher.png) |
 | Under **Features → Navigation order**, give a tool a lower number to move it up, or set it to 0 to hide it. [Keyboard controls](docs/guide.md#desktop-tools) | Open **More → Quick launcher** to use GNOME favorites or choose up to six apps. Drag icons to reorder them just in RippleBar. |
 
 <sub>Click a screenshot to enlarge it. RippleBar renders the island with sample data, a simulated desktop and a simulated pointer.</sub>
+
+### See what’s happening while you focus
+
+Open **More → Dashboard** or run `island --dashboard`. In this example, your focus timer has 18 minutes left, your download is at 76% and design review starts in 22 minutes. With **Smart ordering** on, the meeting moves to the front 15 minutes before it starts.
+
+| Glance at your progress | Check your next meeting |
+| :--- | :--- |
+| [![Focus timer, download progress and temperature below the clock](docs/assets/daily/en/dashboard-summary.png)](docs/assets/daily/en/dashboard-summary.png) | [![Dashboard with a focus countdown, transfer progress, weather and the next meeting](docs/assets/daily/en/dashboard.png)](docs/assets/daily/en/dashboard.png) |
+| Choose **Appearance → Idle display → Dashboard**. Stacked mode shows up to three values. Inline mode shows one on each side of the clock. | Hover over the clock to expand the dashboard. Click any card to open its panel. With more than four cards, click **Next group**. |
+
+Choose and reorder cards under **Features → Dashboard**. Set **Interaction → Panel and shortcut → Default panel** to **Dashboard** to open it with <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>. [Customize the dashboard](docs/guide.md#dashboard)
 
 ### Check the forecast and your next meeting
 
@@ -55,7 +66,14 @@ Files, Focus and Inbox come first by default. Open **More** for the other tools,
 | [![Shanghai at 23°C with a three-day forecast, an 85% chance of rain tomorrow, humidity and wind](docs/assets/daily/en/weather.png)](docs/assets/daily/en/weather.png) | [![Design review, a task to send notes and lunch in Agenda, with a 15-minute countdown](docs/assets/daily/en/agenda.png)](docs/assets/daily/en/agenda.png) |
 | Under **Features → Weather**, enter a city, press Enter and enable online weather. If several cities match, choose a region under **City matches**. Select **Appearance → Idle display → Weather** to see the forecast on hover. | Enable **Read a local calendar** under **Features → Desktop integration** and enter the absolute path to your `.ics` file. Open **More → Agenda** and click a meeting to open its HTTPS link. |
 
-Open **More → Weather** or run `island --weather`. Weather is off by default. Once enabled, it updates every 30 minutes via [Open-Meteo](https://open-meteo.com/). Leave the city blank to use the first saved city in GNOME Weather. [Weather settings and privacy](docs/guide.md#weather)
+Open **More → Weather** or run `island --weather`. Weather is off by default. Once enabled, it updates every 30 minutes via [Open-Meteo](https://open-meteo.com/en/docs). Leave the city blank to use the first saved city in GNOME Weather.
+
+Save up to five cities and switch between them in the panel. Under **Features → Weather**, turn on precipitation alerts to get a heads-up if rain is likely in the next hour. [Weather settings and privacy](docs/guide.md#weather)
+
+| Pick a dry hour for your walk | Check sunset before heading out |
+| :--- | :--- |
+| [![Six hours of temperature and precipitation forecasts](docs/assets/daily/en/weather-hourly.png)](docs/assets/daily/en/weather-hourly.png) | [![Sunrise, sunset and the US Air Quality Index](docs/assets/daily/en/weather-details.png)](docs/assets/daily/en/weather-details.png) |
+| Click **Hourly**, then **Next 6 h** to explore the next 24 hours. | Click **Details** after the fourth page. Optional US AQI data comes from [CAMS ENSEMBLE / Open-Meteo](https://open-meteo.com/en/docs/air-quality-api). |
 
 ### Copy a PDF across screens, even if the target folder is closed
 
@@ -149,13 +167,13 @@ Enable **Alerts → Notifications → WeChat and DingTalk tray alerts**. When a 
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the [v1.6.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.6.0/island-notch_1.6.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.6.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
+**Ubuntu 24.04 on amd64?** Download the [v1.7.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.7.0/island-notch_1.7.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.7.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.6.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.7.0_amd64.deb
 ```
 
-Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 1.6](docs/guide.md#new-in-16)
+Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 1.7](docs/guide.md#new-in-17)
 
 <details>
 <summary><strong>Prefer a standalone demo or a per-user install? Build from source</strong></summary>
@@ -222,10 +240,10 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 ## Compatibility and privacy
 
-- RippleBar v1.6.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
+- RippleBar v1.7.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
 - Online cover art is optional. The clock waveform is decorative. The optional live spectrum analyzes system audio output while the player is expanded. It uses no microphone input and saves no audio.
-- Online weather sends a manually entered city name and the coordinates needed for a forecast to Open-Meteo. RippleBar never requests device location.
+- Online weather sends your search to Open-Meteo and uses only the selected city’s rounded coordinates for forecasts. Enabling US AQI sends the same coordinates to Open-Meteo’s air quality service. RippleBar never requests device location.
 - The executable is named `island` and the extension ID is `island@local` for compatibility with existing installs.
 
 [Configuration](config.ini) · [Update or remove](docs/guide.md#update-or-remove) · [Build and test](docs/guide.md#build-and-test)
