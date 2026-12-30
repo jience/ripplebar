@@ -492,8 +492,15 @@ fn snooze_targets_stay_inside_each_notification_not_the_side_card() {
     t.hub.reminders.lights = true;
     t.hub.reminders.mark(crate::chat::Client::Wechat, 2);
     t.hub.reminders.schedule(Notice::demo(), 10, 100, false);
-    assert_eq!(t.hit(Panel::Inbox, 221., 54.), Some(Action::ClearUnread));
-    assert_eq!(t.hit(Panel::Inbox, 376., 54.), Some(Action::CancelReminder));
+    use crate::inbox::{Command, Screen};
+    assert_eq!(
+        t.hit(Panel::Inbox, 221., 54.),
+        Some(Action::Inbox(Command::Show(Screen::Later)))
+    );
+    assert_eq!(
+        t.hit(Panel::Inbox, 376., 54.),
+        Some(Action::Inbox(Command::Indicators))
+    );
 }
 #[test]
 fn real_geometry_keeps_card_gaps_transparent_while_animating() {

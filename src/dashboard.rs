@@ -185,19 +185,6 @@ pub struct Metric {
 }
 
 impl Tools {
-    pub fn normalize_panel(&mut self, p: Panel) {
-        let count = match p {
-            Panel::Weather => self.hub.action_count(p),
-            Panel::Dashboard => {
-                let board = self.dashboard();
-                self.hub.dashboard.page = board.page;
-                board.count()
-            }
-            _ => return,
-        };
-        self.hub.cursor = self.hub.cursor.min(count - 1);
-    }
-
     pub fn dashboard_monitor_visible(&self, mode: crate::model::Mode, inline: bool) -> bool {
         use crate::model::Mode;
         if !self.hub.dashboard_enabled(Panel::Monitor) {

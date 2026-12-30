@@ -19,7 +19,8 @@ function render(scene, theme, scale, tint, radius = 28, ...extra) {
 }
 
 const scenes = ['player','compact','inline','focus','duet','notice','spectrum','launcher','more',
-    'weather','weather-hourly','weather-details','dashboard','dashboard-next','dashboard-summary'];
+    'weather','weather-hourly','weather-details','dashboard','dashboard-next','dashboard-summary',
+    'inbox','inbox-group','inbox-later','inbox-edit'];
 for (const theme of Object.keys(choices.theme)) {
     for (const scene of scenes) {
         if (!render(scene, theme, 1.25, 'art'))
@@ -90,7 +91,8 @@ if (!dashboard().equal(dashboard('on','1','2','3','4','5','6','7')) ||
     dashboard().equal(dashboard('off')) ||
     dashboard('off').equal(dashboard('off','0','1','2','3','4','5','6')))
     throw new Error('Dashboard preview ignored the saved order, priority or hidden widgets');
-for (const group of [['weather','weather-hourly','weather-details'],['dashboard','dashboard-next','dashboard-summary']]) {
+for (const group of [['weather','weather-hourly','weather-details'],['dashboard','dashboard-next','dashboard-summary'],
+    ['inbox','inbox-group','inbox-later','inbox-edit']]) {
     const pages=group.map(scene=>render(scene,'adaptive',1.25,'art'));
     if (pages.some((page,i)=>pages.slice(i+1).some(other=>page.equal(other))))
         throw new Error('Duplicate pages in ' + group);

@@ -6,6 +6,7 @@ use crate::tools::{Panel, Tools};
 mod dashboard;
 mod duet;
 mod effects;
+mod inbox;
 mod launcher;
 mod liquid;
 mod notifications;
@@ -746,11 +747,6 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         Entry::new("bt:1", "Travel Buds", "82%", 0),
         Entry::new("sink:2", "HDMI-2", "", 0),
     ];
-    tools.hub.inbox.entries = vec![
-        Entry::new("", "RippleBar", tr("专注完成"), 9900),
-        Entry::new("", tr("微信"), tr("收到一条新通知"), 9700),
-        Entry::new("", tr("钉钉"), tr("收到一条新通知"), 9500),
-    ];
     tools.hub.agenda.entries = vec![
         Entry::new("evt:1", "10:30  Design review", "", 10300),
         Entry::new("todo:1", "□  Trip.pdf", "", 12000),
@@ -803,6 +799,9 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("focus", Mode::Panel(Panel::Focus)),
         ("clipboard", Mode::Panel(Panel::Clipboard)),
         ("inbox", Mode::Panel(Panel::Inbox)),
+        ("inbox-later", Mode::Panel(Panel::Inbox)),
+        ("inbox-edit", Mode::Panel(Panel::Inbox)),
+        ("inbox-group", Mode::Panel(Panel::Inbox)),
         ("devices", Mode::Panel(Panel::Devices)),
         ("agenda", Mode::Panel(Panel::Agenda)),
         ("transfers", Mode::Panel(Panel::Transfers)),
@@ -934,6 +933,10 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
             crate::hub::Theme::Adaptive
         };
         tools.hub.focus.started = name.starts_with("duet-");
+        tools.hub.reminders = Default::default();
+        if name.starts_with("inbox") {
+            inbox::demo(&mut tools.hub, name);
+        }
         if name.starts_with("dashboard") {
             dashboard::demo(&mut tools);
             tools.hub.dashboard.page = usize::from(name == "dashboard-next");

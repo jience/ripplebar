@@ -119,14 +119,8 @@ export default class Island extends Extension {
                 if (this._owner)
                     this._bus.emit_signal(this._owner, PATH, IFACE, name, payload);
             });
-        this._banners = new Banners(Main.messageTray, Urgency.CRITICAL, global.stage, state => {
-            if (!this._owner)
-                return;
-            const [, allowed, title, body] = state.deepUnpack();
-            if (allowed && title && this._settings.history && !this._banners.sharing)
-                this._sendDesktop('notice', title, body);
-            this._bus.emit_signal(this._owner, PATH, IFACE, 'State', state);
-        });
+        this._banners = new Banners(Main.messageTray, Urgency.CRITICAL, global.stage,
+            (state, details) => this._sendBanner(state, details));
         this._banners.onChat = (client,serial) => this._sendDesktop('chat-unread', client, String(serial));
         this._previous = global.display.focus_window;
         this._bus = Gio.DBus.session;
@@ -280,6 +274,19 @@ export default class Island extends Extension {
         if (this._owner)
             this._bus.emit_signal(this._owner, PATH, IFACE, 'Desktop',
                 new GLib.Variant('(sss)', [kind, id, data]));
+    }
+
+    _sendBanner(state, {serial, client, history}) {
+        if (!this._owner)
+            return;
+        const permitted = this._settings.banners !== false && !this._banners.sharing;
+        if (permitted && history && this._settings.history)
+            this._sendDesktop('notice-app', history.app, history.text);
+        this._bus.emit_signal(this._owner, PATH, IFACE, 'State', state);
+        // Associate every new render serial, even when the note was already
+        // recorded. Only the first successful paint marks it unread.
+        if (permitted && client)
+            this._sendDesktop('chat-source', client, String(serial));
     }
 
     _stopDrag() {

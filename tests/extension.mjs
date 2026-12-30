@@ -609,3 +609,48 @@ assert.equal(registry._sessionState().allowed,true);
 registry._owner=null;
 assert.equal(registry._sessionState().ready,false);
 console.log('Active monitor, fallback, shortcut registration and guidance visibility passed');
+
+// History and client identity are private Desktop messages. State keeps its
+// original signature and precedes the per-render chat association.
+const receiver = new mod.namespace.default();
+const sent = [];
+GLib.Variant = class {
+    constructor(type, fields) {
+        assert.equal(type, '(sss)');
+        this.fields = Array.from(fields);
+    }
+};
+Object.assign(receiver, {
+    _owner: ':1.123', _settings: {banners:true,history:true}, _banners: {sharing:false},
+    _bus: {emit_signal(owner, _path, _iface, name, payload) {
+        assert.equal(owner, ':1.123');
+        sent.push([name, ...payload.fields]);
+    }},
+});
+const sendBanner = (serial, history = null, client = 'wechat') => {
+    sent.length = 0;
+    receiver._sendBanner({fields:[serial,true,'title','body','icon']}, {serial,client,history});
+    return sent;
+};
+const history = {app:'wechat\tWeChat',text:'title\tbody'};
+assert.deepEqual(sendBanner(12, history), [
+    ['Desktop','notice-app','wechat\tWeChat','title\tbody'],
+    ['State',12,true,'title','body','icon'],
+    ['Desktop','chat-source','wechat','12'],
+]);
+assert.deepEqual(sendBanner(13), [
+    ['State',13,true,'title','body','icon'], ['Desktop','chat-source','wechat','13'],
+], 'new serial for a repeated render is still associated with the chat application');
+receiver._settings.history = false;
+assert.deepEqual(sendBanner(14, history, 'dingtalk'), [
+    ['State',14,true,'title','body','icon'], ['Desktop','chat-source','dingtalk','14'],
+], 'history opt-out leaves display and chat association intact');
+receiver._settings.history = true;
+receiver._banners.sharing = true;
+assert.deepEqual(sendBanner(15, history).map(([name]) => name), ['State'], 'no source events while sharing');
+receiver._banners.sharing = false;
+receiver._settings.banners = false;
+assert.deepEqual(sendBanner(16, history).map(([name]) => name), ['State'], 'no source events for native-only mode');
+receiver._owner = null;
+assert.deepEqual(sendBanner(17, history), [], 'never broadcast without a verified owner');
+console.log('Private notification history and per-render chat-source routing passed');

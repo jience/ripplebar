@@ -311,9 +311,9 @@ GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	G
 未读呼吸灯	Pulsing unread light	未讀呼吸燈	未読ランプの点滅	미확인 알림 표시등
 微信为绿色，钉钉为蓝色。清除本地提示不会改变应用内的已读状态。	Green for WeChat, blue for DingTalk. Clearing a local alert leaves messages unread in the app.	微信顯示綠色，釘釘顯示藍色。清除本機提示不會改變應用程式內的已讀狀態。	WeChat は緑、DingTalk は青で表示します。通知を消してもアプリ内の既読状態は変わりません。	WeChat은 녹색, DingTalk는 파란색으로 표시합니다. 알림을 지워도 앱의 읽음 상태는 바뀌지 않습니다.
 未读提醒	Unread alert	未讀提醒	未読通知	미확인 알림
-清除提示	Dismiss alert	清除提示	通知を消す	알림 지우기
+清除提示	Clear indicators	清除提示	未読表示を消す	미확인 표시 지우기
 消息已隐藏	Message hidden	訊息已隱藏	メッセージは非表示です	메시지 숨김
-稍后提醒	Remind me later	稍後提醒	後で通知	나중에 알림
+稍后提醒	Snoozed	稍後提醒	後で通知	미룬 알림
 再次提醒	Reminder	再次提醒	再通知	다시 알림
 分钟后	min later	分鐘後	分後	분 후
 已延后	Snoozed	已延後	延期しました	알림 연기됨
@@ -371,7 +371,7 @@ GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	G
 近 30 天	Last 30 days	近 30 天	過去30日間	최근 30일
 计量周期已结束	Usage period ended	用量週期已結束	集計期間終了	사용 기간 종료
 请在设置中开启剪贴板	Enable clipboard history in Settings	請在設定中開啟剪貼簿	設定で履歴を有効にしてください	설정에서 클립보드 기록 켜기
-请在设置中开启通知回看	Enable recent alerts in Settings	請在設定中開啟通知回顧	設定で通知履歴を有効にしてください	설정에서 알림 기록 켜기
+请在设置中开启通知回看	Enable notification history in Settings	請在設定中開啟通知回顧	設定で通知履歴を有効にしてください	설정에서 알림 기록 켜기
 请在设置中开启日程	Choose a calendar in Settings	請在設定中選擇行事曆	設定でカレンダーを選択してください	설정에서 일정 선택
 请在设置中开启传输	Enable transfers in Settings	請在設定中開啟傳輸	設定で転送を有効にしてください	설정에서 전송 켜기
 无历史记录	No history	無歷史紀錄	履歴なし	기록 없음
@@ -496,3 +496,22 @@ GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	G
 暂无可用组件	No active widgets	暫無可用元件	表示できる項目がありません	활성 위젯 없음
 在功能设置中选择首页组件	Choose dashboard widgets in Features	在功能設定中選擇首頁元件	機能設定で表示項目を選択してください	기능 설정에서 대시보드 위젯을 선택하세요
 设计评审	Design review	設計評審	デザインレビュー	디자인 검토
+消息中心	Inbox	訊息中心	受信トレイ	알림함
+按应用	By app	依應用程式	アプリ別	앱별
+返回消息	Back to inbox	返回訊息	受信トレイに戻る	알림함으로 돌아가기
+清除此组	Clear group	清除此群組	グループを消去	그룹 지우기
+清空回看	Clear history	清空記錄	履歴を消去	기록 지우기
+取消此提醒	Cancel this reminder	取消此提醒	この通知を取り消す	이 알림 취소
+等待提醒	Pending	等待提醒	待機中	대기 중
+暂无消息	No messages	暫無訊息	メッセージはありません	메시지 없음
+暂无稍后提醒	No snoozed alerts	暫無稍後提醒	後で通知する項目はありません	미룬 알림 없음
+调整提醒	Edit reminder	調整提醒	通知時刻を変更	알림 시간 변경
+稍后列表	Snoozed alerts	稍後提醒清單	再通知リスト	미룬 알림 목록
+项目群	Project chat	專案群組	プロジェクトグループ	프로젝트 그룹
+周会将在 10 分钟后开始	Weekly meeting in 10 minutes	週會將在 10 分鐘後開始	週次ミーティングまであと10分	10분 후 주간 회의 시작
+设计稿已更新	Design updated	設計稿已更新	デザインが更新されました	디자인 시안 업데이트됨
+文件传输完成	File transfer complete	檔案傳輸完成	ファイル転送が完了しました	파일 전송 완료
+有新的群消息	New group message	有新的群組訊息	新しいグループメッセージ	새 그룹 메시지
+前一页	Previous page	上一頁	前のページ	이전 페이지
+后一页	Next page	下一頁	次のページ	다음 페이지
+提醒已改期	Reminder rescheduled	提醒已改期	通知時刻を変更しました	알림 시간을 변경했습니다

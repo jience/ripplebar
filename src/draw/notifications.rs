@@ -1,5 +1,5 @@
 use super::*;
-use crate::{chat::Client, hub::clock, tools::Action};
+use crate::{chat::Client, tools::Action};
 
 impl View<'_> {
     pub(super) fn notice_text(&self, c: &Canvas, n: &Notice, width: f64) {
@@ -37,34 +37,6 @@ impl View<'_> {
             c.ring(cx, y, 5.5, 1., 1.2);
             c.stroke(&[(cx, y - 3.), (cx, y), (cx + 2.5, y + 1.)]);
             c.centered(&text, x + 7., y, width - 24., 11., true);
-        }
-    }
-    pub(super) fn inbox_controls(&self, c: &Canvas) {
-        let hub = &self.tools.hub;
-        if hub.reminders.latest().is_some() {
-            c.color(
-                WHITE,
-                if self.hot == Some(Hit::Tool(Action::ClearUnread)) {
-                    0.2
-                } else {
-                    0.1
-                },
-            );
-            c.pill(171., 43., 94., 22.);
-            c.color(WHITE, 1.);
-            c.centered(tr("清除提示"), 218., 54., 88., 11., true);
-        }
-        if let Some(at) = hub.reminders.next() {
-            let t = clock(at.saturating_sub(hub.at));
-            c.color(AMBER, 0.18);
-            c.pill(275., 43., 153., 22.);
-            c.color(AMBER, 1.);
-            c.text(&t, 283., 54., 48., 11., true);
-            c.label(tr("取消下次提醒"), (332., 54., 87.), 10.5, true, 2);
-        }
-        if hub.inbox.entries.is_empty() {
-            c.color(WHITE, 1.);
-            c.centered(&hub.reminders.summary(), CX, 145., 334., 14., true);
         }
     }
     pub(super) fn unread_glow(&self, c: &Canvas) {

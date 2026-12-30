@@ -1,4 +1,5 @@
 use super::*;
+use crate::inbox::{Command, Screen};
 
 impl App {
     pub(crate) fn tool_action(&mut self, action: Action) {
@@ -38,12 +39,23 @@ impl App {
         let s = &mut self.tools.shelf;
         match (p, action) {
             (_, Action::Settings) => bus::send(self.conn, c"Preferences", 0),
-            (Panel::Inbox, Action::ClearUnread) => {
-                self.clear_chat_indicators();
-            }
-            (Panel::Inbox, Action::CancelReminder) => {
-                h.reminders.cancel();
-                h.hint(tr("已取消提醒"), "", Panel::Inbox, now());
+            (Panel::Inbox, Action::Inbox(cmd)) => {
+                // A reminder may have fired or expired between press and release.
+                if !h.inbox_view().items.iter().any(|item| item.command == cmd) {
+                    return;
+                }
+                match cmd {
+                    Command::Indicators => self.clear_chat_indicators(),
+                    Command::Read(_) | Command::Center => {
+                        self.panel(None);
+                        bus::desktop(self.conn, "calendar", "");
+                    }
+                    Command::Setup => bus::send(self.conn, c"Preferences", 0),
+                    _ => {
+                        h.manage_inbox(cmd, usage::now());
+                        self.reset_description();
+                    }
+                }
             }
             (_, Action::Close) => self.panel(None),
             (_, Action::Select(tab)) => self.panel(Some(tab)),
@@ -90,14 +102,6 @@ impl App {
                 h.clips.clear();
                 h.images.clear();
                 bus::desktop(self.conn, "clear-clips", "");
-            }
-            (Panel::Inbox, Action::Button(0) | Action::Row(_)) => {
-                self.panel(None);
-                bus::desktop(self.conn, "calendar", "");
-            }
-            (Panel::Inbox, Action::Button(1)) => {
-                h.inbox.clear();
-                self.clear_chat_indicators();
             }
             (Panel::Agenda, Action::Button(0)) => {
                 h.deadline = if h.deadline == 0 {
@@ -205,6 +209,7 @@ impl App {
         };
         self.tools.normalize_panel(p);
         let board = (p == Panel::Dashboard).then(|| self.tools.dashboard());
+        let inbox = (p == Panel::Inbox).then(|| self.tools.hub.inbox_view());
         let h = &mut self.tools.hub;
         if let Some(i) = h.more_cursor {
             let n = h.overflow().len();
@@ -254,6 +259,7 @@ impl App {
         let count = match p {
             Panel::Files | Panel::Focus => 4,
             Panel::Weather => h.action_count(p),
+            Panel::Inbox => inbox.as_ref().map_or(1, |v| v.items.len()),
             Panel::Dashboard => board.as_ref().map_or(1, |b| b.count()),
             Panel::Usage => self.tools.usage.overview_items().count(),
             Panel::Detail(_) => 1,
@@ -262,6 +268,9 @@ impl App {
         };
         match key {
             0x6d => h.toggle_more(p),
+            0xff1b if p == Panel::Inbox && h.inbox.screen != Screen::Apps => {
+                h.manage_inbox(Command::Back, usage::now())
+            }
             0xff1b if self.tools.shelf.preview.is_some() => self.tools.shelf.show_preview(None),
             0xff1b => self.panel(None),
             0xff09 | 0xfe20 | 0xff51 | 0xff53 => {
@@ -277,7 +286,13 @@ impl App {
             }
             0xff52 | 0xff54 => h.cursor = (i + if key == 0xff52 { count - 1 } else { 1 }) % count,
             0xff55 | 0xff56 => {
-                if matches!(p, Panel::Files | Panel::Dashboard) {
+                if p == Panel::Inbox {
+                    self.tool_action(Action::Inbox(Command::Turn(if key == 0xff55 {
+                        -1
+                    } else {
+                        1
+                    })));
+                } else if matches!(p, Panel::Files | Panel::Dashboard) {
                     self.tool_action(if key == 0xff55 {
                         Action::Prev
                     } else {
@@ -329,6 +344,12 @@ impl App {
             0x66 if p == Panel::Clipboard && state & 4 != 0 => self.tool_action(Action::Button(0)),
             0xff0d | 0xff8d => {
                 let action = match p {
+                    Panel::Inbox => {
+                        let Some(item) = inbox.as_ref().and_then(|v| v.items.get(i)) else {
+                            return;
+                        };
+                        Action::Inbox(item.command)
+                    }
                     Panel::Dashboard => board
                         .as_ref()
                         .and_then(|b| b.action(i))

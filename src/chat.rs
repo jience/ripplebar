@@ -55,6 +55,7 @@ impl Client {
 
 const FULL_HINT_SECS: f64 = 10.;
 const BLINK_GAP: f64 = 2.2;
+const QUIET_SECS: f64 = 6.;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
@@ -79,11 +80,18 @@ pub struct Watch {
     changes: u8,
     attention: bool,
     count: i64,
-    quiet_until: f64,
+    last_trigger: Option<f64>,
+    last_suppressed: Option<f64>,
 }
 impl Watch {
     pub fn unread_count(&self) -> u32 {
         self.count.clamp(0, u32::MAX as i64) as u32
+    }
+    fn recently_handled(&self, at: f64, interval: f64) -> bool {
+        [self.last_trigger, self.last_suppressed]
+            .into_iter()
+            .flatten()
+            .any(|t| at - t < interval)
     }
     pub fn event(&mut self, event: Event, at: f64) -> bool {
         let trigger = match event {
@@ -98,7 +106,9 @@ impl Watch {
                 }
                 self.last_icon = Some(at);
                 self.changes = if dt > BLINK_GAP {
-                    self.announced = false;
+                    // A banner or badge can precede the first blink. Keep that
+                    // whole burst quiet, even if it lasts past the cooldown.
+                    self.announced = self.recently_handled(at, BLINK_GAP);
                     self.badge = false;
                     1
                 } else {
@@ -113,6 +123,9 @@ impl Watch {
                 rising
             }
             Event::Clear => {
+                // Re-arm tray-only messages. A native banner or explicit
+                // dismissal still owns its cooldown across transient clears.
+                self.last_trigger = None;
                 self.attention = false;
                 self.count = 0;
                 self.changes = 0;
@@ -129,10 +142,10 @@ impl Watch {
                 increased
             }
         };
-        if !trigger || at < self.quiet_until {
+        if !trigger || self.recently_handled(at, QUIET_SECS) {
             return false;
         }
-        self.quiet_until = at + 6.;
+        self.last_trigger = Some(at);
         self.announced = true;
         true
     }
@@ -145,7 +158,7 @@ impl Watch {
     }
 
     fn suppress(&mut self, at: f64) {
-        self.quiet_until = at + 6.;
+        self.last_suppressed = Some(at);
         self.due = None;
         self.badge = false;
         self.announced = true;
@@ -243,7 +256,7 @@ impl Inbox {
             return false;
         }
         w.item = None;
-        w.quiet_until = 0.;
+        w.last_suppressed = None;
         self.event(client, Event::Clear, 0.)
     }
     pub fn dismiss(&mut self, client: Client, now: f64) {
@@ -369,6 +382,51 @@ mod tests {
         inbox.dismiss(DingTalk, 5.);
         assert_eq!(inbox.advance(5.), (None, None));
     }
+    #[test]
+    fn blink_started_with_native_banner_does_not_repeat_after_six_seconds() {
+        let mut inbox = Inbox::default();
+        inbox.interrupt(Some(Wechat), 0.);
+        for i in 0..30 {
+            let at = 0.2 + 0.5 * f64::from(i);
+            assert!(!inbox.event(Wechat, Event::Icon, at), "repeat at {at}s");
+        }
+        assert_eq!(inbox.advance(16.), (None, None));
+        for t in [18., 18.5, 19.] {
+            inbox.event(Wechat, Event::Icon, t);
+        }
+        assert_eq!(inbox.advance(19.75).0, Some(Hint::Full(Wechat)));
+        assert_eq!(inbox.watch(Wechat).shown, 1);
+    }
+
+    #[test]
+    fn clear_allows_a_new_tray_message_during_the_previous_cooldown() {
+        for signal in [Event::Attention, Event::Count(1)] {
+            let mut inbox = Inbox::default();
+            assert!(inbox.event(Wechat, signal, 0.));
+            assert_eq!(inbox.advance(0.75).0, Some(Hint::Full(Wechat)));
+            inbox.event(Wechat, Event::Clear, 1.);
+            assert_eq!(inbox.advance(1.), (None, None));
+            assert!(inbox.event(Wechat, signal, 2.));
+            assert_eq!(inbox.advance(2.75).0, Some(Hint::Full(Wechat)));
+            assert_eq!(inbox.watch(Wechat).shown, 2);
+        }
+    }
+
+    #[test]
+    fn transient_clear_does_not_unmute_native_banner_echoes() {
+        let mut inbox = Inbox::default();
+        inbox.interrupt(Some(Wechat), 0.);
+        inbox.event(Wechat, Event::Clear, 0.1);
+        assert!(!inbox.event(Wechat, Event::Attention, 0.2));
+        assert!(!inbox.event(Wechat, Event::Count(1), 0.3));
+        assert_eq!(inbox.watch(Wechat).unread_count(), 1);
+        assert!(inbox.event(DingTalk, Event::Attention, 0.5));
+        assert_eq!(inbox.advance(1.25).0, Some(Hint::Full(DingTalk)));
+        assert!(!inbox.event(Wechat, Event::Count(1), 6.5));
+        assert!(!inbox.event(Wechat, Event::Attention, 6.6));
+        assert_eq!(inbox.watch(Wechat).shown, 0);
+    }
+
     #[test]
     fn a_new_burst_retries_after_the_quiet_period() {
         let mut inbox = Inbox::default();

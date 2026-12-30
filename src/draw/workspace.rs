@@ -512,19 +512,8 @@ impl View<'_> {
                 p.title().into()
             };
             c.color(color, 1.);
-            c.text(
-                &title,
-                89.,
-                54.,
-                if p == Panel::Inbox { 82. } else { 181. },
-                13.,
-                true,
-            );
+            c.text(&title, 89., 54., 181., 13., true);
             let note = match p {
-                Panel::Inbox if h.reminders.next().is_some() || h.reminders.latest().is_some() => {
-                    self.inbox_controls(c);
-                    String::new()
-                }
                 Panel::Agenda if h.deadline > 0 => hub::clock(h.deadline.saturating_sub(h.at)),
                 Panel::Music if !h.flash.is_empty() => h.flash.clone(),
                 Panel::Music => self
@@ -545,9 +534,6 @@ impl View<'_> {
             if h.rows(p).is_empty() {
                 let msg = match p {
                     Panel::Clipboard if !h.clip_enabled => tr("请在设置中开启剪贴板"),
-                    Panel::Inbox if h.reminders.latest().is_some() => tr("未读提醒"),
-                    Panel::Inbox if h.reminders.next().is_some() => tr("稍后提醒"),
-                    Panel::Inbox if !h.history_enabled => tr("请在设置中开启通知回看"),
                     Panel::Devices => tr("没有可用的设备"),
                     Panel::Agenda if !h.calendar => tr("请在设置中开启日程"),
                     Panel::Transfers if !h.progress => tr("请在设置中开启传输"),
@@ -577,12 +563,7 @@ impl View<'_> {
                 }
                 let x = if pic.is_some() { 123. } else { 94. };
                 c.color(WHITE, 1.);
-                let title = if row.count > 1 {
-                    format!("{}  ×{}", row.title, row.count)
-                } else {
-                    row.title.clone()
-                };
-                c.text(&title, x, y + 15., 289. - x, 12.3, true);
+                c.text(&row.title, x, y + 15., 289. - x, 12.3, true);
                 let sub = match p {
                     Panel::Agenda => {
                         if row.at > h.at {

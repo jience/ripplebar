@@ -6,6 +6,7 @@ mod dashboard;
 mod draw;
 mod hub;
 mod i18n;
+mod inbox;
 mod launcher;
 mod model;
 mod monitor;

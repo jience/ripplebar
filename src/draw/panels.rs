@@ -63,6 +63,7 @@ impl View<'_> {
             Panel::Usage => self.usage_overview(c),
             Panel::Launcher => self.launcher(c),
             Panel::Dashboard => self.dashboard_panel(c),
+            Panel::Inbox => self.inbox_panel(c),
             _ => self.workspace(c, panel),
         }
     }

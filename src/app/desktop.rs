@@ -181,9 +181,22 @@ impl App {
                 "off"
             },
         );
+        if self.ui.panel == Some(Panel::Inbox) && (h.privacy || !h.history_enabled) {
+            self.reset_description();
+        }
         self.update_light();
     }
+    // GTK holds its own copy of the accessible label even when the drawing
+    // area is empty. Release the old message along with the underlying data.
+    pub(super) fn reset_description(&self) {
+        unsafe {
+            gtk_accessible_update_property(self.area, 4, c"RippleBar".as_ptr(), -1i32);
+        }
+    }
     pub(super) fn finish_keyboard(&mut self) {
+        if self.tools.hub.keyboard || self.ui.panel == Some(Panel::Inbox) {
+            self.reset_description();
+        }
         if self.tools.hub.keyboard {
             self.tools.hub.keyboard = false;
             self.tools.hub.editing = false;
@@ -233,6 +246,7 @@ impl App {
                         .describe(usage::OverviewItem::Provider(i), false),
                 ),
                 Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
+                Panel::Inbox => h.inbox_view().description(i),
                 Panel::Dashboard => {
                     let board = self.tools.dashboard();
                     match board.action(i) {
@@ -266,6 +280,8 @@ impl App {
         self.tools.launcher.drag = None;
         if p.is_none() {
             self.finish_keyboard();
+        } else if self.ui.panel == Some(Panel::Inbox) {
+            self.reset_description();
         }
         self.tools.shelf.show_preview(None);
         let h = &mut self.tools.hub;
@@ -296,6 +312,7 @@ impl App {
         h.cursor = 0;
         h.dashboard.page = 0;
         h.weather.page = 0;
+        h.inbox.reset();
         h.clips.page = 0;
         if let Some(p) = p {
             h.last = if matches!(p, Panel::Detail(_)) {
@@ -512,10 +529,7 @@ impl App {
         let h = &mut self.tools.hub;
         h.at = at;
         let done = h.focus.tick(at);
-        h.inbox
-            .entries
-            .retain(|e| at.saturating_sub(e.at) < h.history_age);
-        h.page(Panel::Inbox, 0);
+        let expired = h.inbox.expire(at, h.history_age);
         let mut redraw = h.weather.expire(at)
             || (at % 60 == 0
                 && matches!(
@@ -578,6 +592,9 @@ impl App {
             self.focus_changed();
         } else if h.focus.running && at % 30 == 0 {
             let _ = hub::save("focus", &format!("{} {}", h.focus.day, h.focus.total));
+        }
+        if expired && self.ui.panel == Some(Panel::Inbox) {
+            self.reset_description();
         }
         if self.mode == Mode::Panel(Panel::Music) {
             self.refresh_content(Some(Panel::Music));
@@ -674,7 +691,7 @@ impl App {
                     h.style.spectrum = None;
                 }
             }
-            "chat-unread" => {
+            "chat-unread" | "chat-source" if !h.sharing => {
                 if let Some(c) = Client::from_id(id) {
                     if let Some(n) = self
                         .ui
@@ -684,7 +701,9 @@ impl App {
                     {
                         self.native_chat = Some((n.serial, c));
                         self.chat.dismiss(c, now());
-                        self.mark_unread(c, 0);
+                        if kind == "chat-unread" {
+                            self.mark_unread(c, 0);
+                        }
                     }
                 }
             }
@@ -792,7 +811,9 @@ impl App {
                 h.images.clear();
                 h.query.clear();
             }
-            "notice" => h.record(id, data, at),
+            "notice-app" => h.record_app(id, data, at),
+            // Preserve the previous Shell protocol during an in-place upgrade.
+            "notice" => h.record("", "", id, data, at, false),
             "device" => {
                 let (title, sub) = data.split_once('\n').unwrap_or((data, ""));
                 h.devices.update(Entry::new(id, title, sub, at));

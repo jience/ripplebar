@@ -460,9 +460,12 @@ impl App {
         match event {
             Event::Count(n) if n > 0 => {
                 let count = n.min(u32::MAX as i64) as u32;
-                if count != self.chat.watch(client).unread_count() && chat::banners_allowed(client)
-                {
+                let last = self.chat.watch(client).unread_count();
+                if count > last && chat::banners_allowed(client) {
                     self.mark_unread(client, count);
+                } else if count < last {
+                    self.tools.hub.reminders.decrease(client, count);
+                    self.wake();
                 }
             }
             Event::Clear | Event::Count(_) => self.clear_light(client),
@@ -560,11 +563,7 @@ impl App {
                     self.ui.indicator = None;
                     self.indicator_ack = None;
                     self.ui.notice = Some(Notice::chat(client));
-                    self.tools.hub.record(
-                        client.name(),
-                        crate::i18n::tr("有未读提醒，点击打开"),
-                        crate::usage::now(),
-                    );
+                    self.tools.hub.record_tray(client, crate::usage::now());
                     client
                 }
                 Hint::Badge(client) => {

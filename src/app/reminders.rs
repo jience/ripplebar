@@ -23,8 +23,12 @@ impl App {
     }
     pub(super) fn mark_unread(&mut self, client: Client, count: u32) {
         if self.ui.allowed && !self.tools.hub.sharing && !self.chat.hidden[client as usize] {
+            let old = self.tools.hub.reminders.count(client);
             self.tools.hub.reminders.mark(client, count);
             self.update_light();
+            if self.tools.hub.reminders.count(client) != old {
+                self.wake();
+            }
         }
     }
     pub(crate) fn clear_light(&mut self, client: Client) {
@@ -33,7 +37,9 @@ impl App {
     }
     pub(super) fn clear_chat_indicators(&mut self) {
         for client in chat::CLIENTS {
-            self.chat.dismiss(client, now());
+            if self.tools.hub.reminders.count(client).is_some() {
+                self.chat.dismiss(client, now());
+            }
         }
         self.tools.hub.reminders.clear();
         self.update_light();
@@ -131,6 +137,9 @@ impl App {
             return;
         }
         if let Some(note) = self.tools.hub.reminders.take_due(at) {
+            if self.ui.panel == Some(Panel::Inbox) {
+                self.reset_description();
+            }
             self.icon = Art::icon(unsafe { gtk_widget_get_display(self.area) }, &note.icon);
             self.ui.notice = Some(note);
             self.ui.reset();

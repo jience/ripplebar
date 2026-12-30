@@ -142,9 +142,20 @@ fn open_menu_captures_input_and_single_pages_hide_paging_controls() {
     assert_eq!(t.hit(Panel::Files, 108., 93.), Some(Action::Tile(0)));
     t.shelf.change(Action::Clear);
     assert_eq!(t.hit(Panel::Files, 256., 193.), Some(Action::Undo));
-    assert_eq!(t.hit(Panel::Inbox, 385., 193.), Some(Action::Button(1)));
-    t.hub.inbox.entries = vec![Entry::default(); 4];
-    assert_eq!(t.hit(Panel::Inbox, 385., 193.), Some(Action::Button(3)));
+    use crate::inbox::Command;
+    assert_eq!(
+        t.hit(Panel::Inbox, 385., 193.),
+        Some(Action::Inbox(Command::Setup))
+    );
+    t.hub.history_enabled = true;
+    for i in 0..4 {
+        t.hub
+            .record_app(&format!("app{i}\tExample"), "News\tText", 20);
+    }
+    assert_eq!(
+        t.hit(Panel::Inbox, 413., 193.),
+        Some(Action::Inbox(Command::Turn(1)))
+    );
 }
 #[test]
 fn visual_changes_preserve_unstarted_timer_adjustments() {
@@ -199,24 +210,35 @@ fn clips_filter_pin_and_purge() {
 }
 #[test]
 fn history_filters_duplicates_and_redacts() {
+    use crate::inbox::Command;
     let mut h = Hub::default();
-    h.record("Example", "example", 20);
-    assert!(h.inbox.entries.is_empty());
+    let record =
+        |h: &mut Hub, body: &str, at| h.record_app("app\tExample", &format!("Sample\t{body}"), at);
+    record(&mut h, "example", 20);
+    assert!(!h.inbox_view().empty.is_empty());
     h.history_enabled = true;
-    h.record("Example", "example", 21);
-    h.record("Example", "example", 23);
-    assert_eq!(h.inbox.entries.len(), 1);
-    assert_eq!(h.inbox.entries[0].count, 1);
-    h.record("Example", "another", 25);
-    assert_eq!(h.inbox.entries[0].count, 2);
-    assert_eq!(h.inbox.entries.len(), 1);
+    record(&mut h, "example", 21);
+    record(&mut h, "example", 23);
+    assert!(!h.inbox_view().items[0].meta.contains('×'));
+    record(&mut h, "another", 25);
+    let view = h.inbox_view();
+    assert!(view.items[0].meta.starts_with("×2"));
+    h.manage_inbox(view.items[0].command, 25);
+    assert_eq!(
+        h.inbox_view()
+            .items
+            .iter()
+            .filter(|r| matches!(r.command, Command::Read(_)))
+            .count(),
+        2
+    );
     h.purge();
     h.privacy = true;
-    h.record("Example", "private", 33);
-    assert_ne!(h.inbox.entries[0].sub, "private");
+    record(&mut h, "private", 33);
+    assert!(!h.inbox_view().items[0].description().contains("private"));
     h.sharing = true;
-    h.record("Second", "example", 34);
-    assert_eq!(h.inbox.entries.len(), 1);
+    h.record_app("other\tSecond", "sample\texample", 34);
+    assert!(!h.inbox_view().items.iter().any(|r| r.title == "Second"));
 }
 #[test]
 fn multi_select_pins_and_undo_preserve_originals() {

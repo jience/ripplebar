@@ -19,7 +19,7 @@ export function mountPreview(group, window, settings, translate) {
     const local = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('island');
     const exe = local.query_exists(null) ? local.get_path() : '/usr/bin/island';
     const scenes = ['player', 'duet', 'focus', 'notice', 'compact', 'spectrum', 'launcher', 'weather',
-        'dashboard', 'weather-hourly', 'weather-details'];
+        'dashboard', 'weather-hourly', 'weather-details', 'inbox', 'inbox-later', 'inbox-edit'];
     let timer = 0, child = null, closed = false, last = '';
     function refresh() {
         if (closed || scene.selected >= scenes.length)
@@ -77,7 +77,7 @@ export function mountPreview(group, window, settings, translate) {
         const index = scene.model ? scene.selected : 0;
         scene.title = translate('预览场景');
         scene.model = Gtk.StringList.new(['音乐播放','双岛并行','专注计时','消息通知','收起','示例频谱','快捷启动器',
-            '天气','智能首页','逐小时预报','天气详情'].map(translate));
+            '天气','智能首页','逐小时预报','天气详情','消息中心','稍后列表','调整提醒'].map(translate));
         scene.selected = index;
         refresh();
     }

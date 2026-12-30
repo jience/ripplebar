@@ -10,7 +10,7 @@ const themes = {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glas
 export const lookKeys = ['theme', 'lightTheme', 'followSystem', 'colorMode', 'accentColor', 'duet',
     'layout', 'effect', 'opacity', 'radius', 'glow', 'animate', 'motionSpeed', 'lightMotion', 'spinCover',
     'magnet', 'liquidTone', 'liquidBlur', 'spectrumStyle'];
-export const modules = {files: '文件暂存', focus: '专注计时', inbox: '最近提醒', music: '音乐播放',
+export const modules = {files: '文件暂存', focus: '专注计时', inbox: '消息中心', music: '音乐播放',
     agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输',
     launcher: '快捷启动器', weather: '天气', dashboard: '智能首页'};
 export const dashboardWidgets = {
@@ -317,7 +317,7 @@ export function packet(settings, integrated = true) {
     values.aiSummary = new GLib.Variant('b', settings.idle === 'ai' || settings.idle === 'mix');
     const exclusions = settings.blockApps.split(',').map(id => id.trim().toLowerCase().replace(/\.desktop$/, ''));
     values.hideWechat = new GLib.Variant('b', exclusions.some(id => ['wechat', 'com.tencent.wechat', 'weixin', '微信'].includes(id)));
-    values.hideDing = new GLib.Variant('b', exclusions.some(id => ['dingtalk', 'com.alibabainc.dingtalk', '钉钉'].includes(id)));
+    values.hideDing = new GLib.Variant('b', exclusions.some(id => ['dingtalk', 'dingding', 'com.alibabainc.dingtalk', '钉钉'].includes(id)));
     return new GLib.Variant('(a{sv})', [values]);
 }
 

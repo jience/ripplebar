@@ -120,6 +120,8 @@ try {
     saveConfig({edgeDelay: 1500, edgeWidth: 12}, path);
     check(loadConfig(path).edgeDelay === 1000 && loadConfig(path).edgeWidth === 80, 'opposite edge limits');
     check(packet(fallback).deepUnpack()[0].inline.unpack(), 'primary integration');
+    const blocked = packet({...fallback, blockApps: ' WEIXIN.desktop, DingDing.desktop '}).deepUnpack()[0];
+    check(blocked.hideWechat.unpack() && blocked.hideDing.unpack(), 'tray and banner filters honor the same aliases');
     check(!packet(fallback, false).deepUnpack()[0].inline.unpack(), 'no clock on second monitor');
     check(fallback.glow === 0.6 && !fallback.summary && fallback.connector === '', 'defaults');
     GLib.file_set_contents(path, '[Island]\nscale=9\nhover=-500\nonline=false\n# keep\ncustom=hello\n[Scale DP-2]\nextra=preserved\n');

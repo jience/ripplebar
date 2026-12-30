@@ -53,8 +53,7 @@ pub enum Action {
     Shuffle,
     Repeat,
     Later(u32, u8),
-    ClearUnread,
-    CancelReminder,
+    Inbox(crate::inbox::Command),
 }
 #[derive(Default)]
 pub struct Shelf {
@@ -228,6 +227,20 @@ impl OverviewItem {
     }
 }
 impl Tools {
+    pub fn normalize_panel(&mut self, p: Panel) {
+        let count = match p {
+            Panel::Inbox => return self.hub.normalize_inbox(),
+            Panel::Weather => self.hub.action_count(p),
+            Panel::Dashboard => {
+                let board = self.dashboard();
+                self.hub.dashboard.page = board.page;
+                board.count()
+            }
+            _ => return,
+        };
+        self.hub.cursor = self.hub.cursor.min(count - 1);
+    }
+
     pub fn hit(&self, panel: Panel, x: f64, y: f64) -> Option<Action> {
         if PANEL_HEADER_Y.contains(&y) {
             if matches!(panel, Panel::Detail(_)) {

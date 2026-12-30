@@ -70,7 +70,7 @@ impl Panel {
             Self::Files => "文件暂存",
             Self::Focus => "专注计时",
             Self::Clipboard => "剪贴板",
-            Self::Inbox => "最近提醒",
+            Self::Inbox => "消息中心",
             Self::Monitor => "系统监控",
             Self::Music => "音乐播放",
             Self::Agenda => "日程",
@@ -224,7 +224,6 @@ pub struct Entry {
     pub at: u64,
     pub starred: bool,
     pub progress: Option<f64>,
-    pub count: usize,
 }
 impl Entry {
     pub fn new(id: &str, title: &str, sub: &str, at: u64) -> Self {
@@ -232,7 +231,6 @@ impl Entry {
         Self {
             id: id.into(),
             title: clean(title),
-            count: 1,
             sub: clean(sub),
             at,
             ..Self::default()
@@ -362,7 +360,7 @@ pub struct Hub {
     pub style: Style,
     pub focus: Focus,
     pub clips: Feed,
-    pub inbox: Feed,
+    pub inbox: crate::inbox::History,
     pub reminders: crate::reminders::Reminders,
     pub devices: Feed,
     pub agenda: Feed,
@@ -420,7 +418,7 @@ impl Default for Hub {
             },
             focus,
             clips: Feed::default(),
-            inbox: Feed::default(),
+            inbox: Default::default(),
             reminders: Default::default(),
             devices: Feed::default(),
             agenda: Feed::default(),
@@ -531,7 +529,6 @@ impl Hub {
     }
     pub fn feed(&self, p: Panel) -> Option<&Feed> {
         match p {
-            Panel::Inbox => Some(&self.inbox),
             Panel::Clipboard => Some(&self.clips),
             Panel::Devices => Some(&self.devices),
             Panel::Agenda => Some(&self.agenda),
@@ -542,7 +539,6 @@ impl Hub {
     }
     pub fn feed_mut(&mut self, p: Panel) -> Option<&mut Feed> {
         match p {
-            Panel::Inbox => Some(&mut self.inbox),
             Panel::Clipboard => Some(&mut self.clips),
             Panel::Devices => Some(&mut self.devices),
             Panel::Agenda => Some(&mut self.agenda),
@@ -584,13 +580,8 @@ impl Hub {
         {
             return Some(Action::Button(2));
         }
-        if p == Panel::Inbox && (42. ..68.).contains(&y) {
-            if self.reminders.latest().is_some() && (170. ..270.).contains(&x) {
-                return Some(Action::ClearUnread);
-            }
-            if self.reminders.next().is_some() && (270. ..434.).contains(&x) {
-                return Some(Action::CancelReminder);
-            }
+        if p == Panel::Inbox {
+            return self.inbox_view().hit(x, y);
         }
         if p == Panel::Monitor || !(82. ..430.).contains(&x) {
             return None;
@@ -627,7 +618,7 @@ impl Hub {
         }
         if matches!(
             p,
-            Panel::Clipboard | Panel::Inbox | Panel::Agenda | Panel::Devices | Panel::Transfers
+            Panel::Clipboard | Panel::Agenda | Panel::Devices | Panel::Transfers
         ) && !self.has_pages(p)
         {
             2
@@ -654,7 +645,6 @@ impl Hub {
                 },
             ],
             Panel::Clipboard => ["搜索", "清空", "‹", "›"],
-            Panel::Inbox => ["通知中心", "清空", "‹", "›"],
             Panel::Agenda => ["+15 min", "日历", "‹", "›"],
             Panel::Weather => [
                 if self.weather.needs_setup() {
@@ -680,35 +670,6 @@ impl Hub {
             _ => ["固定", "预览", "复制路径", "撤销"],
         };
         labels.map(tr)
-    }
-    pub fn record(&mut self, title: &str, body: &str, at: u64) {
-        if !self.history_enabled || self.sharing || title.is_empty() {
-            return;
-        }
-        let body = if self.privacy {
-            tr("收到一条新通知")
-        } else {
-            body
-        };
-        if self
-            .inbox
-            .entries
-            .iter()
-            .any(|e| e.title == title && e.sub == body && at.saturating_sub(e.at) < 10)
-        {
-            return;
-        }
-        let mut next = Entry::new("", title, body, at);
-        if let Some(i) = self
-            .inbox
-            .entries
-            .iter()
-            .position(|e| e.title == next.title && at.saturating_sub(e.at) < 60)
-        {
-            next.count = self.inbox.entries.remove(i).count.saturating_add(1);
-        }
-        self.inbox.entries.insert(0, next);
-        self.inbox.entries.truncate(30);
     }
     pub fn purge(&mut self) {
         self.weather.clear();

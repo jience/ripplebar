@@ -73,6 +73,10 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     let mode = match scene.as_str() {
         "duet" | "player" | "spectrum" => Mode::Expanded,
         "launcher" => Mode::Panel(Panel::Launcher),
+        "inbox" | "inbox-later" | "inbox-group" | "inbox-edit" => {
+            inbox::demo(&mut tools.hub, scene);
+            Mode::Panel(Panel::Inbox)
+        }
         "more" => {
             tools.hub.toggle_more(Panel::Dashboard);
             Mode::Panel(Panel::Dashboard)
