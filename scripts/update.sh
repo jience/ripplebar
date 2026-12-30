@@ -21,6 +21,10 @@ for file in strings.tsv i18n.js weather.js cities.js desktop.js clock.js config.
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            metadata.json:dd6945c26ca187a4a9bb25d99001e1aff0937f678feb8ecd8cf8a32ac229b2ba|\
+            appearance.js:fc468beec1c2a60af7e6b511813145a9f3070955f0e7f0a0bc3d319e9520a6d7|\
+            config.js:66c5ebf261f59cbc52ebb7f293e3950a477749cbd101e17dfd600342285a5980|\
+            strings.tsv:a05654dd61e98c2ecc61249179e33689be45cb16065d9d4e89ac1c2ba58eb65a|\
             metadata.json:33ecfe240dcc24f0fca115eeebd7f4ed2c2dc04fff9117f8f9816fdb1534abb9|\
             appearance.js:baa9ddabda85252866bbe2e3636636ca6d5805a75159a39d04487cbc7c0cda05|\
             banners.js:e0d9b887503a983f872c5776b0b83e45c016205b45e0ed3ae382f12d23929127|\
@@ -128,6 +132,7 @@ if [[ -L "$dest/island-usage" || ( -e "$dest/island-usage" && ! -f "$dest/island
 fi
 if [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-usage"; then
     case "$(sha256sum < "$dest/island-usage" | cut -d' ' -f1)" in
+        e495f8a432b6fbf747ae25817860a972a33d4717157fbed50b79575b5fd88b29|\
         ac9a572e7ad8122b9bbb5e3ce1a32877fcd1fa368985bd143d3e48b969335946|\
         6b3ad7a08676338ad88d7173db9e75863db644ea3ca2a41ff7f3453286ac8c92|\
         8835f6045f686944a6a9e9e924b0f4d95df9557e373cd73c1d2d4aff590dff4f|\

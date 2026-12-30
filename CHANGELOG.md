@@ -2,7 +2,13 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.8.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.9.0...main)
+
+## [1.9.0](https://github.com/jience/ripplebar/releases/tag/v1.9.0) · 2026-12-30
+
+- **Synced lyrics · 动态歌词** — Highlight timed words in enhanced LRC files and estimate progress between ordinary line timestamps. Local files only. 支持本地增强 LRC 的字词高亮和换行过渡，普通 LRC 在相邻行之间估算进度，拖动时同步预览。
+- **Music sources · 播放器切换** — Select the player to control without starting it. Drag volume, preview seeks and switch between shuffle and repeat modes when supported. 可切换控制对象，保留各播放器的播放状态。按播放器能力提供拖动音量、进度预览、随机与循环控制。
+- **Artwork and spectrum · 封面与频谱** — The compact player shows the artist and progress. Album colors blend across track changes. Two new visualizers, Particles and Liquid waves, use the existing opt-in system output. 迷你播放器补充艺人和进度，切歌时封面色彩平滑过渡。新增粒子和液态波浪频谱，系统输出采集仍默认关闭。
 
 ## [1.8.0](https://github.com/jience/ripplebar/releases/tag/v1.8.0) · 2026-12-30
 
