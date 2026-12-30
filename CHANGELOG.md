@@ -2,7 +2,13 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.7.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.8.0...main)
+
+## [1.8.0](https://github.com/jience/ripplebar/releases/tag/v1.8.0) · 2026-12-30
+
+- **Inbox · 消息中心** — Browse recent alerts by app, expand a group and clear its history independently. History remains opt-in and in memory. 回看按应用分组，同标题、不同正文的通知逐条保留，支持单独清除一组。回看仍需主动开启，记录仅保存在内存中。
+- **Duplicate alerts · 通知去重** — Repeated renders of a GNOME notification no longer add history entries. A matching WeChat or DingTalk banner takes precedence over a tray hint. 修复重绘重复记录和托盘连续闪烁时重复提醒的问题，微信、钉钉的系统通知优先于同一应用的托盘提示。
+- **Snoozed alerts · 稍后提醒** — See pending reminders in time order. Reschedule one for 5, 10 or 30 minutes from now, or cancel it without affecting the others. 稍后提醒按到期时间排列，可单独改期或取消。清空回看和清除本地提示均保留待提醒队列。
 
 ## [1.7.0](https://github.com/jience/ripplebar/releases/tag/v1.7.0) · 2026-12-30
 
