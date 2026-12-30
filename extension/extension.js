@@ -181,25 +181,48 @@ export default class Island extends Extension {
         this._dragTimer = 0;
     }
 
+    _clearGlass() {
+        if (this._glassRestacked)
+            global.display.disconnect(this._glassRestacked);
+        this._glassRestacked = 0;
+        this._blur?.destroy();
+    }
+
     _glass(size) {
         const [w, h, radius] = size.split(',').map(Number);
-        const actor = this._window?.get_compositor_private();
-        const parent = actor?.get_parent();
         const liquid = this._settings.theme === 'liquid';
         const blur = liquid ? Math.min(48, Math.max(0, this._settings.liquidBlur ?? 22)) : 24;
-        if (!parent || !this._allowed() || (!liquid && this._settings.theme !== 'glass') || !blur ||
+        if (!this._window || !this._allowed() || (!liquid && this._settings.theme !== 'glass') || !blur ||
             !(w >= 120 && w <= 832 && h > 40 && h <= 384)) {
-            this._blur?.destroy();
-            this._blur = null;
-            this._blurEffect = null;
+            this._clearGlass();
             return;
         }
+        // Mutter restacks windows independently of our backdrop. Keep watching while
+        // glass is requested, even if the window temporarily leaves its parent.
+        if (!this._glassRestacked) {
+            this._glassRestacked = global.display.connect('restacked', () => {
+                if (!this._blur || this._window.get_compositor_private()?.get_previous_sibling() !== this._blur)
+                    this._glass(this._glassSize);
+            });
+        }
+        const actor = this._window.get_compositor_private();
+        const parent = actor?.get_parent();
+        if (this._blur && this._blur.get_parent() !== parent)
+            this._blur.destroy();
+        if (!parent)
+            return;
         if (!this._blur) {
             const backdrop = new St.Widget({reactive: false});
             this._blurEffect = new Shell.BlurEffect({mode: Shell.BlurMode.BACKGROUND});
             backdrop.add_effect(this._blurEffect);
             parent.insert_child_below(backdrop, actor);
             this._blur = backdrop;
+            backdrop.connect('destroy', () => {
+                this._blur = null;
+                this._blurEffect = null;
+            });
+        } else if (actor.get_previous_sibling() !== this._blur) {
+            parent.set_child_below_sibling(this._blur, actor);
         }
         this._blurEffect.radius = blur;
         this._blurEffect.brightness = !liquid ? 0.74 :
@@ -565,7 +588,7 @@ export default class Island extends Extension {
             const top = m.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0;
             if (rect.x !== x || rect.y !== m.y + top)
                 win.move_frame(true, x, m.y + top);
-            if (this._blur)
+            if (this._glassRestacked)
                 this._glass(this._glassSize);
         }
         if (sync)
@@ -603,10 +626,12 @@ export default class Island extends Extension {
         const allowed = this._allowed();
         this._watchPointer();
         if (!allowed || Main.messageTray.visible) {
-            this._glass('');
+            this._clearGlass();
             this._clock.progress('');
             this._clock.cancel();
             this._events.cancel(true);
+        } else if (this._glassSize) {
+            this._glass(this._glassSize);
         }
         this._banners.sync(allowed);
     }
@@ -622,7 +647,8 @@ export default class Island extends Extension {
         this._clock.unread('');
         this._syncUsage(true);
         this._desktop?.destroy();
-        this._glass('');
+        this._glassSize = '';
+        this._clearGlass();
         this._stopDrag();
         this._desktop = null;
         this._keyboard = false;

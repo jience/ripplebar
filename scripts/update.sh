@@ -27,6 +27,7 @@ for file in strings.tsv i18n.js desktop.js clock.js config.js appearance.js syst
             clock.js:67e28e754853630ec8b21e36e35f030d7c48e99c90d885c3c5e181eda502439f|\
             config.js:b92bd27dfc64f409ff60717e47cc7957d449d732f0c8f118439a4c509510a892|\
             desktop.js:78e3b7c86f8845db71ab58e8260f92dae48e6fe47ad992aaae5b159b91749d41|\
+            extension.js:c4d98b3194e3ab1c8f56526b31bebb76ed6b1a15c85f46a9b19b7bc994882055|\
             extension.js:fc79d01e261e3b178a0e7d29e1e87f219f569cce1d1d75914dc2651110f252a9|\
             metadata.json:cc04bce3ea176c4944e95d5f39c9586004249955c9e4abb48c12eb27f6f9d3d6|\
             prefs.js:f4b7836a80d8d835b65a7154534dc03757cace3b1ade14cf5b7330d10775e6a3|\

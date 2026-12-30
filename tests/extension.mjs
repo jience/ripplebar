@@ -3,7 +3,17 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
-const display = {get_monitor_in_fullscreen: () => false};
+const restacks = new Set();
+const display = {
+    get_monitor_in_fullscreen: () => false,
+    connect(signal, fn) {
+        assert.equal(signal, 'restacked');
+        restacks.add(fn);
+        return fn;
+    },
+    disconnect(id) {assert.ok(restacks.delete(id));},
+    restack() {for (const fn of [...restacks]) fn();},
+};
 const layout = {primaryIndex: 1, panelBox: {height: 32}};
 const main = {layoutManager: layout, sessionMode: {}, messageTray:{visible:false}};
 const watches = new Set();
@@ -49,7 +59,14 @@ class Widget {
     set_size(w,h) {this.size=[w,h];}
     set_position(x,y) {this.position=[x,y];}
     add_effect(effect) {this.effect=effect;}
-    destroy() {this.gone=true;}
+    get_parent() {return this.parent;}
+    connect(signal, fn) {assert.equal(signal,'destroy');this.onDestroy=fn;}
+    destroy() {
+        this.gone=true;
+        this.parent.children.splice(this.parent.children.indexOf(this),1);
+        this.parent=null;
+        this.onDestroy?.();
+    }
 }
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
     './config.js': {defaults:{},loadConfig(){},saveConfig(){},selectMonitor(_monitors,primary){return primary;},watchConfig(){},
@@ -76,9 +93,31 @@ const island=new mod.namespace.default();
 let monitor={index:1,x:1920,y:120,width:2048};
 let anchor=2984;
 const rect={width:512,x:0,y:0};
-const parent={insert_child_below() {}};
+class WindowGroup {
+    children=[];
+    moves=0;
+    insert_child_below(child, sibling) {
+        assert.ok(this.children.includes(sibling));
+        assert.ok(!child.get_parent());
+        child.parent=this;
+        this.children.splice(this.children.indexOf(sibling),0,child);
+    }
+    set_child_below_sibling(child, sibling) {
+        assert.equal(child.get_parent(),this);
+        this.children.splice(this.children.indexOf(child),1);
+        this.children.splice(this.children.indexOf(sibling),0,child);
+        this.moves++;
+    }
+}
+let parent=new WindowGroup();
+const actor={
+    get_parent:()=>parent,
+    get_previous_sibling:()=>parent?.children[parent.children.indexOf(actor)-1] ?? null,
+};
+const app={};
+parent.children=[app,actor];
 island._window={get_frame_rect:()=>rect,move_frame:(_,x,y)=>Object.assign(rect,{x,y}),
-    get_compositor_private:()=>({get_parent:()=>parent})};
+    get_compositor_private:()=>actor};
 island._settings={theme:'glass',radius:28,scale:1.2};
 island._clock={center:()=>anchor};
 island._monitor=()=>monitor;
@@ -92,6 +131,15 @@ island._position(false);
 island._action('glass','470,271');
 assert.equal(backdrop.reactive,false);
 assert.deepEqual(backdrop.position,[2783,152]);
+assert.equal(actor.get_previous_sibling(),backdrop);
+// Mutter can move the windows below the backdrop without a new Rust geometry packet.
+const glassBackdrop=backdrop;
+parent.children=[app,actor,backdrop];
+display.restack();
+assert.equal(actor.get_previous_sibling(),glassBackdrop,'glass must stay behind the island when idle');
+assert.equal(parent.children[0],app);
+display.restack();
+assert.equal(parent.moves,1,'stable ordering should not trigger another restack');
 rect.width=832;
 island._position(false);
 island._action('glass','627,362,45');
@@ -103,9 +151,24 @@ island._settings.liquidTone='airy';
 island._action('glass','627,362,45');
 assert.equal(backdrop.effect.radius,48);
 assert.equal(backdrop.effect.brightness,0.92);
+parent.children=[app,actor,backdrop];
+island._position(false);
+assert.equal(actor.get_previous_sibling(),backdrop,'position refresh also repairs liquid blur');
+const oldGroup=parent;
+oldGroup.children.splice(oldGroup.children.indexOf(actor),1);
+parent=null;
+display.restack();
+assert.ok(glassBackdrop.gone);
+assert.deepEqual(oldGroup.children,[app]);
+parent=new WindowGroup();
+parent.children=[actor];
+display.restack();
+assert.equal(actor.get_previous_sibling(),backdrop,'restore blur after a temporary unparent');
+assert.equal(restacks.size,1);
 island._settings.liquidBlur=0;
 island._action('glass','627,362,45');
 assert.ok(backdrop.gone);
+assert.equal(restacks.size,0);
 island._settings.theme='glass';
 island._action('glass','627,362,45');
 monitor={index:0,x:-700,y:0,width:700};
@@ -126,11 +189,14 @@ assert.deepEqual([rect.x,rect.y],[-1536,32]);
 main.sessionMode.isLocked=true;
 island._glass('470,271');
 assert.ok(backdrop.gone);
+assert.equal(restacks.size,0);
+display.restack();
+assert.deepEqual(parent.children,[actor]);
 assert.ok(!island._allowed());
 main.sessionMode.isLocked=false;
 display.get_monitor_in_fullscreen=()=>true;
 assert.ok(!island._allowed());
-console.log('Monitor offsets, scale, primary display changes and blur cleanup passed');
+console.log('Monitor offsets, scale, primary display changes and glass restacking passed');
 island.path='/home/test/extension';
 island._usageJobs=new Map();
 island._settings={aiRank:8, ChatGPTEnabled:true, DeepSeekEnabled:true, ClaudeAuto:true, GeminiAuto:true};
@@ -285,8 +351,26 @@ assert.deepEqual(requested,['launch','slot']);
 follower._action('launcher-order','3,2,1');
 assert.deepEqual(requested,['launcher-order','3,2,1']);
 mode('pointer');
+surface.get_compositor_private=()=>actor;
+follower._settings={...follower._settings,theme:'liquid',liquidBlur:22};
+follower._action('glass','470,271,24');
+assert.equal(actor.get_previous_sibling(),backdrop);
+follower._overview=true;
+follower._sync();
+assert.ok(backdrop.gone);
+assert.equal(restacks.size,0);
+follower._overview=false;
+follower._sync();
+assert.equal(actor.get_previous_sibling(),backdrop,'restore cached bounds after overview');
+assert.equal(restacks.size,1);
+parent.children=[actor,backdrop];
+display.restack();
+assert.equal(actor.get_previous_sibling(),backdrop,'liquid must stay behind the island when idle');
 point(12,10);
 follower._detach();
+assert.equal(restacks.size,0);
+assert.deepEqual(parent.children,[actor]);
+assert.equal(follower._glassSize,'');
 assert.equal(light,'');
 assert.equal(timers.size,0);
 assert.equal(watches.size,0);
