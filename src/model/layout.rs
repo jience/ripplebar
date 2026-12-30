@@ -544,9 +544,18 @@ impl Shape {
 }
 
 impl super::Ui {
+    // Only use this fallback on a press: empty space shouldn't highlight the pin.
+    pub fn edge_panel_at(&self, mode: Mode, x: f64, y: f64) -> bool {
+        self.clock.from_edge
+            && matches!(mode, Mode::Panel(_))
+            && self.motion.shape.contains(x, y)
+            && self.motion.shape.panel_coords(x, y).is_some()
+    }
+
     pub fn right_click_closes_panel(&self, mode: Mode, x: f64, y: f64) -> bool {
         // A temporary clock-hover panel is visible without being stored in self.panel.
         self.panel.is_some()
+            || self.edge_panel_at(mode, x, y)
             || matches!(mode, Mode::Panel(_)) && self.motion.shape.panel_header_contains(x, y)
     }
 

@@ -39,7 +39,10 @@ pub(super) unsafe extern "C" fn begin(_: Ptr, x: f64, y: f64, _: Ptr) {
         let start = x;
         let start_y = y;
         let (x, y) = a.coords(x, y);
-        let Some(hit) = a.hit(x, y) else {
+        let Some(hit) = a.hit(x, y).or_else(|| {
+            a.ui.edge_panel_at(a.mode, x, y)
+                .then_some(Hit::Tool(Action::Hold))
+        }) else {
             return;
         };
         let track = a.ui.track(now());

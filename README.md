@@ -35,6 +35,8 @@
 
 Right-click the clock on the primary display or press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the panel. **Right-click the panel header to close it on any display.** Left-click the gear for settings.
 
+**No clock on your second display?** In the [current source build](#try-or-install-from-source), move the pointer to the center of the top edge on the display hosting the island. Pause for 260 ms to open the panel. Move away to close it or click an empty area to keep it open. [Adjust the gesture](docs/guide.md#top-edge-on-a-secondary-display)
+
 Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
 
 | Put your favorite tools first | Launch apps from the clock |

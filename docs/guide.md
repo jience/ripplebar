@@ -96,6 +96,16 @@ target/release/island --end-demo
 
 Players must expose MPRIS controls. If several are playing, the most recently started one takes priority. The player stays visible for five seconds after pausing. Seeking requires a duration, a valid track ID and seek support. A disabled control means the player hasn't advertised that action.
 
+### Top edge on a secondary display
+
+Use **Interaction → Secondary display gestures → Open at the top edge** to adjust or disable the gesture. It is on by default and applies only to the secondary display hosting the island. The primary clock keeps its own hover settings.
+
+1. Move the pointer to the middle of the top edge and pause for 260 ms. The default area is 168 logical pixels wide and 3 high. You can set the delay to 100–1000 ms and the width to 80–400 logical pixels.
+2. A hidden island opens the default tool. An idle summary opens its matching panel, such as AI usage, Weather or Monitor. Playback keeps the existing player hover controls.
+3. Move into the panel to use it. Moving away restores the idle view after the usual delay. Click empty space or the pin to keep the panel open. Right-click the header to close it.
+
+The gesture ignores quick passes and drags. It pauses during fullscreen on the selected display, lock, Overview, system banners and privacy-protected screen sharing. After closing, leave the edge and return to trigger it again.
+
 ## Preferences
 
 Open **Settings** in the tools panel or run `gnome-extensions prefs island@local`. At the top of **Appearance**, choose System default, Simplified Chinese, Traditional Chinese, English, Japanese or Korean. Unsupported locales fall back to English. Changes apply immediately. The GNOME clock, file names, notification content and song titles keep their original language.

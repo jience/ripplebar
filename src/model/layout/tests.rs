@@ -39,6 +39,131 @@ fn quiet_clock_expands_and_returns_to_native_clock() {
 }
 
 #[test]
+fn idle_edge_uses_home_and_hands_off_to_gtk_without_keyboard_focus() {
+    let mut t = Tools::default();
+    let mut ui = Ui {
+        allowed: true,
+        ..Ui::default()
+    };
+    t.hub.home = "last".into();
+    t.hub.last = Panel::Launcher;
+    assert_eq!(set(&mut ui, &t, 0.), Mode::Hidden);
+    ui.edge_hover(true, 25., 1., true);
+    assert_eq!(ui.clock.pulse.unwrap().x, 20.);
+    let mode = set(&mut ui, &t, 1.);
+    assert_eq!(mode, Mode::Panel(Panel::Launcher));
+    assert!(ui.edge_panel_at(mode, CX, 90.));
+    assert!(!ui.edge_panel_at(mode, 0., 90.));
+    assert!(ui.right_click_closes_panel(mode, 385., 22.));
+    assert!(ui.right_click_closes_panel(mode, CX, 90.));
+    assert_eq!(
+        click(&ui, &t, mode, 388., 22.),
+        Some(Hit::Tool(Action::Hold))
+    );
+    assert_eq!(
+        click(&ui, &t, mode, 112., 22.),
+        Some(Hit::Tool(Action::Select(Panel::Files)))
+    );
+    ui.clock_hover(false, 0., 1.1, false);
+    assert_eq!(set(&mut ui, &t, 1.6), mode);
+    ui.edge_hover(false, 0., 1.7, false);
+    ui.pointer(true, 1.8);
+    assert_eq!(set(&mut ui, &t, 2.), mode);
+    ui.pointer(false, 2.1);
+    assert_eq!(set(&mut ui, &t, 2.49), mode);
+    assert_eq!(set(&mut ui, &t, 2.51), Mode::Hidden);
+    assert!(ui.panel.is_none() && !t.hub.keyboard);
+    assert_eq!(t.hub.last, Panel::Launcher);
+}
+
+#[test]
+fn edge_prefers_summaries_and_cancel_respects_clock_and_pins() {
+    let mut t = Tools::default();
+    let mut ui = Ui {
+        allowed: true,
+        ..Ui::default()
+    };
+    for (idle, panel) in [
+        (Mode::Hidden, Panel::Files),
+        (Mode::Live(Panel::Weather), Panel::Weather),
+        (Mode::AiSummary, Panel::Usage),
+        (Mode::Summary, Panel::Monitor),
+    ] {
+        ui.live = (panel == Panel::Weather).then_some(Panel::Weather);
+        ui.ai_summary = panel == Panel::Usage;
+        ui.prefs.idle_monitor = panel == Panel::Monitor;
+        assert_eq!(set(&mut ui, &t, 0.), idle);
+        ui.edge_hover(true, 0., 1., false);
+        assert!(ui.clock.pulse.is_none());
+        assert_eq!(set(&mut ui, &t, 1.), Mode::Panel(panel));
+        ui.edge_hover(false, 0., 1.1, false);
+        ui.pointer(true, 1.2);
+        ui.clock.cancel_edge();
+        assert_eq!(set(&mut ui, &t, 1.25), idle);
+        ui.pointer(false, 1.3);
+    }
+
+    ui.prefs.idle_monitor = false;
+    t.hub.home = "weather".into();
+    ui.clock_hover(true, 0., 2., false);
+    ui.edge_hover(true, 0., 2.1, false);
+    ui.edge_hover(false, 0., 2.2, false);
+    ui.clock.cancel_edge();
+    assert_eq!(set(&mut ui, &t, 3.), Mode::Panel(Panel::Monitor));
+    ui.clock_hover(false, 0., 3.1, false);
+    assert_eq!(set(&mut ui, &t, 4.), Mode::Hidden);
+    ui.edge_hover(true, 0., 4.1, false);
+    assert_eq!(set(&mut ui, &t, 4.2), Mode::Panel(Panel::Weather));
+    ui.panel = Some(Panel::Files);
+    assert_eq!(set(&mut ui, &t, 4.25), Mode::Panel(Panel::Files));
+    assert!(!ui.clock.active());
+    ui.edge_hover(true, 0., 4.26, true);
+    ui.clock.cancel_edge();
+    assert_eq!(set(&mut ui, &t, 4.3), Mode::Panel(Panel::Files));
+}
+
+#[test]
+fn edge_yields_to_active_content_and_never_reopens_after_interruptions() {
+    let mut t = Tools::default();
+    let mut ui = player();
+    ui.edge_hover(true, 0., 1., true);
+    assert_eq!(set(&mut ui, &t, 1.), Mode::Compact);
+    ui.toggle_pin(1.1);
+    ui.edge_hover(true, 0., 1.2, true);
+    ui.clock.cancel_edge();
+    assert_eq!(set(&mut ui, &t, 1.2), Mode::Expanded);
+    ui.preview(false, 1.3);
+    for invalid in [f64::NAN, f64::INFINITY] {
+        ui.edge_hover(true, invalid, 2., true);
+        assert!(!ui.clock.active());
+    }
+    ui.drag = Some(0.5);
+    ui.edge_hover(true, 0., 2., true);
+    assert!(!ui.clock.active());
+    ui.drag = None;
+    ui.edge_hover(true, 0., 2.1, true);
+    ui.notice = Some(Notice::demo());
+    assert_eq!(set(&mut ui, &t, 2.2), Mode::Notice);
+    ui.notice = None;
+    assert_eq!(set(&mut ui, &t, 2.3), Mode::Hidden);
+    ui.chat_badge = Some(crate::chat::Client::Wechat);
+    ui.edge_hover(true, 0., 2.4, true);
+    assert_eq!(set(&mut ui, &t, 2.4), Mode::ChatBadge);
+    ui.chat_badge = None;
+    assert!(!ui.clock.active());
+    ui.indicator = crate::model::Indicator::new(1, "volume", 50, String::new());
+    ui.edge_hover(true, 0., 2.41, true);
+    assert_eq!(set(&mut ui, &t, 2.42), Mode::Indicator);
+    assert!(!ui.clock.active());
+    ui.indicator = None;
+    ui.edge_hover(true, 0., 2.5, true);
+    t.hub.sharing = true;
+    assert_eq!(set(&mut ui, &t, 2.6), Mode::Hidden);
+    t.hub.sharing = false;
+    assert_eq!(set(&mut ui, &t, 2.7), Mode::Hidden);
+}
+
+#[test]
 fn split_and_merge_move_the_gap_and_preserve_primary_hit_targets() {
     let mut ui = player();
     let mut t = Tools::default();

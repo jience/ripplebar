@@ -26,10 +26,16 @@ const pointer = {
 };
 let xy = [5, 50];
 const timers = new Map(), launches = [];
+const edgeTimers = new Map(), hints = new Set();
+main.uiGroup = {add_child: actor => hints.add(actor)};
 let serial = 0;
 const GLib = {
     FileTest: {IS_EXECUTABLE: 1}, file_test: () => true, SOURCE_CONTINUE: true,
     timeout_add(_, ms, fn) {
+        if (ms === 260 || ms === 410) {
+            edgeTimers.set(++serial, {ms, fn});
+            return serial;
+        }
         assert.equal(ms, 185);
         timers.set(++serial, fn);
         return serial;
@@ -39,7 +45,7 @@ const GLib = {
         timers.set(++serial, fn);
         return serial;
     },
-    source_remove: id => timers.delete(id),
+    source_remove: id => timers.delete(id) || edgeTimers.delete(id),
 };
 const Gio = {
     SubprocessFlags: {STDOUT_SILENCE: 1, STDERR_SILENCE: 2},
@@ -58,25 +64,33 @@ class Widget {
     constructor(opts) {Object.assign(this,opts);backdrop=this;}
     set_size(w,h) {this.size=[w,h];}
     set_position(x,y) {this.position=[x,y];}
+    set_pivot_point() {}
+    ease(params) {this.animation=params;}
     add_effect(effect) {this.effect=effect;}
     get_parent() {return this.parent;}
     connect(signal, fn) {assert.equal(signal,'destroy');this.onDestroy=fn;}
     destroy() {
         this.gone=true;
+        if (hints.delete(this)) return;
         this.parent.children.splice(this.parent.children.indexOf(this),1);
         this.parent=null;
         this.onDestroy?.();
     }
 }
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
-    './config.js': {defaults:{},loadConfig(){},saveConfig(){},selectMonitor(_monitors,primary){return primary;},watchConfig(){},
+    './config.js': {defaults:{},loadConfig(){},saveConfig(){},watchConfig(){},
+        selectMonitor(monitors, primary, connector) {
+            return monitors?.find(m=>m.connector===connector) ?? primary;
+        },
         packet(settings) {
             const key=JSON.stringify(settings);
             return {key, equal: other=>other.key===key};
         },
         displaySettings:s=>s,effectiveTheme:s=>s.theme},
     './system.js': {SystemEvents:class{}},'./i18n.js':{translator(){}},
-    'gi://Shell':{default:shell},'gi://St':{default:{Widget}},
+    'gi://Clutter':{default:{ModifierType:{BUTTON1_MASK:256,BUTTON2_MASK:512,BUTTON3_MASK:1024,
+        BUTTON4_MASK:2048,BUTTON5_MASK:4096},AnimationMode:{EASE_OUT_QUAD:1}}},
+    'gi://Shell':{default:shell},'gi://St':{default:{Widget,Settings:{get:()=>({enable_animations:true})}}},
     'gi://GLib':{default:GLib},'gi://Gio':{default:Gio},
     'resource:///org/gnome/shell/ui/pointerWatcher.js':{getPointerWatcher:()=>pointer}};
 const context = vm.createContext({global:{display,get_current_time:()=>1,get_pointer:()=>xy}});
@@ -253,8 +267,8 @@ assert.equal(desktopChanges,5,'a hidden weather panel stops updates');
 console.log('Visual-only settings preserve desktop state and identical packets are skipped');
 
 const follower=new mod.namespace.default();
-const left={index:0,x:-1400,y:-180,width:1400,height:920};
-const right={index:1,x:0,y:0,width:1920,height:1080};
+const left={index:0,connector:'DP-2',x:-1400,y:-180,width:1400,height:920};
+const right={index:1,connector:'HDMI-2',x:0,y:0,width:1920,height:1080};
 Object.assign(layout,{primaryIndex:1,primaryMonitor:right,monitors:[left,right]});
 let fsIndex=-1;
 display.get_monitor_in_fullscreen=i=>fsIndex===i;
@@ -279,13 +293,13 @@ Object.assign(follower,{
     _client:{owns_window:win=>win.private},_process:{},_privacy(){},
 });
 const mode=m=>follower._applyConfig({...base,followMode:m});
-const point=(x,y)=>{
-    xy=[x,y];
+const point=(x,y,buttons=0)=>{
+    xy=[x,y,buttons];
     for (const w of [...watches])
         w.callback(x,y);
 };
-const settle=()=>{
-    const id=follower._followDelay;
+const settle=(instance=follower)=>{
+    const id=instance._followDelay;
     const fn=timers.get(id);
     assert.ok(fn);
     timers.delete(id);
@@ -382,3 +396,129 @@ assert.equal(light,'');
 assert.equal(timers.size,0);
 assert.equal(watches.size,0);
 console.log('Pointer dwell, active window, fullscreen, hot unplug, launcher routing and teardown passed');
+
+// A fixed secondary display has no date menu and no pointer-follow watcher.
+const edges=[];
+const secondary=new mod.namespace.default();
+const edgeSettings={...base,connector:'DP-2',edgeHover:true,edgeWidth:168,edgeDelay:260,
+    animate:true,magnet:'normal',followMode:'fixed'};
+const useEdge=(changes={},force=false)=>secondary._applyConfig({...edgeSettings,...changes},force);
+const finishDwell=()=>{
+    assert.equal(edgeTimers.size,1);
+    const [id,{fn}]=[...edgeTimers][0];
+    edgeTimers.delete(id);
+    fn();
+};
+Object.assign(secondary,{
+    _owner:':test',_window:surface,_settings:base,_usageJobs:new Map(),
+    _banners:{sync(){},restore(){}},_events:{cancel(){}},_desktop:{configure(){},destroy(){}},
+    _clock:follower._clock,_bus:{emit_signal(){}},_interface:follower._interface,
+    _privacy(){},_sendDesktop(...args){if(args[0]==='edge')edges.push(args.slice(1));},
+});
+point(-700,-100);
+useEdge({},true);
+assert.equal(secondary._monitor(),left);
+assert.equal(watches.size,1,'edge works without clock magnetism or follow mode');
+point(960,0);
+point(-700,-181);
+point(-700,-177);
+point(-785,-179);
+point(-616,-179);
+assert.equal(edgeTimers.size,0,'only the selected screen and top three pixels');
+point(-724,-178);
+assert.equal(edgeTimers.size,1);
+assert.equal(hints.size,1);
+assert.equal([...hints][0].reactive,false);
+const first=[...edgeTimers.keys()][0];
+point(-718,-178);
+assert.ok(edgeTimers.has(first),'small drift is tolerated');
+point(-680,-180);
+assert.ok(!edgeTimers.has(first),'a horizontal sweep restarts dwell');
+point(-680,-175);
+assert.equal(edgeTimers.size+hints.size,0,'a quick pass leaves no timer or glow');
+point(-709,-179);
+xy=[-709,-170,0];
+finishDwell();
+assert.equal(edges.length,0,'check actual coordinates again at timeout');
+point(-710,-179);
+finishDwell();
+assert.deepEqual(edges,[['enter','-10']]);
+assert.equal(hints.size,0);
+point(-709,-180);
+assert.equal(edgeTimers.size,0,'one trigger per visit');
+point(-709,-160);
+assert.equal(edges.at(-1)[0],'leave');
+useEdge({edgeHover:false});
+assert.equal(edges.at(-1)[0],'cancel','cancel even after handoff to GTK');
+assert.equal(watches.size,0);
+useEdge({lightMotion:true,edgeWidth:80,edgeDelay:410});
+point(-750,-180);
+assert.equal(edgeTimers.size,0);
+point(-700,-180);
+assert.equal([...edgeTimers.values()][0].ms,410);
+assert.equal(hints.size,0,'reduced motion keeps the gesture without the animation');
+xy=[-700,-180,256];
+finishDwell();
+assert.equal(edges.length,3,'a button pressed during dwell suppresses opening');
+point(-701,-179);
+assert.equal(edgeTimers.size,0,'release at the edge must not retrigger');
+point(-701,-140);
+point(-701,-179,1024);
+assert.equal(edgeTimers.size,0);
+point(-701,-120);
+useEdge();
+for (const [obj,key] of [[secondary,'_dragging'],[secondary,'_grabbing'],[secondary._desktop,'panel']]) {
+    point(-700,-180);
+    assert.equal(edgeTimers.size,1);
+    obj[key]=true;
+    secondary._edge.sample();
+    assert.equal(edgeTimers.size+hints.size,0,'file DND, window grabs and explicit panels take priority');
+    obj[key]=false;
+    point(-698,-179);
+    assert.equal(edgeTimers.size,0,'a new visit is required after the gesture');
+    point(-698,-130);
+}
+point(-704,-179);
+xy=[-670,-179,0];
+finishDwell();
+assert.equal(edgeTimers.size,1,'a last-moment horizontal move restarts the timer');
+assert.equal(edges.length,3);
+point(-670,-160);
+for(const [obj,key] of [[main.sessionMode,'isLocked'],[main.messageTray,'visible'],
+    [secondary,'_overview'],[secondary._banners,'sharing']]){
+    point(-700,-179);
+    assert.equal(edgeTimers.size,1);
+    obj[key]=true;
+    secondary._sync();
+    assert.equal(watches.size+edgeTimers.size+hints.size,0);
+    point(-700,-150);
+    obj[key]=false;
+    secondary._sync();
+}
+point(-700,-180);
+fsIndex=0;
+finishDwell();
+assert.equal(edges.length,3,'fullscreen wins even between samples');
+secondary._sync();
+assert.equal(watches.size,0);
+fsIndex=-1;
+point(960,0);
+layout.monitors=[right];
+useEdge({},true);
+assert.equal(secondary._monitor(),right,'an unplugged connector falls back to the primary');
+assert.equal(watches.size,0,'the primary clock handles its own hover');
+layout.monitors=[left,right];
+useEdge({followMode:'pointer'});
+point(-700,-179);
+settle(secondary);
+finishDwell();
+assert.deepEqual(edges.at(-1),['enter','0'],'stationary pointer after display follow');
+point(900,70);
+settle(secondary);
+assert.equal(edges.at(-1)[0],'cancel');
+point(-700,-179);
+settle(secondary);
+assert.equal(edgeTimers.size,1);
+secondary._detach();
+assert.equal(watches.size+edgeTimers.size+hints.size+timers.size,0);
+console.log('Secondary edge dwell, handoff, privacy, monitor changes and cleanup passed');

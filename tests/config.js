@@ -72,12 +72,22 @@ try {
         resolveLanguage('system','de_DE')==='en' && resolveLanguage('zh-CN','en')==='zh-CN','language fallback');
     check(translator('en')('设置')==='Settings' && translator('ko')('设置')==='설정','translated labels');
     check(fallback.layout === 'inline' && fallback.effect === 'ripple', 'clock defaults');
+    check(fallback.edgeHover && fallback.edgeDelay === 260 && fallback.edgeWidth === 168, 'top edge defaults');
+    check(!('edgeHover' in saved || 'edgeDelay' in saved || 'edgeWidth' in saved),
+        'appearance presets leave edge gestures alone');
+    saveConfig({edgeHover: false, edgeDelay: 30, edgeWidth: 777}, path);
+    const edge = loadConfig(path);
+    check(!edge.edgeHover && edge.edgeDelay === 100 && edge.edgeWidth === 400 &&
+        edge.clockHover && edge.hover === 150, 'edge limits are independent of clock hover');
+    saveConfig({edgeDelay: 1500, edgeWidth: 12}, path);
+    check(loadConfig(path).edgeDelay === 1000 && loadConfig(path).edgeWidth === 80, 'opposite edge limits');
     check(packet(fallback).deepUnpack()[0].inline.unpack(), 'primary integration');
     check(!packet(fallback, false).deepUnpack()[0].inline.unpack(), 'no clock on second monitor');
     check(fallback.glow === 0.6 && !fallback.summary && fallback.connector === '', 'defaults');
     GLib.file_set_contents(path, '[Island]\nscale=9\nhover=-500\nonline=false\n# keep\ncustom=hello\n[Scale DP-2]\nextra=preserved\n');
     const old = loadConfig(path);
     check(!old.online && old.scale === 1.6 && old.hover === 0, 'old config and limits');
+    check(old.edgeHover && old.edgeDelay === 260 && old.edgeWidth === 168, 'old configurations inherit top edge defaults');
     saveConfig({summary: true, radius: 34, connector: 'DP-2', layout: 'stacked', effect: 'jelly'}, path);
     const config = loadConfig(path);
     check(config.connector === 'DP-2' && config.summary && !config.online, 'merge');

@@ -20,6 +20,15 @@ const rows = [...walk(window)];
 const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 12);
 if (order.length !== 12 || !order.some(w => w.title === 'Weather'))
     throw new Error('Expected twelve navigation rows including weather');
+const edge = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Open at the top edge');
+const delay = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Hover delay (ms)');
+const width = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Trigger width (logical pixels)');
+if (!edge?.active || delay?.value !== 260 || width?.value !== 168)
+    throw new Error('Secondary display gesture defaults missing');
+edge.active = false;
+if (delay.sensitive || width.sensitive || loadConfig().edgeHover)
+    throw new Error('Turning off top edge hover did not disable both controls');
+edge.active = true;
 const unit = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Temperature unit');
 if (!unit || unit.selected !== 0 || loadConfig().weatherEnabled)
     throw new Error('Weather must use Celsius and start offline');

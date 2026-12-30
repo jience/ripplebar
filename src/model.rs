@@ -271,6 +271,7 @@ pub struct Pulse {
 pub struct ClockHover {
     inside: bool,
     open: bool,
+    pub from_edge: bool,
     left_at: f64,
     pub pulse: Option<Pulse>,
 }
@@ -282,6 +283,11 @@ impl ClockHover {
     fn release(&mut self, now: f64) {
         self.inside = false;
         self.left_at = now;
+    }
+    pub fn cancel_edge(&mut self) {
+        if self.from_edge {
+            *self = Self::default();
+        }
     }
 }
 
@@ -559,7 +565,9 @@ impl Ui {
     /// reachable while the pointer crosses between Shell and GTK surfaces.
     pub fn clock_hover(&mut self, inside: bool, x: f64, now: f64, animate: bool) {
         if !inside {
-            self.clock.release(now);
+            if !self.clock.from_edge {
+                self.clock.release(now);
+            }
             return;
         }
         if !self.allowed
@@ -578,6 +586,30 @@ impl Ui {
         }
         self.clock.open = true;
         self.clock.inside = true;
+        self.clock.from_edge = false;
+    }
+    // A display without a clock uses the same pulse and GTK hand-off. Don't
+    // steal a normal clock hover or interrupt the player's own hover controls.
+    pub fn edge_hover(&mut self, inside: bool, x: f64, now: f64, animate: bool) {
+        if !inside {
+            if self.clock.from_edge {
+                self.clock.release(now);
+            }
+            return;
+        }
+        if !x.is_finite()
+            || (self.clock.open && !self.clock.from_edge)
+            || self.pinned.is_some()
+            || self.drag.is_some()
+            || self.badge().is_some()
+            || self.toast.is_some()
+            || self.ai_alert.is_some()
+            || self.track(now).is_some()
+        {
+            return;
+        }
+        self.clock_hover(true, x, now, animate);
+        self.clock.from_edge = self.clock.open;
     }
     pub fn inline_mode(&self, mode: Mode) -> bool {
         self.prefs.inline
@@ -686,6 +718,12 @@ impl Ui {
             || self.panel.is_some()
             || self.notice.is_some()
             || self.indicator.is_some()
+            || (self.clock.from_edge
+                && (self.badge().is_some()
+                    || self.toast.is_some()
+                    || self.ai_alert.is_some()
+                    || self.track(now).is_some()
+                    || hub.is_some_and(|h| h.sharing)))
             || (self.clock.open
                 && !self.clock.inside
                 && !self.hovering
@@ -725,6 +763,8 @@ impl Ui {
                 Mode::Panel(p)
             } else if self.ai_summary {
                 Mode::Panel(crate::tools::Panel::Usage)
+            } else if self.clock.from_edge && !self.prefs.idle_monitor {
+                Mode::Panel(hub.map_or(crate::tools::Panel::Files, |h| h.default_panel()))
             } else {
                 Mode::Panel(crate::tools::Panel::Monitor)
             }

@@ -49,6 +49,11 @@ B · 双行融合	B · Stacked	B · 雙行	B · 2 行	B · 두 줄
 弹簧动画与动态音波	Spring animation and waveform	彈簧動畫與動態音波	スプリング効果と波形	탄성 애니메이션과 파형
 同时遵循系统的动画设置。	Respects system animation settings.	遵循系統動畫設定。	システムのアニメーション設定に従います。	시스템 애니메이션 설정을 따릅니다.
 交互	Interaction	互動	操作	동작
+副屏手势	Secondary display gestures	副螢幕手勢	サブディスプレイのジェスチャー	보조 화면 제스처
+在无时钟的副屏顶部中央悬停。隐藏时打开默认面板，有摘要时展开对应面板。主屏沿用时钟设置。	Hover at the top center of a secondary display without a clock. This opens the default panel when the island is hidden or expands the visible summary. The primary display keeps its clock settings.	將游標停在沒有時鐘的副螢幕頂端中央。隱藏時開啟預設面板，有摘要時展開對應面板。主螢幕沿用時鐘設定。	時計のないサブディスプレイの上端中央にポインターを置きます。非表示時は既定のパネル、概要の表示中は対応するパネルが開きます。メイン画面では時計の設定に従います。	시계가 없는 보조 화면의 위쪽 가장자리 중앙에 마우스를 올리세요. 섬이 숨겨져 있으면 기본 패널이 열리고 요약이 표시되면 해당 패널이 열립니다. 주 화면은 시계 설정을 따릅니다.
+屏幕顶部唤出	Open at the top edge	從螢幕頂端叫出	画面上端で開く	화면 상단에서 열기
+悬停时间（毫秒）	Hover delay (ms)	停留時間（毫秒）	ホバー時間（ミリ秒）	마우스 올림 대기 시간 (ms)
+触发宽度（逻辑像素）	Trigger width (logical pixels)	觸發寬度（邏輯像素）	反応範囲の幅（論理ピクセル）	감지 영역 너비 (논리 픽셀)
 文件暂存与系统监控	File shelf and system monitor	檔案暫存與系統監控	ファイルとシステムモニター	파일 보관 및 시스템 모니터
 右键点击灵动岛，或按 Super + Shift + I 打开面板。暂存只记录文件位置，结束程序时清空。	Right-click the island or press Super + Shift + I. The shelf holds file paths until you quit.	右鍵點擊或按 Super + Shift + I 開啟面板。暫存只記錄檔案位置，結束時清空。	右クリックまたは Super + Shift + I で開きます。ファイルの場所のみを終了まで保持します。	오른쪽 클릭 또는 Super + Shift + I로 엽니다. 종료할 때까지 파일 경로만 보관합니다.
 启用 Super + Shift + I	Enable Super + Shift + I	啟用 Super + Shift + I	Super + Shift + I を有効化	Super + Shift + I 사용

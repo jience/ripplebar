@@ -25,12 +25,13 @@ class Widget {
     grab_focus() { this.focused = true; }
     add_toast(child) { this.toast = child; }
     bind_property(key, other, prop) {
-        this.binding = () => { other[prop] = this[key]; };
+        const previous = this.binding;
+        this.binding = () => { previous?.(); other[prop] = this[key]; };
         this.binding();
     }
     set model(value) { this._model = value; this.selected = 0; }
     get model() { return this._model; }
-    static new_with_range() { return new Widget(); }
+    static new_with_range(min, max, step) { return new Widget({min, max, step}); }
 }
 for (const key of ['selected', 'value', 'active']) {
     Object.defineProperty(Widget.prototype, key, {
@@ -125,12 +126,28 @@ try {
     idle.selected = idle.model.indexOf('天气');
     const home = fold(controls, 0).find(row => row.title === '默认面板');
     home.selected = home.model.indexOf('天气');
+    const edge = controls.children.find(g => g.title === '副屏手势');
+    const [edgeHover, edgeDelay, edgeWidth] = edge.children;
+    check(edgeHover.title === '屏幕顶部唤出' && edgeHover.active && edgeDelay.value === 260 &&
+        edgeWidth.value === 168 && edgeDelay.sensitive && edgeWidth.sensitive, 'secondary display controls');
+    check(edgeDelay.min === 100 && edgeDelay.max === 1000 && edgeDelay.step === 10 &&
+        edgeWidth.min === 80 && edgeWidth.max === 400 && edgeWidth.step === 8, 'edge gesture ranges');
+    edgeDelay.value = 320;
+    edgeWidth.value = 216;
+    edgeHover.active = false;
+    const savedEdge = loadConfig(path);
+    check(!savedEdge.edgeHover && !edgeDelay.sensitive && !edgeWidth.sensitive &&
+        savedEdge.edgeDelay === 320 && savedEdge.edgeWidth === 216 && savedEdge.clockHover,
+        'disabling edge hover preserves the chosen delay, width and primary clock setting');
     const savedWeather = loadConfig(path);
     check(savedWeather.weatherEnabled && savedWeather.weatherUnit === 'f' &&
         savedWeather.idle === 'weather' && savedWeather.home === 'weather', 'weather controls and navigation persist');
     const language = appearance.children[0].children[0];
     language.selected = 2;
     check(appearance.title === 'Appearance' && controls.title === 'Interaction' && alerts.title === 'Alerts', 'translated tabs');
+    check(edge.title === 'Secondary display gestures' && edgeHover.title === 'Open at the top edge' &&
+        edgeDelay.title === 'Hover delay (ms)' && edgeWidth.title === 'Trigger width (logical pixels)' &&
+        !edgeHover.active && edgeDelay.value === 320 && edgeWidth.value === 216, 'edge controls follow language changes');
     check(weather.title === 'Weather' && unit.title === 'Temperature unit' && unit.selected === 1 &&
         city.text === '南京, 中国' && online.title === 'Enable online weather' && online.subtitle.includes('Open-Meteo') &&
         idle.model[idle.selected] === 'Weather', 'weather choices survive language changes');
@@ -247,6 +264,8 @@ try {
         saved.displayScales['DP-2'].scale===1.55, 'language change keeps monitor sizes');
     controls.children.at(-1).children[0].signals.get('clicked')();
     check(loadConfig(path).language === 'system' && !used.sensitive && used.value === 0, 'restore defaults');
+    check(edgeHover.active && edgeDelay.sensitive && edgeWidth.sensitive &&
+        edgeDelay.value === 260 && edgeWidth.value === 168, 'restore secondary display gestures');
     check(!online.active && city.text === '' && unit.selected === 0 && !loadConfig(path).weatherEnabled,
         'restore disables weather requests and clears the city');
     check(preset.selected===1 && expanded.value===125 && compact.value===100 && scope.selected===0 &&

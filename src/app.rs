@@ -647,6 +647,7 @@ impl App {
         self.prepare_desktop(at);
         let old_layout = self.ui.motion.shape.layout;
         let (mode, keep) = self.ui.update_view(at, self.animate, Some(&self.tools.hub));
+        self.refresh_edge_panel(mode);
         if old_layout != self.ui.motion.shape.layout || mode != self.mode {
             self.tools.launcher.drag = None;
             self.press = None;
@@ -708,7 +709,7 @@ impl App {
         let sample_usage = self.ui.allowed
             && (self.tools.usage.summary
                 || self.tools.usage.alerts
-                || matches!(self.ui.panel, Some(Panel::Usage | Panel::Detail(_))));
+                || matches!(mode, Mode::Panel(Panel::Usage | Panel::Detail(_))));
         if sample_usage && self.usage_timer == 0 {
             self.usage_timer = unsafe { g_timeout_add(5000, sample_usage_records, NIL) };
         } else if !sample_usage && self.usage_timer != 0 {
@@ -843,6 +844,13 @@ impl App {
                     | Mode::Expanded
             ) {
                 return;
+            }
+            if self.ui.clock.from_edge
+                && !matches!(action, Action::Hold | Action::Close | Action::Select(_))
+            {
+                if let Mode::Panel(panel) = self.mode {
+                    self.panel(Some(panel));
+                }
             }
             match action {
                 Action::Hold if self.mode == Mode::Expanded => {

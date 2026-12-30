@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -18,6 +19,88 @@ import {translator} from './i18n.js';
 const APP = 'io.github.island.Notch';
 const IFACE = 'io.github.island.Bridge';
 const PATH = '/io/github/island/Bridge';
+const buttonMask = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK |
+    Clutter.ModifierType.BUTTON3_MASK | Clutter.ModifierType.BUTTON4_MASK | Clutter.ModifierType.BUTTON5_MASK;
+
+// PointerWatcher reports motion only. A one-shot timer rechecks the live pointer
+// after dwell, including buttons pressed since the last motion sample.
+class TopEdge {
+    constructor(monitor, settings, allowed, send) {
+        this.monitor = monitor;
+        this.center = monitor.x + monitor.width / 2;
+        this.width = Math.min(settings.edgeWidth, monitor.width);
+        this.delay = settings.edgeDelay;
+        this.glow = settings.animate && !settings.lightMotion && settings.magnet !== 'off' &&
+            St.Settings.get().enable_animations;
+        this.allowed = allowed;
+        this.send = send;
+    }
+
+    _clearWait() {
+        if (this.timer)
+            GLib.source_remove(this.timer);
+        this.timer = 0;
+        this.hint?.destroy();
+        this.hint = null;
+    }
+
+    cancel() {
+        this._clearWait();
+        // Leaving the strip can hand the temporary panel to GTK. A monitor
+        // change or privacy transition must still end that session.
+        if (this.sent)
+            this.send('cancel');
+        this.sent = this.inside = false;
+    }
+
+    sample(elapsed = false) {
+        const [x, y] = global.get_pointer();
+        this.move(x, y, elapsed);
+    }
+
+    move(x, y, elapsed = false) {
+        const dx = x - this.center;
+        if (y < this.monitor.y || y >= this.monitor.y + 3 || dx < -this.width / 2 || dx >= this.width / 2) {
+            if (this.timer || elapsed)
+                this._clearWait();
+            if (this.inside)
+                this.send('leave');
+            this.inside = this.blocked = false;
+            return;
+        }
+        if (this.blocked || this.inside)
+            return;
+        if (!this.allowed() || (global.get_pointer()[2] & buttonMask)) {
+            this._clearWait();
+            this.blocked = true;
+            return;
+        }
+        if ((this.timer || elapsed) && Math.abs(x - this.startX) <= 14) {
+            if (elapsed) {
+                this._clearWait();
+                this.inside = this.sent = true;
+                this.send('enter', String(dx));
+            }
+            return;
+        }
+        this._clearWait();
+        this.startX = x;
+        this.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this.delay, () => {
+            this.timer = 0;
+            this.sample(true);
+            return GLib.SOURCE_REMOVE;
+        });
+        if (this.glow) {
+            this.hint = new St.Widget({reactive: false, opacity: 45, scale_x: 0.12,
+                style: 'background-color: #80efda; border-radius: 2px; box-shadow: 0px 1px 10px 1px rgba(104,234,255,0.48);'});
+            this.hint.set_size(this.width, 3);
+            this.hint.set_position(this.center - this.width / 2, this.monitor.y);
+            this.hint.set_pivot_point(0.5 + dx / this.width, 0);
+            Main.uiGroup.add_child(this.hint);
+            this.hint.ease({scale_x: 1, opacity: 215, duration: this.delay, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        }
+    }
+}
 
 export default class Island extends Extension {
     enable() {
@@ -73,7 +156,17 @@ export default class Island extends Extension {
                 this._followWindow(win);
         });
         this._connect(global.display, 'in-fullscreen-changed', () => this._sync());
-        this._connect(St.Settings.get(), 'notify::enable-animations', () => this._watchPointer());
+        this._connect(St.Settings.get(), 'notify::enable-animations', () => {
+            this._resetEdge();
+            this._watchPointer();
+        });
+        this._connect(global.display, 'grab-op-begin', () => {
+            this._grabbing = true;
+            this._edge?.sample();
+        });
+        this._connect(global.display, 'grab-op-end', () => {
+            this._grabbing = false;
+        });
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._connect(this._interface, 'changed::color-scheme', () => {
             if (this._baseSettings?.followSystem)
@@ -131,6 +224,9 @@ export default class Island extends Extension {
             this._connect(global.display.get_selection(), 'owner-changed', (selection, type, owner) => {
                 if (type !== Meta.SelectionType.SELECTION_DND)
                     return;
+                this._dragging = !!owner;
+                if (owner)
+                    this._edge?.sample();
                 this._stopDrag();
                 if (!owner || !this._settings.dragWake ||
                     !selection.get_mimetypes(type)?.includes('text/uri-list'))
@@ -380,6 +476,8 @@ export default class Island extends Extension {
             this._releaseShortcut();
         }
         if (this._owner) {
+            if (changed('connector', 'followMode', 'edgeHover', 'edgeDelay', 'edgeWidth', 'magnet', 'animate', 'lightMotion'))
+                this._resetEdge();
             if (changed('followMode', 'connector')) {
                 this._cancelFollow();
                 const mode = settings.followMode;
@@ -395,7 +493,7 @@ export default class Island extends Extension {
             this._privacy();
             if (changed('connector', 'followMode', 'layout', 'privacy', 'banners', 'blockApps', 'sharePrivacy', 'history'))
                 this._position();
-            else if (changed('magnet', 'clockHover', 'animate', 'lightMotion'))
+            else if (changed('magnet', 'clockHover', 'animate', 'lightMotion', 'edgeHover', 'edgeDelay', 'edgeWidth'))
                 this._watchPointer();
             if (changed('theme', 'liquidTone', 'liquidBlur') && this._glassSize)
                 this._glass(this._glassSize);
@@ -469,6 +567,11 @@ export default class Island extends Extension {
         this._candidate = null;
     }
 
+    _resetEdge() {
+        this._edge?.cancel();
+        this._edge = null;
+    }
+
     _pointer(x, y) {
         if (this._settings.followMode === 'pointer') {
             const target = this._underPointer(x, y);
@@ -487,21 +590,38 @@ export default class Island extends Extension {
             }
         }
         this._clock.approach(x, y);
+        this._edge?.move(x, y);
     }
 
     _watchPointer() {
         if (!this._owner)
             return;
         const active = !this._overview && !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter;
-        this._clock.visible(this._allowed() && !Main.messageTray.visible && !this._banners.sharing);
+        const visible = this._allowed() && !Main.messageTray.visible && !this._banners.sharing;
+        this._clock.visible(visible);
+        const m = visible && this._settings.edgeHover ? this._monitor() : null;
+        const target = m && m.index !== Main.layoutManager.primaryIndex ? m : null;
+        const edgeChanged = (this._edge?.monitor ?? null) !== target;
+        if (edgeChanged) {
+            this._resetEdge();
+            if (target) {
+                this._edge = new TopEdge(target, this._settings,
+                    () => this._owner && !this._grabbing && !this._dragging && !this._desktop?.panel &&
+                        !this._banners.sharing && !Main.messageTray.visible && this._allowed() && this._monitor() === target,
+                    (event, dx) => this._sendDesktop('edge', event, dx));
+            }
+        }
         // Shell's shared watcher automatically sleeps while idle. Continue watching
         // across a fullscreen display so moving back to a free screen can reveal us.
         const follow = active && this._settings.followMode === 'pointer' && Main.layoutManager.monitors.length > 1;
         if (!follow)
             this._cancelFollow();
-        const interval = this._clock.magnetic ? 40 : follow ? 80 : 0;
-        if (this._watchInterval === interval)
+        const interval = this._clock.magnetic || target ? 40 : follow ? 80 : 0;
+        if (this._watchInterval === interval) {
+            if (edgeChanged && target)
+                this._edge.sample();
             return;
+        }
         this._pointerWatch?.remove();
         this._watchInterval = interval;
         this._pointerWatch = interval ? getPointerWatcher().addWatch(interval, (x, y) => this._pointer(x, y)) : null;
@@ -642,6 +762,8 @@ export default class Island extends Extension {
         this._audioSuspended = undefined;
         this._lastConfig = null;
         this._cancelFollow();
+        this._resetEdge();
+        this._dragging = this._grabbing = false;
         this._pointerWatch?.remove();
         this._pointerWatch = null;
         this._watchInterval = 0;

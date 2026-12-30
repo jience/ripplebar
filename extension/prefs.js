@@ -336,6 +336,13 @@ export default class IslandPreferences extends ExtensionPreferences {
         spin(music, 'leave', '移出收起延迟（毫秒）', 0, 1500, 50);
         toggle(music, 'middle', '鼠标中键播放或暂停');
         toggle(music, 'online', '加载在线专辑封面', '关闭后仅使用本地封面。');
+        const edge = group(controls, '副屏手势',
+            '在无时钟的副屏顶部中央悬停。隐藏时打开默认面板，有摘要时展开对应面板。主屏沿用时钟设置。');
+        const edgeHover = toggle(edge, 'edgeHover', '屏幕顶部唤出');
+        const edgeDelay = spin(edge, 'edgeDelay', '悬停时间（毫秒）', 100, 1000, 10);
+        const edgeWidth = spin(edge, 'edgeWidth', '触发宽度（逻辑像素）', 80, 400, 8);
+        for (const row of [edgeDelay, edgeWidth])
+            edgeHover.bind_property('active', row, 'sensitive', GObject.BindingFlags.SYNC_CREATE);
         const alerts = page('提醒', 'preferences-system-notifications-symbolic');
         const notify = fold(alerts, '消息通知', '', true);
         toggle(notify, 'banners', '在灵动岛中显示通知', '关闭后由 GNOME 显示系统横幅。');

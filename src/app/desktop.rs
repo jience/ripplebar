@@ -327,6 +327,28 @@ impl App {
             _ => {}
         }
     }
+    // Edge hover can reveal any home tool, including ones populated on demand.
+    // Avoid navigate(): a preview must not change the saved last panel or focus.
+    pub(super) fn refresh_edge_panel(&mut self, mode: Mode) {
+        if self.ui.panel.is_some() || self.mode == mode {
+            return;
+        }
+        if self.tools.hub.style.hover_panel
+            && matches!(self.mode, Mode::Panel(Panel::Devices | Panel::Launcher))
+        {
+            bus::desktop(self.conn, "panel", "");
+        }
+        if !self.ui.clock.from_edge {
+            return;
+        }
+        if let Mode::Panel(p) = mode {
+            match p {
+                Panel::Usage => self.refresh_usage(false),
+                Panel::Devices | Panel::Launcher => bus::desktop(self.conn, "panel", p.key()),
+                _ => self.refresh_content(Some(p)),
+            }
+        }
+    }
     pub(super) fn prepare_desktop(&mut self, at: f64) {
         let h = &mut self.tools.hub;
         self.ui.live = None;
@@ -476,12 +498,12 @@ impl App {
             || self.ui.ai_alert.is_some()
             || h.focus.running
             || h.toast.is_some()
-            || self.ui.panel.is_some_and(|p| {
-                matches!(
-                    p,
+            || matches!(
+                self.mode,
+                Mode::Panel(
                     Panel::Agenda | Panel::Music | Panel::Focus | Panel::Inbox | Panel::Transfers
                 )
-            });
+            );
         if h.idle == "mix" && at % 10 == 0 && !self.ui.hovering && !self.ui.clock.active() {
             h.rotate = h.rotate.wrapping_add(1);
             redraw = true;
@@ -521,8 +543,8 @@ impl App {
         } else if h.focus.running && at % 30 == 0 {
             let _ = hub::save("focus", &format!("{} {}", h.focus.day, h.focus.total));
         }
-        if self.ui.panel == Some(Panel::Music) {
-            self.refresh_content(self.ui.panel);
+        if self.mode == Mode::Panel(Panel::Music) {
+            self.refresh_content(Some(Panel::Music));
         }
         if redraw {
             self.wake();
@@ -552,6 +574,21 @@ impl App {
         let at = usage::now();
         let h = &mut self.tools.hub;
         match kind {
+            "edge" => match id {
+                "enter"
+                    if !h.sharing
+                        && self.press.is_none()
+                        && !self.tools.shelf.dragging
+                        && self.tools.launcher.drag.is_none() =>
+                {
+                    let Ok(dx) = data.parse::<f64>() else { return };
+                    self.ui
+                        .edge_hover(true, dx, now(), self.animate && !h.style.lite);
+                }
+                "leave" => self.ui.edge_hover(false, 0., now(), false),
+                "cancel" => self.ui.clock.cancel_edge(),
+                _ => return,
+            },
             "weather" if !h.sharing => h.weather.update(id, data, at),
             "audio-suspended" => {
                 self.audio_blocked = id == "1";
