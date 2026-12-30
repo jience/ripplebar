@@ -40,10 +40,18 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.5.0_amd64.deb
+sudo apt install ./dist/island-notch_1.6.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
+
+## New in 1.6
+
+- **Secondary displays** · Pause at the center of the top edge for about 260 ms. Move into the panel to use it, click an empty area to keep it open and right-click the header to close it. [Adjust the gesture](#top-edge-on-a-secondary-display)
+- **Placement and onboarding** · Click a display on the map in **Appearance → Placement**. Choose **Locate island** to find the island or **Test activation** to try the highlighted entry point. Replay the introduction and check shortcut registration under **Interaction → Panel and shortcut**.
+- **Search preferences** · Press **Ctrl+F**, search for “spectrum”, “weather” or “secondary display” and press Enter to reach the matching control. [Preferences and introduction](#preferences)
+- **City matches** · Choose the right region under **Features → Weather**. Switching languages keeps your selection. Failed forecasts retry sooner when the network returns. [Weather and privacy](#weather)
+- **Fixes** · Removed bright bottom lines and softened side seams on glass themes. AI usage now has consistent keyboard and pointer controls. An unread pulse on an otherwise still island needs fewer redraws.
 
 ## New in 1.5
 

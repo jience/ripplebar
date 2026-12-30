@@ -28,16 +28,16 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-zh.gif" width="888" alt="音乐频谱与专注计时并排显示。新消息在下方展开，点击 10 分钟后，随后悬停时钟，水波再次展开播放器。"><br>
-  <sub>RippleBar v1.5.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
+  <sub>RippleBar v1.6.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
 </p>
 
 ## 日常怎么用
 
 在主屏右键点击时钟，或按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> 打开面板。**右键点击面板顶部即可收起，副屏同样可用。** 左键点击齿轮打开设置。
 
-**副屏没有时钟？** 在[当前源码版](#从源码试用或安装)中，把鼠标移到灵动岛所在副屏的顶部中央，停留 260 毫秒即可唤出。鼠标移开会自动收起，点击面板空白处可保持展开。[调整副屏手势](docs/guide.zh-CN.md#副屏顶部唤出)
+**副屏没有时钟？** 把鼠标移到灵动岛所在副屏的顶部中央，停留 260 毫秒即可唤出。移开鼠标自动收起，点击面板空白处可保持展开。[调整副屏手势](docs/guide.zh-CN.md#副屏顶部唤出)
 
-**找不到灵动岛？** 源码版首次启动会标出入口。也可以在设置中按 <kbd>Ctrl</kbd> + <kbd>F</kbd> 搜「定位灵动岛」，查看双屏布局并测试唤出。快捷键被占用时，在 **交互 → 面板与快捷键** 换一个组合。[设置与引导](docs/guide.zh-CN.md#可视化设置)
+**找不到灵动岛？** v1.6.0 首次启动会标出入口。在设置中按 <kbd>Ctrl</kbd> + <kbd>F</kbd> 搜「定位灵动岛」，查看[显示器布局图](docs/assets/daily/display-map.png)并测试唤出。快捷键被占用时，在 **交互 → 面板与快捷键** 换一个组合。[设置与引导](docs/guide.zh-CN.md#可视化设置)
 
 默认前三项是「文件」「专注」「消息」。打开「更多」找其他工具，或用滚轮切换。
 
@@ -53,9 +53,9 @@
 | 今天要带伞吗？ | 离下一场会议还有多久？ |
 | :--- | :--- |
 | [![上海天气示例，当前 23°C，明天降水概率为 85%，下方显示体感、湿度和风速](docs/assets/daily/weather.png)](docs/assets/daily/weather.png) | [![日程面板列出设计评审、发送纪要待办和午餐安排，右上角有 15 分钟倒计时](docs/assets/daily/agenda.png)](docs/assets/daily/agenda.png) |
-| 在 **功能 → 天气** 输入城市，按回车并开启在线天气。源码版遇到同名城市会列出候选地区。把 **外观 → 空闲显示** 设为「天气」即可悬停查看三天预报。 | 在 **功能 → 桌面集成** 开启「读取本地日历」，填入 `.ics` 文件的绝对路径。打开 **更多 → 日程**，点击会议可打开附带的 HTTPS 链接。 |
+| 在 **功能 → 天气** 输入城市，按回车并开启在线天气。遇到同名城市时，在 **城市候选** 中选择地区。把 **外观 → 空闲显示** 设为「天气」即可悬停查看三天预报。 | 在 **功能 → 桌面集成** 开启「读取本地日历」，填入 `.ics` 文件的绝对路径。打开 **更多 → 日程**，点击会议可打开附带的 HTTPS 链接。 |
 
-**v1.5.0 新增天气** · 打开 **更多 → 天气** 或运行 `island --weather`。天气默认关闭，开启后每 30 分钟通过 [Open-Meteo](https://open-meteo.com/) 更新。城市留空时使用 GNOME 天气中保存的首个城市。[天气设置和隐私](docs/guide.zh-CN.md#天气)
+打开 **更多 → 天气** 或运行 `island --weather`。天气默认关闭，开启后每 30 分钟通过 [Open-Meteo](https://open-meteo.com/) 更新。城市留空时使用 GNOME 天气中保存的首个城市。[天气设置和隐私](docs/guide.zh-CN.md#天气)
 
 ### 跨屏复制 PDF，目标文件夹还没打开怎么办？
 
@@ -149,13 +149,13 @@
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.5.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.5.0/island-notch_1.5.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.5.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.6.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.6.0/island-notch_1.6.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.6.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.5.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.6.0_amd64.deb
 ```
 
-安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.5 版更新](docs/guide.zh-CN.md#15-更新)
+安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.6 版更新](docs/guide.zh-CN.md#16-更新)
 
 <details>
 <summary><strong>想先试用，或只为当前用户安装？展开查看源码方式</strong></summary>
@@ -222,7 +222,7 @@ gnome-extensions prefs island@local
 
 ## 兼容性与隐私
 
-- v1.5.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
+- v1.6.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
 - 在线封面可关闭。时钟旁的音波是装饰动画。可选的实时频谱在播放器展开时分析系统音频输出，不使用麦克风，也不保存音频。
 - 在线天气会向 Open-Meteo 发送手动输入的城市名和查询所需的城市坐标。RippleBar 不请求设备定位。

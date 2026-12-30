@@ -2,7 +2,9 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.5.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.6.0...main)
+
+## [1.6.0](https://github.com/jience/ripplebar/releases/tag/v1.6.0) · 2026-12-30
 
 - **Displays · 多屏定位** — Click a display on the placement map, locate the island and try the highlighted entry point. 可点击布局图选屏，定位灵动岛并测试唤出，副屏支持在顶部中央悬停展开。
 - **Preferences · 设置** — Replay the first-use guide, check for shortcut conflicts and search across pages with Ctrl+F. 支持重播首次引导、快捷键冲突提示、Ctrl+F 跨页搜索与跳转。
