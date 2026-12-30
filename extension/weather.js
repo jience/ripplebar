@@ -7,7 +7,8 @@ const INTERVAL = 30 * 60;
 const MAX_AGE = 6 * 60 * 60;
 const RETRY = [60, 180, 600, INTERVAL];
 const CURRENT = 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day';
-const DAILY = 'weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max';
+const DAILY = 'weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,sunrise,sunset';
+const HOURLY = 'temperature_2m,weather_code,precipitation_probability,is_day,rain,showers';
 const unsafeText = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 export function validCity(value) {
@@ -151,20 +152,27 @@ function code(n, max = 99) {
     return number(Number.isInteger(n) ? n : NaN, 0, max);
 }
 
-function forecastURL({name, latitude, longitude}) {
+function coordinates({name, latitude, longitude}) {
     if (!validCity(name))
         throw new Error('Invalid city');
     const lat = number(latitude, -90, 90).toFixed(2);
     const lon = number(longitude, -180, 180).toFixed(2);
-    return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-        `&current=${CURRENT}&daily=${DAILY}&forecast_days=3&timezone=auto&temperature_unit=celsius&wind_speed_unit=kmh`;
+    return `latitude=${lat}&longitude=${lon}`;
 }
 
-function pack(name, at, {current: c, daily: d}) {
+function forecastURL(place, rain) {
+    // Keep one spare day for rolling the three-day view over at local midnight.
+    return 'https://api.open-meteo.com/v1/forecast?' + coordinates(place) +
+        `&current=${CURRENT}&daily=${DAILY}&hourly=${HOURLY}` +
+        '&forecast_days=4&timezone=auto&timeformat=unixtime&temperature_unit=celsius&wind_speed_unit=kmh' +
+        (rain ? '&minutely_15=rain,showers&forecast_minutely_15=6' : '');
+}
+
+function pack(name, at, {current: c, daily: d}, first = 0) {
     const fields = [name.trim(), at, number(c.temperature_2m, -120, 120),
         number(c.apparent_temperature, -120, 120), number(c.relative_humidity_2m, 0, 100),
         number(c.wind_speed_10m, 0, 500), code(c.weather_code), code(c.is_day, 1)];
-    for (let i = 0; i < 3; i++) {
+    for (let i = first; i < first + 3; i++) {
         const low = number(d.temperature_2m_min[i], -120, 120);
         fields.push(code(d.weather_code[i]), low, number(d.temperature_2m_max[i], low, 120),
             number(d.precipitation_probability_max[i], 0, 100));
@@ -172,14 +180,103 @@ function pack(name, at, {current: c, daily: d}) {
     return fields.join('\t');
 }
 
+function probability(value) {
+    return Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value) : null;
+}
+
+function cacheForecast(name, at, forecast) {
+    const {hourly, daily, timezone, utc_offset_seconds: offset} = forecast;
+    const cache = {at, hourly, daily, payload: pack(name, at, forecast)};
+    if (!Number.isInteger(offset) || offset < -12 * 3600 || offset > 14 * 3600)
+        return cache;
+    // The city's timezone, including DST, is independent of the desktop clock.
+    let zone;
+    if (typeof timezone === 'string' && timezone.length <= 80 && /^[a-zA-Z0-9_+-]+(\/[a-zA-Z0-9_+-]+)*$/.test(timezone))
+        zone = GLib.TimeZone.new_identifier(timezone);
+    zone ??= GLib.TimeZone.new_offset(offset);
+    cache.local = epoch => GLib.DateTime.new_from_unix_utc(epoch).to_timezone(zone);
+    const tomorrow = cache.local(at).add_days(1);
+    cache.midnight = GLib.DateTime.new(zone, tomorrow.get_year(), tomorrow.get_month(),
+        tomorrow.get_day_of_month(), 0, 0, 0)?.to_unix();
+    // A response requested just before midnight may arrive on the following day.
+    const boundary = daily.time?.[1];
+    if (Number.isSafeInteger(boundary) && boundary <= at && at - boundary < 60)
+        cache.midnight = boundary;
+    if (daily.weather_code.length >= 4) {
+        try {
+            cache.tomorrow = pack(name, at, forecast, 1);
+        } catch {
+            // A missing fourth day must not invalidate today's three-day view.
+        }
+    }
+    return cache;
+}
+
+function forecastFields({hourly, daily, local, aqi}, now) {
+    const fields = ['-', '-', '-', aqi ?? '-'];
+    if (!local)
+        return fields;
+    const current = local(now);
+    fields[0] = current.get_utc_offset() / 1e6;
+    const today = current.format('%F');
+    for (const [i, key] of ['sunrise','sunset'].entries()) {
+        if (!Array.isArray(daily[key]))
+            continue;
+        const time = daily[key].find(t => Number.isSafeInteger(t) && Math.abs(t - now) < 90000 &&
+            local(t).format('%F') === today);
+        if (time)
+            fields[i + 1] = local(time).format('%H:%M');
+    }
+    if (!Array.isArray(hourly?.time))
+        return fields;
+    const start = hourly.time.findIndex(t => Number.isSafeInteger(t) && t > now);
+    if (start < 0 || hourly.time[start] > now + 3600)
+        return fields;
+    const hours = [];
+    for (let i = start; i < start + 24; i++) {
+        const epoch = hourly.time[i], temp = hourly.temperature_2m?.[i];
+        const sky = hourly.weather_code?.[i], day = hourly.is_day?.[i];
+        if (epoch !== hourly.time[start] + (i - start) * 3600 ||
+            !Number.isFinite(temp) || temp < -120 || temp > 120 ||
+            !Number.isInteger(sky) || sky < 0 || sky > 99 || !(day === 0 || day === 1))
+            return fields;
+        hours.push(local(epoch).format('%H:%M'), Math.round(temp * 10) / 10, sky,
+            probability(hourly.precipitation_probability?.[i]) ?? '-', day);
+    }
+    return fields.concat(hours);
+}
+
+// Open-Meteo labels precipitation by the *end* of the accumulation period.
+// Match the next four quarter-hour rain amounts to their hourly probabilities.
+function upcomingRain({hourly, minutely_15: minutes}, now) {
+    if (!Array.isArray(hourly?.time))
+        return 0;
+    const samples = Array.isArray(minutes?.time) && minutes.time.length &&
+        (Array.isArray(minutes.rain) || Array.isArray(minutes.showers)) ? minutes : hourly;
+    let peak = 0;
+    for (const [i, at] of samples.time.entries()) {
+        if (!Number.isSafeInteger(at) || at <= now || at > now + 3600)
+            continue;
+        const wet = [samples.rain?.[i], samples.showers?.[i]].some(n => Number.isFinite(n) && n > 0 && n <= 500);
+        if (!wet)
+            continue;
+        const hour = hourly.time.findIndex(t => Number.isSafeInteger(t) && t >= at && t < at + 3600);
+        if (hour >= 0)
+            peak = Math.max(peak, probability(hourly.precipitation_probability?.[hour]) ?? 0);
+    }
+    return peak;
+}
+
 export class Weather {
     constructor(send, {get = getJSON, saved = savedLocation, now = () => Math.floor(GLib.get_real_time() / 1e6),
-        network = () => Gio.NetworkMonitor.get_default()} = {}) {
+        network = () => Gio.NetworkMonitor.get_default(), canAlert = () => false} = {}) {
         this.send = send;
         this.get = get;
         this.saved = saved;
         this.now = now;
         this.network = network;
+        this.canAlert = canAlert;
+        this.rainAlerts = new Map();
         this.enabled = false;
         this.paused = false;
     }
@@ -190,10 +287,31 @@ export class Weather {
         const language = resolveLanguage(settings.language);
         const choice = selectedCity(settings);
         const key = JSON.stringify(choice);
+        const air = enabled && !!settings.weatherAir;
+        this.rain = enabled && !!settings.weatherRain;
+        this.threshold = Math.max(10, probability(settings.weatherRainThreshold) ?? 70);
+        if (!this.rain) {
+            this.rainAlerts.clear();
+            if (this.cache)
+                this.cache.rainKey = null;
+        }
         if (this.enabled === enabled && (!enabled ||
-            (city === this.city && key === this.choiceKey && (choice || language === this.language))))
+            (city === this.city && key === this.choiceKey && (choice || language === this.language)))) {
+            if (this.air !== air) {
+                this._cancelAir();
+                this.air = air;
+                if (this.cache) {
+                    this.cache.aqi = null;
+                    if (!this.paused && !air)
+                        this._sendForecast(true);
+                    if (air && !this.paused && !this.pending && !this.cache.stale)
+                        return this._loadAir();
+                }
+            }
             return;
-        this.destroy();
+        }
+        this._reset();
+        this.air = air;
         if (!enabled) {
             this.send('weather', 'off', '');
             return;
@@ -233,6 +351,8 @@ export class Weather {
             return;
         if (paused) {
             this._cancel();
+            if (this.cache)
+                this.cache.rainKey = null;
             this.send('weather', 'off', '');
         } else {
             return this._load();
@@ -246,7 +366,16 @@ export class Weather {
         return this._load(true);
     }
 
+    _cancelAir() {
+        if (this.airDeadline)
+            GLib.source_remove(this.airDeadline);
+        this.airDeadline = 0;
+        this.airPending?.cancel();
+        this.airPending = null;
+    }
+
     _cancel() {
+        this._cancelAir();
         if (this.timer)
             GLib.source_remove(this.timer);
         if (this.deadline)
@@ -256,10 +385,108 @@ export class Weather {
         this.pending = null;
     }
 
+    _sendForecast(clear = false, now = this.now()) {
+        const fields = forecastFields(this.cache, now);
+        if (clear || fields.length > 4 || fields.slice(1).some(value => value !== '-'))
+            this.send('forecast', String(this.cache.at), fields.join('\t'));
+    }
+
+    _publish(clear = false) {
+        const now = this.now();
+        const cache = this.cache;
+        const payload = now >= cache.midnight ? cache.tomorrow : cache.payload;
+        if (!payload || now < cache.at || now - cache.at >= MAX_AGE) {
+            this.send('weather', 'error', '');
+            return;
+        }
+        this.send('weather', cache.stale ? 'stale' : 'ok', payload);
+        this._sendForecast(clear, now);
+    }
+
+    async _loadAir() {
+        const cache = this.cache;
+        const request = new Gio.Cancellable();
+        this.airPending = request;
+        this.airDeadline = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 12, () => {
+            this.airDeadline = 0;
+            request.cancel();
+            return GLib.SOURCE_REMOVE;
+        });
+        try {
+            const url = 'https://air-quality-api.open-meteo.com/v1/air-quality?' + coordinates(this.place) +
+                '&current=us_aqi&forecast_days=1';
+            const response = await this.get(url, request);
+            request.set_error_if_cancelled();
+            if (this.airPending !== request || this.cache !== cache || !this.air || this.paused)
+                return;
+            cache.aqi = Math.round(number(response.current.us_aqi, 0, 500));
+            this._sendForecast();
+        } catch {
+            // AQI is independent. A missing value must not discard the forecast.
+        } finally {
+            if (this.airPending === request)
+                this._cancelAir();
+        }
+    }
+
+    _alert(place, forecast, now) {
+        if (!this.rain)
+            return;
+        const chance = upcomingRain(forecast, now);
+        if (chance < this.threshold)
+            return;
+        for (const [key, at] of this.rainAlerts) {
+            if (at > now || now - at >= 3600)
+                this.rainAlerts.delete(key);
+        }
+        const key = coordinates(place);
+        if (this.rainAlerts.has(key) || this.lastRainOffer === now)
+            return;
+        try {
+            if (!this.canAlert())
+                return;
+        } catch {
+            // Never interrupt the user if the desktop cannot confirm permission.
+            return;
+        }
+        // Only one offer per stamp, even when switching cities within a second.
+        this.lastRainOffer = now;
+        this.cache.rainKey = key;
+        this.send('rain', place.name.trim(), String(chance));
+    }
+
+    acknowledgeRain(stamp) {
+        const cache = this.cache;
+        if (!cache?.rainKey || cache.stale || stamp !== String(cache.at))
+            return;
+        this.rainAlerts.set(cache.rainKey, this.now());
+        cache.rainKey = null;
+    }
+
     _schedule(seconds) {
+        // Reuse the polling timer to advance the cached view between requests.
+        // Keep the original network deadline, including during offline backoff.
+        const now = this.now();
+        const due = now + seconds;
+        const times = this.cache?.hourly?.time;
+        const hour = Array.isArray(times) && times.find(t => Number.isSafeInteger(t) && t > now);
+        const midnight = this.cache?.midnight;
+        const wake = Math.min(due, hour || due, midnight > now ? midnight : due);
+        this._arm(wake - now, () => {
+            const remaining = due - this.now();
+            if (wake < due && remaining > 0 && remaining <= seconds) {
+                this._publish(true);
+                this._schedule(remaining);
+            } else {
+                this._load(true);
+            }
+        });
+    }
+
+    _arm(seconds, run) {
         this.timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
             this.timer = 0;
-            this._load(true);
+            run();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -277,8 +504,10 @@ export class Weather {
         if (age < 0 || age >= MAX_AGE)
             this.cache = null;
         if (!force && this.cache && age < INTERVAL && !this.cache.stale) {
-            this.send('weather', 'ok', this.cache.payload);
+            this._publish();
             this._schedule(INTERVAL - age);
+            if (this.air && this.cache.aqi == null)
+                this._loadAir();
             return;
         }
         const request = new Gio.Cancellable();
@@ -291,7 +520,7 @@ export class Weather {
         this.lastTry = now;
         if (!this.cache)
             this.send('weather', 'loading', '');
-        let failed = false;
+        let failed = false, updated = false;
         try {
             let place = this.place;
             if (!this.city) {
@@ -305,14 +534,15 @@ export class Weather {
                 this.send('weather', this.city ? 'not-found' : 'no-city', '');
                 return;
             }
-            const url = forecastURL(place);
+            const url = forecastURL(place, this.rain);
             this.place = place;
             const forecast = await this.get(url, request);
             request.set_error_if_cancelled();
             const at = this.now();
-            const payload = pack(place.name, at, forecast);
-            this.cache = {at, payload};
-            this.send('weather', 'ok', payload);
+            this.cache = cacheForecast(place.name, at, forecast);
+            updated = true;
+            this._publish();
+            this._alert(place, forecast, at);
         } catch {
             if (this.pending !== request)
                 return;
@@ -320,7 +550,7 @@ export class Weather {
             const elapsed = this.now() - this.cache?.at;
             if (this.cache && elapsed >= 0 && elapsed < MAX_AGE) {
                 this.cache.stale = true;
-                this.send('weather', 'stale', this.cache.payload);
+                this._publish();
             } else {
                 this.cache = null;
                 this.send('weather', 'error', '');
@@ -331,11 +561,13 @@ export class Weather {
                 this._cancel();
                 this.failures = failed ? Math.min(this.failures + 1, RETRY.length) : 0;
                 this._schedule(this.failures ? RETRY[this.failures - 1] : INTERVAL);
+                if (updated && this.air)
+                    this._loadAir();
             }
         }
     }
 
-    destroy() {
+    _reset() {
         this._cancel();
         if (this.connection)
             this.monitor.disconnect(this.connection);
@@ -346,5 +578,10 @@ export class Weather {
         this.city = '';
         this.lastTry = 0;
         this.enabled = false;
+    }
+
+    destroy() {
+        this._reset();
+        this.rainAlerts.clear();
     }
 }

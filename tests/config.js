@@ -2,7 +2,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import {loadConfig, saveConfig, packet, watchConfig, selectMonitor, displaySettings, defaults} from '../extension/config.js';
 import {translator, resolveLanguage} from '../extension/i18n.js';
-import {accent, effectiveTheme, saveLook, savedLooks} from '../extension/config.js';
+import {accent, effectiveTheme, nextWeatherCity, saveLook, savedLooks, weatherPlaces} from '../extension/config.js';
 
 function check(ok, message) {
     if (!ok)
@@ -41,17 +41,51 @@ try {
     check(fallback.followMode==='fixed' && fallback.magnet==='normal' && fallback.unreadLight &&
         !fallback.spectrum && fallback.spectrumStyle==='bars' && fallback.liquidBlur===22 &&
         fallback.liquidTone==='mist' && fallback.launcherRank===11,'interactive feature defaults');
+    check(fallback.home === 'files' && fallback.idle === 'auto' && fallback.filesRank === 1 &&
+        fallback.focusRank === 2 && fallback.inboxRank === 3 && fallback.dashboardRank === 13 &&
+        fallback.dashboardSmart, 'dashboard appended without changing the default view or pinned tools');
+    const keys = ['dashboardWeather', 'dashboardFocus', 'dashboardAgenda', 'dashboardTransfers',
+        'dashboardAi', 'dashboardFiles', 'dashboardMonitor'];
+    check(keys.every((key, i) => fallback[key] === i + 1), 'dashboard widget order');
+    saveConfig({idle: 'dashboard', home: 'dashboard', dashboardSmart: false, dashboardRank: 0,
+        dashboardAi: -2, dashboardWeather: 99, weatherRainThreshold: 2}, path);
+    const board = packet(loadConfig(path)).deepUnpack()[0];
+    check(board.idle.unpack() === 'dashboard' && board.home.unpack() === 'dashboard' &&
+        !board.dashboardSmart.unpack() && board.dashboardRank.unpack() === 0 && board.dashboardAi.unpack() === 0 &&
+        board.dashboardWeather.unpack() === 7 && board.weatherRainThreshold.unpack() === 10,
+        'dashboard home, idle, hidden modules and ordering limits');
+    check(!fallback.weatherAir && !fallback.weatherRain && fallback.weatherRainThreshold === 70 &&
+        fallback.weatherMotion && !fallback.weatherCities, 'extra weather requests and reminders require opt-in');
     check(fallback.weatherEnabled === false && fallback.weatherCity === '' && fallback.weatherLocation === '' && fallback.weatherUnit === 'c' &&
         fallback.weatherRank === 12, 'weather requests require explicit opt-in');
     const weatherLocation = JSON.stringify({query: '东京, 日本', name:'东京', latitude:35.68, longitude:139.69});
     saveConfig({weatherEnabled: true, weatherCity: '东京, 日本', weatherUnit: 'f', weatherRank: 99,
-        weatherLocation, idle: 'weather', home: 'weather'}, path);
+        weatherLocation, idle: 'weather', home: 'weather', weatherRainThreshold: 999}, path);
     const weather = loadConfig(path);
     const native = packet(weather).deepUnpack()[0];
-    check(weather.weatherCity === '东京, 日本' && native.weatherEnabled.unpack() && native.weatherRank.unpack() === 12 &&
+    check(weather.weatherCity === '东京, 日本' && native.weatherEnabled.unpack() && native.weatherRank.unpack() === 13 &&
+        native.weatherRainThreshold.unpack() === 100 && native.weatherCityCount.unpack() === 1 &&
         native.weatherUnit.unpack() === 'f' && native.idle.unpack() === 'weather' && native.home.unpack() === 'weather' &&
-        weather.weatherLocation === weatherLocation && !('weatherCity' in native || 'weatherLocation' in native),
+        weather.weatherLocation === weatherLocation && !('weatherCity' in native || 'weatherLocation' in native ||
+            'weatherCities' in native),
         'settings retain the confirmed location locally without forwarding the query or coordinates to GTK');
+    const tokyo = JSON.parse(weatherLocation);
+    const berlin = {query: 'Berlin', name: 'Berlin', latitude: 52.5207, longitude: 13.4046};
+    const weatherCities = JSON.stringify([null, tokyo, berlin, {...berlin, query: '柏林'}, {...tokyo, latitude: 120}]);
+    saveConfig({weatherCities}, path);
+    const multiple = loadConfig(path);
+    check(weatherPlaces(multiple).places.length === 2 && packet(multiple).deepUnpack()[0].weatherCityCount.unpack() === 2,
+        'malformed and duplicate records excluded from city count');
+    const next = nextWeatherCity(multiple);
+    check(next.weatherCity === 'Berlin' && JSON.parse(next.weatherLocation).latitude === 52.52 &&
+        nextWeatherCity({...multiple, ...next}).weatherCity === tokyo.query, 'switching wraps and preserves coarse coordinates');
+    for (const changes of [{weatherEnabled:false}, {weatherRank:0}, {weatherCity:''}, {weatherLocation:''}]) {
+        const state = {...multiple, ...changes};
+        check(!nextWeatherCity(state) && packet(state).deepUnpack()[0].weatherCityCount.unpack() === 0,
+            'disabled or unconfirmed cities cannot cycle');
+    }
+    check(!nextWeatherCity({...multiple, weatherCities:'{invalid'}) &&
+        !nextWeatherCity({...multiple, weatherCities:'{}'}), 'invalid history preserves only the active city');
     saveConfig({weatherUnit: 'invalid', weatherRank: -1}, path);
     check(loadConfig(path).weatherUnit === 'c' && loadConfig(path).weatherRank === 0, 'validate weather units and rank');
     saveConfig({followMode:'pointer',magnet:'strong',liquidTone:'airy',liquidBlur:90,spectrum:true,
@@ -63,7 +97,8 @@ try {
         !options.launcherApps, 'native options and Shell-local application IDs');
     saveLook('Liquid',live,path);
     const preset = savedLooks(path).get('Liquid');
-    check(!('weatherEnabled' in preset || 'weatherCity' in preset || 'weatherLocation' in preset),
+    check(!('weatherEnabled' in preset || 'weatherCity' in preset || 'weatherLocation' in preset ||
+        'weatherCities' in preset || 'weatherAir' in preset || 'weatherRain' in preset || 'dashboardSmart' in preset),
         'appearance presets cannot enable weather or copy a city');
     check(preset.liquidTone==='airy' && preset.spectrumStyle==='wave' &&
         !('spectrum' in preset || 'launcherApps' in preset || 'followMode' in preset), 'visual presets cannot opt into audio capture');

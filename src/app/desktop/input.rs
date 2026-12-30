@@ -25,6 +25,15 @@ impl App {
             }
             return;
         }
+        if p == Panel::Dashboard && matches!(action, Action::Next | Action::Prev) {
+            let board = self.tools.dashboard();
+            if board.paged() {
+                self.tools.hub.dashboard.page = 1 - board.page;
+                self.tools.hub.cursor = 0;
+                self.describe();
+            }
+            return;
+        }
         let h = &mut self.tools.hub;
         let s = &mut self.tools.shelf;
         match (p, action) {
@@ -106,6 +115,13 @@ impl App {
             }
             (Panel::Weather, Action::Button(0)) => bus::desktop(self.conn, "weather-refresh", ""),
             (Panel::Weather, Action::Button(1)) => bus::desktop(self.conn, "weather-source", ""),
+            (Panel::Weather, Action::Button(2)) if h.weather.has_forecast() => {
+                h.weather.next_page()
+            }
+            (Panel::Weather, Action::Button(2 | 3)) if h.weather_cities > 1 => {
+                bus::desktop(self.conn, "weather-next-city", "");
+            }
+            (Panel::Weather, _) => {}
             (Panel::Transfers, Action::Button(0)) => bus::desktop(self.conn, "downloads", ""),
             (Panel::Transfers, Action::Button(1)) => {
                 h.transfers.entries.retain(|e| e.progress != Some(1.));
@@ -187,6 +203,8 @@ impl App {
         let Some(p) = self.ui.panel else {
             return;
         };
+        self.tools.normalize_panel(p);
+        let board = (p == Panel::Dashboard).then(|| self.tools.dashboard());
         let h = &mut self.tools.hub;
         if let Some(i) = h.more_cursor {
             let n = h.overflow().len();
@@ -236,6 +254,7 @@ impl App {
         let count = match p {
             Panel::Files | Panel::Focus => 4,
             Panel::Weather => h.action_count(p),
+            Panel::Dashboard => board.as_ref().map_or(1, |b| b.count()),
             Panel::Usage => self.tools.usage.overview_items().count(),
             Panel::Detail(_) => 1,
             Panel::Launcher => self.tools.launcher.entries.len().max(1),
@@ -258,12 +277,18 @@ impl App {
             }
             0xff52 | 0xff54 => h.cursor = (i + if key == 0xff52 { count - 1 } else { 1 }) % count,
             0xff55 | 0xff56 => {
-                if p == Panel::Files {
+                if matches!(p, Panel::Files | Panel::Dashboard) {
                     self.tool_action(if key == 0xff55 {
                         Action::Prev
                     } else {
                         Action::Next
                     });
+                } else if p == Panel::Weather {
+                    if key == 0xff55 {
+                        h.weather.previous_page();
+                    } else {
+                        h.weather.next_page();
+                    }
                 } else {
                     h.page(p, if key == 0xff55 { -1 } else { 1 });
                 }
@@ -304,6 +329,10 @@ impl App {
             0x66 if p == Panel::Clipboard && state & 4 != 0 => self.tool_action(Action::Button(0)),
             0xff0d | 0xff8d => {
                 let action = match p {
+                    Panel::Dashboard => board
+                        .as_ref()
+                        .and_then(|b| b.action(i))
+                        .unwrap_or(Action::Settings),
                     Panel::Files => Action::Tile(index),
                     Panel::Focus | Panel::Weather => Action::Button(i),
                     Panel::Launcher => Action::Launch(i),

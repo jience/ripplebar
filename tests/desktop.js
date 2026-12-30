@@ -99,7 +99,7 @@ const forecasts = [], links = [];
 const weatherDesk = new Desktop((kind, state) => {
     if (kind === 'weather')
         forecasts.push(state);
-}, () => true, {open: url => links.push(url)});
+}, () => true, {open: url => links.push(url), canShowRain: () => true, canAlert: () => true});
 let calls = 0;
 weatherDesk.weather.get = async () => { calls++; return {results: []}; };
 try {
@@ -108,7 +108,23 @@ try {
     check(!calls, 'no weather request before initial session state');
     weatherDesk.pause(false);
     check(calls === 1 && forecasts.at(-1) === 'loading', 'start weather after initial unlock');
+    check(weatherDesk.weather.canAlert(), 'rain can be shown while the desktop is idle');
+    weatherDesk.command('panel', 'weather');
+    check(!weatherDesk.weather.canAlert(), 'do not interrupt an open panel');
+    weatherDesk.command('panel', '');
+    weatherDesk.env.canShowRain = () => false;
+    check(!weatherDesk.weather.canAlert(), 'read current privacy and banner settings');
+    weatherDesk.env.canShowRain = () => true;
+    weatherDesk.env.canAlert = () => false;
+    check(!weatherDesk.weather.canAlert(), 'respect system do not disturb');
+    weatherDesk.env.canAlert = () => true;
+    let accepted = '';
+    weatherDesk.weather.acknowledgeRain = stamp => { accepted = stamp; };
+    weatherDesk.command('rain-accepted','101');
+    check(accepted === '101', 'forward the accepted report timestamp');
     weatherDesk.pause(true);
+    weatherDesk.command('rain-accepted','102');
+    check(!weatherDesk.weather.canAlert() && accepted === '101', 'ignore pending actions after locking');
     weatherDesk.command('weather-source', 'https://example.org/');
     check(!links.length && forecasts.at(-1) === 'off', 'no weather actions while locked');
     weatherDesk.pause(false);

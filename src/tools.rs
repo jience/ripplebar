@@ -26,6 +26,7 @@ pub enum Panel {
     Music,
     Launcher,
     Weather,
+    Dashboard,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -252,6 +253,9 @@ impl Tools {
                     ((left..left + 172.).contains(&x) && (top..top + height).contains(&y))
                         .then_some(Action::Select(p))
                 });
+        }
+        if panel == Panel::Dashboard {
+            return self.dashboard().hit(x, y);
         }
         if let Panel::Detail(i) = panel {
             return (self.usage.valid(i).is_some()

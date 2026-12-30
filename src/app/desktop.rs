@@ -80,6 +80,7 @@ impl App {
         self.ui.motion.speed = h.style.speed;
         h.home = opt("home");
         h.idle = opt("idle");
+        h.dashboard.configure(flag("dashboardSmart"), &num);
         let mut tabs: Vec<_> = hub::TABS
             .into_iter()
             .filter(|p| num(&format!("{}Rank", p.key()), 1.) > 0.)
@@ -130,6 +131,18 @@ impl App {
             flag("weatherEnabled") && h.tabs.contains(&Panel::Weather),
             opt("weatherUnit") == "f",
         );
+        h.weather.motion = flag("weatherMotion");
+        h.weather_cities = num("weatherCityCount", 0.).clamp(0., 5.) as usize;
+        h.rain_threshold = (flag("banners")
+            && flag("weatherRain")
+            && flag("weatherEnabled")
+            && h.tabs.contains(&Panel::Weather))
+        .then(|| num("weatherRainThreshold", 70.).clamp(10., 100.) as u8);
+        if (h.privacy || h.rain_threshold.is_none())
+            && matches!(h.toast, Some((_, _, Panel::Weather, _)))
+        {
+            h.toast = None;
+        }
         h.agenda_lead = num("eventMinutes", 5.).clamp(1., 60.) as u64 * 60;
         h.progress = flag("progress");
         h.remaining = flag("aiRemaining");
@@ -220,10 +233,21 @@ impl App {
                         .describe(usage::OverviewItem::Provider(i), false),
                 ),
                 Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
+                Panel::Dashboard => {
+                    let board = self.tools.dashboard();
+                    match board.action(i) {
+                        Some(Action::Select(p)) => {
+                            let m = self.tools.metric(p);
+                            Some(format!("{} · {} · {}", m.title, m.value, m.note))
+                        }
+                        Some(Action::Next) => Some(tr("切换分组").into()),
+                        _ => Some(tr("设置").into()),
+                    }
+                }
                 Panel::Weather => Some(format!(
                     "{} · {}",
                     h.weather.summary(),
-                    h.labels(p)[i.min(1)]
+                    h.labels(p)[i.min(h.action_count(p) - 1)]
                 )),
                 Panel::Launcher => self.tools.launcher.entries.get(i).map(|e| e.name.clone()),
                 _ => h.row(p, i).map(|r| r.title.clone()),
@@ -270,6 +294,8 @@ impl App {
         h.query.clear();
         h.editing = false;
         h.cursor = 0;
+        h.dashboard.page = 0;
+        h.weather.page = 0;
         h.clips.page = 0;
         if let Some(p) = p {
             h.last = if matches!(p, Panel::Detail(_)) {
@@ -338,10 +364,19 @@ impl App {
         if self.ui.panel.is_some() || self.mode == mode {
             return;
         }
+        // A hover preview starts on its overview the next time it opens.
+        match self.mode {
+            Mode::Panel(Panel::Weather) => self.tools.hub.weather.page = 0,
+            Mode::Panel(Panel::Dashboard) => self.tools.hub.dashboard.page = 0,
+            _ => {}
+        }
         if self.tools.hub.style.hover_panel
             && matches!(self.mode, Mode::Panel(Panel::Devices | Panel::Launcher))
         {
             bus::desktop(self.conn, "panel", "");
+        }
+        if mode == Mode::Panel(Panel::Dashboard) && self.tools.hub.dashboard_enabled(Panel::Usage) {
+            self.refresh_usage(false);
         }
         if !self.ui.clock.from_edge {
             return;
@@ -406,6 +441,10 @@ impl App {
                 .iter()
                 .any(|r| r.progress.is_none_or(|p| p < 1.));
         let selected = match h.idle.as_str() {
+            "dashboard" => (!h
+                .dashboard_items(self.tools.shelf.paths.len(), has_ai)
+                .is_empty())
+            .then_some(Panel::Dashboard),
             "focus" => h.focus.started.then_some(Panel::Focus),
             "agenda" => agenda.then_some(Panel::Agenda),
             "weather" => weather.then_some(Panel::Weather),
@@ -478,7 +517,16 @@ impl App {
             .retain(|e| at.saturating_sub(e.at) < h.history_age);
         h.page(Panel::Inbox, 0);
         let mut redraw = h.weather.expire(at)
-            || (at % 60 == 0 && self.mode == Mode::Panel(Panel::Weather))
+            || (at % 60 == 0
+                && matches!(
+                    self.mode,
+                    Mode::Panel(Panel::Weather | Panel::Dashboard) | Mode::Live(Panel::Dashboard)
+                ))
+            || h.deadline > 0
+                && matches!(
+                    self.mode,
+                    Mode::Panel(Panel::Dashboard) | Mode::Live(Panel::Dashboard)
+                )
             || matches!(self.ui.motion.shape.layout, Layout::Pair(_))
             || matches!(self.mode, Mode::Expanded | Mode::Compact)
                 && self.ui.motion.shape.h > 0.
@@ -582,7 +630,43 @@ impl App {
                 "cancel" => self.ui.clock.cancel_edge(),
                 _ => return,
             },
-            "weather" if !h.sharing => h.weather.update(id, data, at),
+            "weather" if !h.sharing => {
+                h.weather.update(id, data, at);
+                if h.weather.report.is_none() && matches!(h.toast, Some((_, _, Panel::Weather, _)))
+                {
+                    h.toast = None;
+                }
+            }
+            "forecast" if !h.sharing => h.weather.forecast(id, data),
+            "rain"
+                if !h.sharing
+                    && h.rain_threshold.is_some()
+                    && self.ui.allowed
+                    && h.toast.is_none()
+                    && self.ui.panel.is_none()
+                    && !matches!(self.mode, Mode::Panel(_))
+                    && self.ui.notice.is_none()
+                    && self.ui.indicator.is_none()
+                    && self.ui.ai_alert.is_none()
+                    && !h.privacy
+                    && chat::global_banners() =>
+            {
+                if let (Some(r), Ok(p)) = (&h.weather.report, data.parse::<u8>()) {
+                    if r.city == id
+                        && h.rain_threshold.is_some_and(|min| (min..=100).contains(&p))
+                        && h.weather.status == crate::weather::Status::Ok
+                    {
+                        let stamp = r.fetched.to_string();
+                        h.hint(
+                            tr("未来一小时可能降雨"),
+                            &format!("{id} · {p}%"),
+                            Panel::Weather,
+                            now(),
+                        );
+                        bus::desktop(self.conn, "rain-accepted", &stamp);
+                    }
+                }
+            }
             "audio-suspended" => {
                 self.audio_blocked = id == "1";
                 if self.audio_blocked {

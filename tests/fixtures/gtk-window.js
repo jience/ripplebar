@@ -27,9 +27,17 @@ window.visible_page = appearance;
 const search = [...walk(appearance)].find(w => w instanceof Gtk.SearchEntry && w.name === 'ripplebar-query');
 if (!search || !search.placeholder_text.includes('Ctrl+F'))
     throw new Error('Cross-page preferences search missing');
-const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 12);
-if (order.length !== 12 || !order.some(w => w.title === 'Weather'))
-    throw new Error('Expected twelve navigation rows including weather');
+const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 13);
+if (order.length !== 13 || !order.some(w => w.title === 'Weather') || !order.some(w => w.title === 'Dashboard'))
+    throw new Error('Expected thirteen navigation rows including Weather and Dashboard');
+const widgets = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 7);
+const smart = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Smart ordering');
+if (!smart?.active || widgets.length !== 7 || widgets[0].title !== 'Weather' || widgets[1].title !== 'Focus timer')
+    throw new Error('Missing dashboard controls');
+widgets[0].value = 0;
+smart.active = false;
+if (loadConfig().dashboardWeather !== 0 || loadConfig().dashboardSmart || loadConfig().weatherRank !== 12)
+    throw new Error('Dashboard visibility changed navigation order');
 const edge = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Open at the top edge');
 const delay = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Hover delay (ms)');
 const width = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Trigger width (logical pixels)');
@@ -40,6 +48,11 @@ if (delay.sensitive || width.sensitive || loadConfig().edgeHover)
     throw new Error('Turning off top edge hover did not disable both controls');
 edge.active = true;
 const unit = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Temperature unit');
+const air = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Show air quality (US AQI)');
+const rain = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Precipitation alerts for the next hour');
+const threshold = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Precipitation threshold (%)');
+if (!air || !rain || air.active || rain.active || threshold?.value !== 70 || threshold.sensitive)
+    throw new Error('Air quality and precipitation alerts must require opt-in');
 if (!unit || unit.selected !== 0 || loadConfig().weatherEnabled)
     throw new Error('Weather must use Celsius and start offline');
 unit.selected = 1;

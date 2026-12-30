@@ -3,7 +3,7 @@ import Gtk from 'gi://Gtk';
 import Gdk from 'gi://Gdk';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import {accent, effectiveTheme, savedLooks, saveLook} from './config.js';
+import {accent, dashboardWidgets, effectiveTheme, savedLooks, saveLook} from './config.js';
 import {resolveLanguage} from './i18n.js';
 
 // Generate the same Cairo pixels as the running app without starting a second GTK window.
@@ -18,7 +18,8 @@ export function mountPreview(group, window, settings, translate) {
     const scheme = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
     const local = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('island');
     const exe = local.query_exists(null) ? local.get_path() : '/usr/bin/island';
-    const scenes = ['player', 'duet', 'focus', 'notice', 'compact', 'spectrum', 'launcher', 'weather'];
+    const scenes = ['player', 'duet', 'focus', 'notice', 'compact', 'spectrum', 'launcher', 'weather',
+        'dashboard', 'weather-hourly', 'weather-details'];
     let timer = 0, child = null, closed = false, last = '';
     function refresh() {
         if (closed || scene.selected >= scenes.length)
@@ -34,8 +35,10 @@ export function mountPreview(group, window, settings, translate) {
         const args = [exe, '--appearance-preview', name, theme, scale, s.radius, s.opacity, s.glow,
             accent(s), resolveLanguage(s.language), s.liquidTone, s.spectrumStyle,
             s.spectrum ? 'on' : 'off'].map(String);
-        if (name === 'weather')
+        if (name.startsWith('weather') || name === 'dashboard')
             args.push(s.weatherUnit);
+        if (name === 'dashboard')
+            args.push(s.dashboardSmart ? 'on' : 'off', ...Object.keys(dashboardWidgets).map(k => String(s[k])));
         const key = JSON.stringify(args);
         if (last === key)
             return;
@@ -73,7 +76,8 @@ export function mountPreview(group, window, settings, translate) {
     function localize() {
         const index = scene.model ? scene.selected : 0;
         scene.title = translate('预览场景');
-        scene.model = Gtk.StringList.new(['音乐播放','双岛并行','专注计时','消息通知','收起','示例频谱','快捷启动器','天气'].map(translate));
+        scene.model = Gtk.StringList.new(['音乐播放','双岛并行','专注计时','消息通知','收起','示例频谱','快捷启动器',
+            '天气','智能首页','逐小时预报','天气详情'].map(translate));
         scene.selected = index;
         refresh();
     }

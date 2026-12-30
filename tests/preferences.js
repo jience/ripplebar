@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Cairo from 'cairo';
-import {choices, defaults, loadConfig, providers, modules, saveConfig, sizeKeys} from '../extension/config.js';
+import {choices, dashboardWidgets, defaults, loadConfig, providers, modules, saveConfig, sizeKeys} from '../extension/config.js';
 import {translator} from '../extension/i18n.js';
 import {mountCityChoices} from '../extension/cities.js';
 import {mountDisplays, displayLayout} from '../extension/displays.js';
@@ -85,7 +85,7 @@ try {
     const outputs = {'DP-2': screen('DP-2'), 'HDMI-2': screen('HDMI-2')};
     monitors.get_item = i => outputs[connectors[i]];
     const requests = [];
-    let statusChanged, stopped = false;
+    let statusChanged, cityChanged, stopped = false, cityStopped = false;
     let applied, previews = 0;
     const variables = {
         mountLooks: (_group, _current, apply) => { applied = apply; },
@@ -95,6 +95,10 @@ try {
         watchSession: callback => {
             statusChanged = callback;
             return () => { stopped = true; };
+        },
+        watchConfig: callback => {
+            cityChanged = callback;
+            return () => { cityStopped = true; };
         },
         requestSession: async action => { requests.push(action); return true; },
         Gio: {
@@ -120,7 +124,8 @@ try {
             GestureClick: Widget, EventControllerKey: Widget, Align: {}, Orientation: {}, SelectionMode: {},
             PropagationPhase: {}, accelerator_get_default_mod_mask: () => 15, StringList: {new: labels => labels}},
         Gdk: {KEY_f: 102, ModifierType: {CONTROL_MASK: 4}, Display: {get_default: () => ({get_monitors: () => monitors})}},
-        GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, defaults, providers, modules, translator, sizeKeys,
+        GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, dashboardWidgets,
+        defaults, providers, modules, translator, sizeKeys,
         loadConfig: () => loadConfig(path), saveConfig: changes => saveConfig(changes, path),
     };
     const Preferences = new Function(...Object.keys(variables), body.replace(/^import .+;$/gm, '')
@@ -139,7 +144,8 @@ try {
     check(loadConfig(path).launcherApps==='B.desktop,A.desktop','launcher selection swaps duplicates');
     slots[6].signals.get('clicked')();
     check(loadConfig(path).launcherApps==='', 'restore shell favorites');
-    check(order.length === 12 && order.every((r,i) => r.title === Object.values(modules)[i]), 'all navigation rows including weather');
+    check(order.length === 13 && order.every((r,i) => r.title === Object.values(modules)[i] && r.max === 13),
+        'all navigation rows including weather and dashboard');
     order[7].value = 0;
     check(loadConfig(path).aiRank === 0, 'AI navigation visibility saved');
     order[7].value = 8;
@@ -210,10 +216,25 @@ try {
     check(search('测试唤出').some(row=>row.title==='测试唤出'), 'display commands are searchable');
     check(search('液态玻璃').some(row=>row.title==='主题'), 'static choices are searchable');
     check(search('天气')[0].subtitle === '功能 → 天气', 'weather group takes precedence over a combo choice');
+    check(search('智能首页')[0].subtitle === '功能 → 智能首页', 'dashboard controls before navigation choices');
     search('');
+    const dashboard = window.children[4].children.map(g=>g.children[0]).find(row=>row.title==='智能首页');
+    const [smart, ...widgets] = dashboard.children;
+    check(smart.active && widgets.length === 7 && widgets.every((row, i) =>
+        row.title === Object.values(dashboardWidgets)[i] && row.min === 0 && row.max === 7 && row.value === i+1),
+        'seven dashboard widgets with deterministic order');
+    smart.active = false;
+    widgets[1].value = 0;
+    order[12].value = 8;
+    check(!loadConfig(path).dashboardSmart && !loadConfig(path).dashboardFocus &&
+        loadConfig(path).dashboardRank === 8, 'independent dashboard and widget placement');
     const weather = window.children[4].children.map(g => g.children[0]).find(row => row.title === '天气');
     const [city, unit, online] = weather.children;
     check(!online.active && city.show_apply_button && unit.selected === 0, 'weather starts offline in Celsius');
+    const [motion, air, rain, threshold] = weather.children.slice(-4);
+    check(!air.active && !rain.active && !air.sensitive && !rain.sensitive && !threshold.sensitive &&
+        motion.active && threshold.value === 70 && air.subtitle.includes('Open-Meteo') &&
+        air.subtitle.includes('CAMS ENSEMBLE'), 'air quality and precipitation alerts start disabled');
     city.text = '  南京, 中国  ';
     check(loadConfig(path).weatherCity === '', 'editing the city does not submit incomplete searches');
     city.signals.get('apply')();
@@ -225,9 +246,23 @@ try {
     }
     unit.selected = 1;
     online.active = true;
+    check(motion.sensitive && air.sensitive && rain.sensitive && !threshold.sensitive, 'show opt-in controls');
+    rain.active = true;
+    air.active = true;
+    threshold.value = 80;
+    motion.active = false;
+    check(threshold.sensitive && loadConfig(path).weatherAir && loadConfig(path).weatherRain &&
+        loadConfig(path).weatherRainThreshold === 80 && !loadConfig(path).weatherMotion, 'weather enhancements persist');
+    order[11].value = 0;
+    check(!rain.sensitive && !air.sensitive && !motion.sensitive && !threshold.sensitive, 'hidden weather inhibits updates');
+    order[11].value = 12;
     const idle = fold(appearance, 1).find(row => row.title === '空闲显示');
-    idle.selected = idle.model.indexOf('天气');
     const home = fold(controls, 0).find(row => row.title === '默认面板');
+    idle.selected = idle.model.indexOf('智能首页');
+    home.selected = home.model.indexOf('智能首页');
+    check(loadConfig(path).idle === 'dashboard' && loadConfig(path).home === 'dashboard',
+        'dashboard is available as default panel and idle summary');
+    idle.selected = idle.model.indexOf('天气');
     home.selected = home.model.indexOf('天气');
     const edge = controls.children.find(g => g.title === '副屏手势');
     const [edgeHover, edgeDelay, edgeWidth] = edge.children;
@@ -263,6 +298,14 @@ try {
     check(weather.title === 'Weather' && unit.title === 'Temperature unit' && unit.selected === 1 &&
         city.text === '南京, 中国' && online.title === 'Enable online weather' && online.subtitle.includes('Open-Meteo') &&
         idle.model[idle.selected] === 'Weather', 'weather choices survive language changes');
+    check(dashboard.title === 'Dashboard' && widgets[1].value === 0 && !smart.active && threshold.value === 80,
+        'dashboard order, weather alert threshold and labels survive language changes');
+    const selected = {name:'Oslo', query:'Oslo', latitude:59.91, longitude:10.75};
+    cityChanged({...loadConfig(path),weatherLocation:JSON.stringify(selected),
+        weatherCity:'Oslo',weatherCities:JSON.stringify([selected])});
+    check(city.text==='Oslo' && search('Oslo')[0].title==='No matching settings',
+        'external city changes update the selector without entering the search index');
+    search('');
     check(fold(appearance,1)[0].model[1] === 'B · Stacked', 'translated choices');
     const theme=fold(appearance,4).find(row=>row.title==='Theme');
     const duet=fold(appearance,1).find(row=>row.title==='Dual islands');
@@ -385,10 +428,15 @@ try {
         edgeDelay.value === 260 && edgeWidth.value === 168, 'restore secondary display gestures');
     check(!online.active && city.text === '' && unit.selected === 0 && !loadConfig(path).weatherEnabled,
         'restore disables weather requests and clears the city');
+    check(!air.active && !rain.active && !threshold.sensitive && motion.active && threshold.value===70 &&
+        !loadConfig(path).weatherCities && smart.active && widgets[1].value===2 && order[12].value===13,
+        'restore removes recent cities and resets weather and dashboard preferences');
     check(preset.selected===1 && expanded.value===125 && compact.value===100 && scope.selected===0 &&
         !Object.keys(loadConfig(path).displayScales).length,'restore default sizes and clear overrides');
     window.signals.get('close-request')();
-    check(stopped && !monitors.signals.has('items-changed') &&
+    cityChanged({...saved, weatherCity: 'Closed window'});
+    check(city.text === '', 'a queued city change is ignored after preferences close');
+    check(stopped && cityStopped && !monitors.signals.has('items-changed') &&
         !Object.values(outputs).some(m=>m.signals.has('notify::geometry')), 'session and monitor listeners removed');
     print('Preferences search, display map, shortcuts, translation callbacks and AI controls passed');
 } finally {

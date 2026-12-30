@@ -2,6 +2,7 @@ mod app;
 mod art;
 mod bus;
 mod chat;
+mod dashboard;
 mod draw;
 mod hub;
 mod i18n;
@@ -50,7 +51,7 @@ fn run() -> Result<(), String> {
         match arg.as_str() {
             "--files" | "--monitor" | "--ai" | "--focus" | "--clipboard" | "--inbox"
             | "--agenda" | "--transfers" | "--devices" | "--music" | "--launcher" | "--weather"
-            | "--close" => {
+            | "--dashboard" | "--close" => {
                 if opts.tool.is_some() {
                     return Err("Choose one panel".into());
                 }
@@ -67,6 +68,7 @@ fn run() -> Result<(), String> {
                     "--music" => c"music",
                     "--launcher" => c"launcher",
                     "--weather" => c"weather",
+                    "--dashboard" => c"dashboard",
                     _ => c"close",
                 });
             }
@@ -103,7 +105,7 @@ fn run() -> Result<(), String> {
                     env!("CARGO_PKG_VERSION")
                 );
                 println!(
-                    "  island --focus | --clipboard | --inbox | --agenda | --devices | --transfers | --music | --launcher | --weather"
+                    "  island --focus | --clipboard | --inbox | --agenda | --devices | --transfers | --music | --launcher | --weather | --dashboard"
                 );
                 return Ok(());
             }

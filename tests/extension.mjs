@@ -77,10 +77,12 @@ class Widget {
         this.onDestroy?.();
     }
 }
+const cityWrites=[], savedCities={weatherCity:'Tokyo'};
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
     './session.js':{exportSession(){}},'./guidance.js':{Guidance:class{}},
     'gi://Meta':{default:{KeyBindingFlags:{NONE:0},external_binding_name_for_action:id=>'key-'+id}},
-    './config.js': {defaults:{},loadConfig(){},saveConfig(){},watchConfig(){},
+    './config.js': {defaults:{},loadConfig:()=>savedCities,saveConfig:changes=>cityWrites.push(changes),watchConfig(){},
+        nextWeatherCity:current=>current===savedCities ? {weatherCity:'Paris',weatherLocation:'Paris, FR'} : null,
         selectMonitor(monitors, primary, connector) {
             return monitors?.find(m=>m.connector===connector) ?? primary;
         },
@@ -274,6 +276,20 @@ config._applyConfig({...weatherSettings,weatherCity:'Tokyo',weatherRank:0});
 assert.equal(desktopChanges,5,'a hidden weather panel stops updates');
 config._applyConfig({...weatherSettings,weatherCity:'Tokyo',weatherRank:0,weatherLocation:'Tokyo, JP'});
 assert.equal(desktopChanges,6,'choosing between cities with the same name updates the source');
+config._applyConfig({...weatherSettings,weatherAir:true,weatherRain:true});
+config._applyConfig({...weatherSettings,weatherAir:true,weatherRain:true,weatherRainThreshold:80});
+config._applyConfig({...weatherSettings,weatherAir:true,weatherRain:true,weatherRainThreshold:80,weatherMotion:false});
+assert.equal(desktopChanges,8,'alerts, thresholds and air quality reach the source, motion stays local');
+config._allowed=()=>false;
+config._desktop.command=()=>{};
+config._action('weather-next-city','');
+config._allowed=()=>true;
+config._desktop.paused=true;
+config._action('weather-next-city','');
+assert.deepEqual(cityWrites,[],'never change the selected city while locked or sharing');
+config._desktop.paused=false;
+config._action('weather-next-city','ignored external city');
+assert.deepEqual(cityWrites,[{weatherCity:'Paris',weatherLocation:'Paris, FR'}]);
 console.log('Visual-only settings preserve desktop state and identical packets are skipped');
 
 const follower=new mod.namespace.default();

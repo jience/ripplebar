@@ -104,6 +104,17 @@ assert.equal(events.pop()[1],'weather');
 assert.equal(press(3850,1),false,'clock still opens the calendar');
 clock.update('weather','showers|~8°');
 assert.ok(right.child.style.includes('#ffac71'));
+clock.update('dashboard','◷ 18:14|CPU 37%');
+assert.equal(left.child.text,'◷ 18:14');
+assert.equal(right.child.text,'CPU 37%');
+assert.equal(left.width,right.width);
+for (const side of [3763,3942]) {
+    assert.equal(press(side,1),true);
+    assert.equal(events.pop()[1],'dashboard');
+}
+assert.equal(press(3850,1),false,'calendar remains accessible between the summaries');
+clock.update('dashboard','~12°C');
+assert.equal(right.child.icon_name,'view-grid-symbolic');
 clock.update('music','');
 menu.hover=true;
 menu.notify('notify::hover');

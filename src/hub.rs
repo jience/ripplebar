@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const TABS: [Panel; 12] = [
+pub const TABS: [Panel; 13] = [
     Panel::Files,
     Panel::Focus,
     Panel::Inbox,
@@ -25,6 +25,7 @@ pub const TABS: [Panel; 12] = [
     Panel::Transfers,
     Panel::Launcher,
     Panel::Weather,
+    Panel::Dashboard,
 ];
 impl Panel {
     pub fn tab_label(self) -> &'static str {
@@ -41,6 +42,7 @@ impl Panel {
             Self::Transfers => "传输",
             Self::Launcher => "启动",
             Self::Weather => "天气",
+            Self::Dashboard => "首页",
         })
     }
     pub fn key(self) -> &'static str {
@@ -57,6 +59,7 @@ impl Panel {
             Self::Transfers => "transfers",
             Self::Launcher => "launcher",
             Self::Weather => "weather",
+            Self::Dashboard => "dashboard",
         }
     }
     pub fn parse(key: &str) -> Option<Self> {
@@ -76,6 +79,7 @@ impl Panel {
             Self::Transfers => "传输",
             Self::Launcher => "快捷启动器",
             Self::Weather => "天气",
+            Self::Dashboard => "智能首页",
         })
     }
 }
@@ -363,6 +367,9 @@ pub struct Hub {
     pub devices: Feed,
     pub agenda: Feed,
     pub weather: crate::weather::Weather,
+    pub dashboard: crate::dashboard::Dashboard,
+    pub weather_cities: usize,
+    pub rain_threshold: Option<u8>,
     pub transfers: Feed,
     pub media: Feed,
     pub clip_enabled: bool,
@@ -418,6 +425,9 @@ impl Default for Hub {
             devices: Feed::default(),
             agenda: Feed::default(),
             weather: Default::default(),
+            dashboard: Default::default(),
+            weather_cities: 0,
+            rain_threshold: None,
             transfers: Feed::default(),
             media: Feed::default(),
             clip_enabled: false,
@@ -567,6 +577,13 @@ impl Hub {
         }
     }
     pub fn hit(&self, p: Panel, x: f64, y: f64) -> Option<Action> {
+        if p == Panel::Weather
+            && self.weather.has_forecast()
+            && (82. ..430.).contains(&x)
+            && (44. ..170.).contains(&y)
+        {
+            return Some(Action::Button(2));
+        }
         if p == Panel::Inbox && (42. ..68.).contains(&y) {
             if self.reminders.latest().is_some() && (170. ..270.).contains(&x) {
                 return Some(Action::ClearUnread);
@@ -603,14 +620,14 @@ impl Hub {
         None
     }
     pub fn action_count(&self, p: Panel) -> usize {
+        if p == Panel::Weather {
+            return 2
+                + usize::from(self.weather.has_forecast())
+                + usize::from(self.weather_cities > 1);
+        }
         if matches!(
             p,
-            Panel::Clipboard
-                | Panel::Inbox
-                | Panel::Agenda
-                | Panel::Devices
-                | Panel::Transfers
-                | Panel::Weather
+            Panel::Clipboard | Panel::Inbox | Panel::Agenda | Panel::Devices | Panel::Transfers
         ) && !self.has_pages(p)
         {
             2
@@ -645,9 +662,17 @@ impl Hub {
                 } else {
                     "刷新"
                 },
-                "Open-Meteo ↗",
-                "",
-                "",
+                if self.action_count(p) > 2 {
+                    "Open-Meteo"
+                } else {
+                    "Open-Meteo ↗"
+                },
+                if self.weather.has_forecast() {
+                    self.weather.page_label()
+                } else {
+                    "切换城市"
+                },
+                "切换城市",
             ],
             Panel::Devices => ["蓝牙", "声音", "‹", "›"],
             Panel::Transfers => ["下载目录", "清除完成", "‹", "›"],

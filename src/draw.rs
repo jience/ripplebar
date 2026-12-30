@@ -3,6 +3,7 @@ use crate::chat::Client;
 use crate::i18n::tr;
 use crate::model::*;
 use crate::tools::{Panel, Tools};
+mod dashboard;
 mod duet;
 mod effects;
 mod launcher;
@@ -809,6 +810,8 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("focus-summary", Mode::Live(Panel::Focus)),
         ("weather-off", Mode::Panel(Panel::Weather)),
         ("weather", Mode::Panel(Panel::Weather)),
+        ("weather-hourly", Mode::Panel(Panel::Weather)),
+        ("weather-details", Mode::Panel(Panel::Weather)),
         ("weather-summary", Mode::Live(Panel::Weather)),
         ("duet-weather", Mode::Panel(Panel::Weather)),
         ("weather-stale", Mode::Panel(Panel::Weather)),
@@ -837,6 +840,9 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("brightness", Mode::Indicator),
         ("headphones", Mode::Indicator),
         ("charging", Mode::Indicator),
+        ("dashboard", Mode::Panel(Panel::Dashboard)),
+        ("dashboard-next", Mode::Panel(Panel::Dashboard)),
+        ("dashboard-summary", Mode::Live(Panel::Dashboard)),
     ] {
         if name == "weather-off" {
             tools.hub.weather = Default::default();
@@ -845,6 +851,12 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
             Mode::Panel(Panel::Weather) | Mode::Live(Panel::Weather)
         ) {
             weather::demo(&mut tools.hub, name == "weather-stale");
+            tools.hub.weather_cities = 3;
+            tools.hub.weather.page = match name {
+                "weather-hourly" => 1,
+                "weather-details" => 5,
+                _ => 0,
+            };
         }
         if name == "ai-rings" {
             // Explicitly synthetic. Never include the user's records in gallery renders.
@@ -922,6 +934,10 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
             crate::hub::Theme::Adaptive
         };
         tools.hub.focus.started = name.starts_with("duet-");
+        if name.starts_with("dashboard") {
+            dashboard::demo(&mut tools);
+            tools.hub.dashboard.page = usize::from(name == "dashboard-next");
+        }
         let media = matches!(mode, Mode::Compact | Mode::Expanded)
             || matches!(name, "duet-focus" | "duet-three");
         let shape = Shape::presented(mode, tools.hub.layout(mode, media));

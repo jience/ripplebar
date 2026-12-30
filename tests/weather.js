@@ -55,7 +55,7 @@ try {
         'current conditions and three days in wire order');
     check(requests[0].includes('name=%E5%8C%97%E4%BA%AC%2CCN&count=1&language=zh'), 'escaped localized city');
     check(requests[1].includes('latitude=39.90&longitude=116.41') &&
-        requests[1].includes('forecast_days=3&timezone=auto'), 'rounded coordinates and local days');
+        requests[1].includes('forecast_days=4&timezone=auto'), 'rounded coordinates and one spare local day');
     check(weather.timer && !weather.pending && !weather.deadline, 'scheduled update');
     weather.refresh();
     weather.configure({...config, weatherUnit: 'f'});
@@ -217,3 +217,242 @@ try {
     pinned.destroy();
 }
 print('Confirmed city, same-name changes, network recovery and pause passed');
+
+// The 24-hour view uses the requested city's wall clock, not the desktop zone.
+const start = Date.UTC(2027, 0, 15, 8, 30) / 1000;
+function detailed(at = start) {
+    const slots = Array.from({length: 38}, (_, i) => Math.floor(at / 3600) * 3600 + (i - 2) * 3600);
+    return {
+        ...forecast,
+        timezone: 'Asia/Kolkata',
+        utc_offset_seconds: 19800,
+        daily: {...forecast.daily, sunrise: [start - 27900], sunset: [start + 15000]},
+        hourly: {
+            time: slots, temperature_2m: slots.map((_, i) => i - 4.5),
+            weather_code: slots.map(() => 61), is_day: slots.map((_, i) => i < 7 ? 1 : 0),
+            precipitation_probability: slots.map((_, i) => i === 3 ? 70 : 93),
+            rain: slots.map(() => 0.2), showers: slots.map(() => 0),
+        },
+    };
+}
+
+const fresh = {...fixed, weatherLocation: JSON.stringify({
+    query: 'Paris', name: 'Paris', latitude: 48.86, longitude: 2.35,
+})};
+const enriched = {...fresh, weatherAir:true, weatherRain:true, weatherRainThreshold:70};
+let airResult = async () => ({current:{us_aqi:44.5}}), nextForecast = detailed(), allowed = true;
+const calls = [], output = [];
+now = start;
+const extended = new Weather((kind, id, data) => output.push({kind,id,data}), {
+    now: () => now, canAlert: () => allowed,
+    network: () => ({connect: () => 1, disconnect() {}}),
+    get(url, cancel) {
+        calls.push(url);
+        if (url.startsWith('https://air-quality-api.open-meteo.com/'))
+            return airResult(cancel);
+        return Promise.resolve(nextForecast);
+    },
+});
+const filter = kind => output.filter(msg => msg.kind === kind);
+const details = () => filter('forecast').at(-1).data.split('\t');
+const refresh = async () => {
+    now += 32;
+    await extended.refresh();
+    await Promise.resolve();
+};
+try {
+    await extended.configure(fresh);
+    check(calls.length === 1 && calls[0].includes('timeformat=unixtime') &&
+        calls[0].includes('hourly=') && calls[0].includes('sunrise,sunset'), 'one request for daily and hourly data');
+    check(filter('weather').at(-1).data.split('\t').length === 20, 'legacy weather fields retained');
+    check(filter('forecast').at(-1).id === String(now) && details().length === 124 &&
+        details().slice(0,9).join(',') === '19800,06:15,18:10,-,14:30,-1.5,61,70,1' &&
+        details().at(-5) === '13:30', 'city timezone and exactly the next 24 hours');
+    check(!filter('rain').length && !calls[0].includes('minutely_15'), 'rain and air require explicit opt-in');
+    await extended.configure(enriched);
+    await Promise.resolve();
+    check(calls.length === 2 && calls[1].includes('air-quality-api.open-meteo.com/v1/air-quality?latitude=48.86&longitude=2.35') &&
+        calls[1].includes('current=us_aqi') && details()[3] === '45', 'air quality is independently enabled');
+    await extended.configure({...enriched, weatherAir:false});
+    check(details()[3] === '-' && calls.length === 2, 'disabling AQI clears data without a forecast request');
+    allowed = false;
+    await refresh();
+    check(!filter('rain').length, 'do not disturb suppresses alerts');
+    allowed = true;
+    nextForecast.minutely_15 = {time:[now+900,now+1800,now+2700,now+3600,now+4500],
+        rain:[0,0,0,0,1],showers:[0,0,0,0,0]};
+    await refresh();
+    check(!filter('rain').length, 'an event outside the coming hour does not qualify');
+    nextForecast.minutely_15.showers[0] = 0.2;
+    await refresh();
+    check(filter('rain').length === 1 && filter('rain')[0].id === 'Paris' &&
+        filter('rain')[0].data === '70', 'a near-term shower at threshold alerts once');
+    extended.acknowledgeRain(String(now));
+    await refresh();
+    check(filter('rain').length === 1, 'refresh deduplicates an accepted rain alert');
+    extended.pause(true);
+    await extended.pause(false);
+    check(filter('rain').length === 1 && output.at(-1).kind === 'forecast', 'cached delivery never alerts');
+    now += 3600;
+    nextForecast = detailed(now);
+    nextForecast.hourly.rain.fill(0);
+    await refresh();
+    check(filter('rain').length === 1, 'high probability without predicted rain is silent');
+    nextForecast.hourly.rain.fill(0.2);
+    await extended.configure({...enriched, weatherAir:false, weatherRainThreshold:90});
+    await refresh();
+    check(filter('rain').length === 1, 'threshold changes without refetching or using future hours');
+    await extended.configure({...enriched, weatherAir:false});
+    await refresh();
+    check(filter('rain').length === 2, 'hourly fallback after the quiet period');
+    nextForecast = null;
+    await refresh();
+    check(output.at(-2).id === 'stale' && output.at(-1).kind === 'forecast' && filter('rain').length === 2,
+        'outage preserves hourly data and suppresses alerts');
+    nextForecast = detailed(now);
+    nextForecast.hourly.temperature_2m[5] = NaN;
+    await refresh();
+    check(filter('weather').at(-1).id === 'ok' && details().length === 4, 'invalid hour preserves daily conditions');
+    nextForecast = detailed(now);
+    nextForecast.hourly.precipitation_probability[3] = null;
+    nextForecast.daily.sunrise = [null];
+    await refresh();
+    check(details().length === 124 && details()[1] === '-' && details()[7] === '-', 'missing optional values are explicit');
+    now = Date.UTC(2027, 2, 14, 5, 30) / 1000;
+    nextForecast = {...detailed(now), timezone:'America/New_York', utc_offset_seconds:-18000};
+    await refresh();
+    check(details()[4] === '01:00' && details()[9] === '03:00', 'hourly labels follow DST changes');
+    airResult = async () => {throw new Error('no air forecast');};
+    await extended.configure(enriched);
+    await refresh();
+    check(details()[3] === '-' && filter('weather').at(-1).id === 'ok', 'air quality failure leaves weather intact');
+    const airRequests = [];
+    airResult = cancel => new Promise(resolve => airRequests.push({cancel,resolve}));
+    await refresh();
+    check(filter('weather').at(-1).id === 'ok' && details()[3] === '-', 'air request does not block the main result');
+    await extended.configure({...enriched,weatherLocation:fixed.weatherLocation});
+    check(airRequests[0].cancel.is_cancelled(), 'switching cities cancels previous AQI request');
+    airRequests[0].resolve({current:{us_aqi:133}});
+    await Promise.resolve();
+    check(details()[3] === '-', 'same-second response from a previous city is ignored');
+    extended.pause(true);
+    check(airRequests[1].cancel.is_cancelled(), 'pause stops independent AQI');
+    const length = output.length;
+    airRequests[1].resolve({current:{us_aqi:77}});
+    await Promise.resolve();
+    check(output.length === length, 'no late data after privacy lock');
+    await extended.pause(false);
+    const stillLoading = airRequests.at(-1);
+    await extended.configure({...enriched, weatherLocation:fixed.weatherLocation, weatherAir:false});
+    check(stillLoading.cancel.is_cancelled(), 'disabling air quality aborts an unfinished request');
+    stillLoading.resolve({current:{us_aqi:102}});
+    await Promise.resolve();
+    check(details()[3] === '-', 'disabling AQI also drops its late result');
+    now += 3600;
+    nextForecast = {...detailed(now), timezone:'Invalid/Zone',utc_offset_seconds:20700};
+    extended.canAlert = () => {throw Error('notification settings unavailable');};
+    const before = filter('rain').length;
+    await refresh();
+    check(details()[4] === '12:45' && filter('weather').at(-1).id === 'ok' && filter('rain').length === before,
+        'unavailable timezone falls back to a fractional offset and alert failures stay isolated');
+} finally {
+    extended.destroy();
+}
+print('Hourly forecasts, local sun times, optional AQI and rain alert gating passed');
+
+const rainConfig = {...enriched, weatherAir:false};
+const offered = [];
+const alerts = new Weather((kind, name) => {
+    if (kind === 'rain')
+        offered.push(name);
+}, {
+    now: () => now, canAlert: () => true,
+    network: () => ({connect: () => 1, disconnect() {}}),
+    get: async () => detailed(now),
+});
+try {
+    now = start;
+    await alerts.configure(rainConfig);
+    alerts.acknowledgeRain(String(now - 1));
+    alerts.acknowledgeRain(now);
+    now += 60;
+    await alerts.refresh();
+    check(offered.length === 2, 'a blocked alert and mismatched acknowledgments do not consume the quiet hour');
+    const second = String(now);
+    alerts.pause(true);
+    await alerts.pause(false);
+    alerts.acknowledgeRain(second);
+    now += 60;
+    await alerts.refresh();
+    alerts.acknowledgeRain(second);
+    check(offered.length === 3 && !alerts.rainAlerts.size, 'pause and replacement discard pending acknowledgments');
+    const stamp = String(now);
+    now += 2;
+    alerts.acknowledgeRain(stamp);
+    const other = {...rainConfig, weatherLocation:fixed.weatherLocation};
+    await alerts.configure(other);
+    check(offered.length === 4, 'another city with the same name has its own quiet period');
+    alerts.acknowledgeRain(String(now));
+    now += 3599;
+    await alerts.configure(rainConfig);
+    check(offered.length === 4, 'the quiet hour starts on acceptance, not on proposal');
+    now += 31;
+    await alerts.refresh();
+    check(offered.length === 5, 'another alert is possible after an hour');
+    await alerts.configure(other);
+    alerts.acknowledgeRain(String(now));
+    check(offered.length === 5 && !alerts.rainAlerts.size, 'same-second city switch cannot misapply a late receipt');
+} finally {
+    alerts.destroy();
+}
+print('Rain acknowledgments, privacy and per-city quiet periods passed');
+
+const midnight = Date.UTC(2027, 0, 15, 18, 30) / 1000; // 00:00 in Kolkata
+const rolling = detailed(midnight);
+rolling.daily = {
+    time:[midnight - 86400, midnight, midnight + 86400, midnight + 172800],
+    weather_code:[71, 3, 0, 1], temperature_2m_min:[-5, -3, 1, 2],
+    temperature_2m_max:[2, 4, 7, 8], precipitation_probability_max:[80, 20, 0, 5],
+    sunrise:[midnight - 64800, midnight + 22500], sunset:[midnight - 21600, midnight + 66600],
+};
+rolling.hourly.time = rolling.hourly.time.map(t => t + 1800);
+const replay = [];
+let wake, requestsMade = 0;
+const clock = new Weather((kind, id, data) => replay.push({kind, id, data:data.split('\t')}), {
+    now: () => now, network: () => ({connect: () => 1, disconnect() {}}),
+    async get() {
+        if (++requestsMade > 1)
+            throw Error('offline');
+        return rolling;
+    },
+});
+clock._arm = (seconds, run) => {wake = {seconds,run};};
+try {
+    now = midnight - 300;
+    await clock.configure(fresh);
+    const fetched = String(now);
+    check(wake.seconds === 300 && replay.at(-2).data[8] === '71' && replay.at(-1).data[1] === '06:00' &&
+        replay.at(-1).data[4] === '00:00', 'a local midnight arrives before the next scheduled poll');
+    now = midnight;
+    wake.run();
+    const tomorrow = replay.at(-2).data;
+    check(tomorrow.length === 20 && tomorrow[1] === fetched &&
+        tomorrow.slice(8).join(',') === '3,-3,4,20,0,1,7,0,1,2,8,5', 'advance all three days without changing the stamp');
+    check(replay.at(-1).id === fetched && replay.at(-1).data.slice(1,5).join(',') === '06:15,18:30,-,01:00' &&
+        wake.seconds === 1500 && requestsMade === 1, 'advance sun and hour labels locally without delaying a poll');
+    clock.pause(true);
+    now += 300;
+    await clock.pause(false);
+    check(requestsMade === 1 && replay.at(-2).data[8] === '3', 'resume replays the new local day');
+    now = midnight + 3580;
+    await clock.refresh();
+    check(wake.seconds === 20 && replay.at(-2).id === 'stale' && replay.at(-2).data[8] === '3',
+        'a stale forecast retains the correct local day');
+    now += 20;
+    wake.run();
+    check(requestsMade === 2 && wake.seconds === 40 && replay.at(-2).id === 'stale' &&
+        replay.at(-1).data[4] === '02:00', 'hourly view advances offline without changing retry backoff');
+} finally {
+    clock.destroy();
+}
+print('Local day and hourly rollover without extra weather requests passed');

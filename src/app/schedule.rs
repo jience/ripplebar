@@ -1,5 +1,5 @@
-//! Unread breathing changes only paint opacity. Keep transitions and playing
-//! media on GTK's frame clock, but don't run the whole input/IPC loop for a glow.
+//! Unread pulses and ambient weather need only a paint. Keep transitions and
+//! playing media on GTK's frame clock without running the input/IPC loop for a glow.
 use super::*;
 use crate::hub::Hub;
 
@@ -29,8 +29,11 @@ fn next(ui: &Ui, hub: &Hub, mode: Mode, animate: bool, moving: bool, t: f64) -> 
     {
         Redraw::Frame
     } else if !hub.sharing
-        && !matches!(ui.motion.shape.layout, Layout::Pair(_))
-        && (mode == Mode::ChatBadge || hub.reminders.latest().is_some())
+        && ((mode == Mode::Panel(Panel::Weather)
+            && hub.more_cursor.is_none()
+            && hub.weather.needs_animation())
+            || (!matches!(ui.motion.shape.layout, Layout::Pair(_))
+                && (mode == Mode::ChatBadge || hub.reminders.latest().is_some())))
     {
         Redraw::Glow
     } else {
@@ -150,6 +153,42 @@ mod tests {
             report("playing spectrum", steady(&mut ui, &hub)),
             Redraw::Frame
         );
+    }
+
+    #[test]
+    fn weather_repaints_only_on_the_visible_animated_overview() {
+        let mut ui = Ui {
+            allowed: true,
+            panel: Some(Panel::Weather),
+            ..Default::default()
+        };
+        let mut hub = Hub::default();
+        hub.weather.configure(true, false);
+        hub.weather.motion = true;
+        assert_eq!(steady(&mut ui, &hub), Redraw::Idle);
+        hub.weather.status = crate::weather::Status::Ok;
+        hub.weather.report = Some(Default::default());
+        assert_eq!(steady(&mut ui, &hub), Redraw::Glow);
+        hub.weather.page = 1;
+        assert_eq!(steady(&mut ui, &hub), Redraw::Idle);
+        hub.weather.page = 0;
+        hub.more_cursor = Some(0);
+        assert_eq!(steady(&mut ui, &hub), Redraw::Idle);
+        hub.more_cursor = None;
+        hub.style.lite = true;
+        assert_eq!(steady(&mut ui, &hub), Redraw::Idle);
+        hub.style.lite = false;
+        hub.sharing = true;
+        assert_eq!(steady(&mut ui, &hub), Redraw::Idle);
+        hub.sharing = false;
+        hub.weather.motion = false;
+        assert_eq!(steady(&mut ui, &hub), Redraw::Idle);
+        hub.weather.motion = true;
+        ui.panel = None;
+        ui.live = Some(Panel::Weather);
+        assert_eq!(steady(&mut ui, &hub), Redraw::Idle);
+        ui.live = None;
+        assert_eq!(steady(&mut ui, &hub), Redraw::Idle);
     }
 
     #[test]

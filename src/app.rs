@@ -201,6 +201,11 @@ impl App {
             "inbox" => self.panel(Some(Panel::Inbox)),
             "monitor" => self.panel(Some(Panel::Monitor)),
             "focus" => self.panel(Some(Panel::Focus)),
+            "dashboard"
+                if self.tools.hub.tabs.contains(&Panel::Dashboard) && !self.tools.hub.sharing =>
+            {
+                self.panel(Some(Panel::Dashboard))
+            }
             "weather" if self.tools.hub.weather.report.is_some() => {
                 self.panel(Some(Panel::Weather))
             }
@@ -245,12 +250,15 @@ impl App {
                 Mode::Live(Panel::Focus) => {
                     ("focus", crate::hub::clock(self.tools.hub.focus.seconds))
                 }
+                Mode::Live(Panel::Dashboard) => ("dashboard", self.tools.dashboard_clock()),
                 Mode::Live(Panel::Weather) => (
                     "weather",
                     self.tools.hub.weather.compact().unwrap_or_default(),
                 ),
                 Mode::Hidden | Mode::Summary
-                    if !self.tools.shelf.paths.is_empty() && self.tools.hub.idle != "hidden" =>
+                    if !self.tools.shelf.paths.is_empty()
+                        && !self.tools.hub.sharing
+                        && !matches!(self.tools.hub.idle.as_str(), "hidden" | "dashboard") =>
                 {
                     ("files", self.tools.shelf.paths.len().to_string())
                 }
@@ -326,7 +334,9 @@ impl App {
         self.navigate(panel);
         self.ui.ai_alert = None;
         self.ui.panel = panel;
-        if matches!(panel, Some(Panel::Usage | Panel::Detail(_))) {
+        if matches!(panel, Some(Panel::Usage | Panel::Detail(_)))
+            || panel == Some(Panel::Dashboard) && self.tools.hub.dashboard_enabled(Panel::Usage)
+        {
             self.refresh_usage(false);
         }
         self.ui.clock = ClockHover::default();
@@ -665,6 +675,9 @@ impl App {
         let old_layout = self.ui.motion.shape.layout;
         let (mode, keep) = self.ui.update_view(at, self.animate, Some(&self.tools.hub));
         self.refresh_edge_panel(mode);
+        if let Mode::Panel(p) = mode {
+            self.tools.normalize_panel(p);
+        }
         if old_layout != self.ui.motion.shape.layout || mode != self.mode {
             self.tools.launcher.drag = None;
             self.press = None;
@@ -723,9 +736,15 @@ impl App {
         if !motion || (at - style.changed) * style.speed >= 0.24 {
             style.previous_panel = None;
         }
+        let dashboard = matches!(
+            mode,
+            Mode::Panel(Panel::Dashboard) | Mode::Live(Panel::Dashboard)
+        );
         let sample_usage = self.ui.allowed
             && (self.tools.usage.summary
                 || self.tools.usage.alerts
+                || (dashboard || mode == Mode::Hidden && self.tools.hub.idle == "dashboard")
+                    && self.tools.hub.dashboard_enabled(Panel::Usage)
                 || matches!(mode, Mode::Panel(Panel::Usage | Panel::Detail(_))));
         if sample_usage && self.usage_timer == 0 {
             self.usage_timer = unsafe { g_timeout_add(5000, sample_usage_records, NIL) };
@@ -735,7 +754,11 @@ impl App {
             }
             self.usage_timer = 0;
         }
-        let monitoring = matches!(mode, Mode::Panel(Panel::Monitor) | Mode::Summary);
+        let monitoring = matches!(mode, Mode::Panel(Panel::Monitor) | Mode::Summary)
+            || dashboard
+                && self
+                    .tools
+                    .dashboard_monitor_visible(mode, self.ui.inline_mode(mode));
         if monitoring && self.monitor_timer == 0 {
             self.tools.monitor.sample(at);
             self.monitor_timer = unsafe { g_timeout_add(1000, sample_monitor, NIL) };
@@ -1014,7 +1037,11 @@ unsafe extern "C" fn sample_usage_records(_: Ptr) -> i32 {
                 || a.ui.ai_summary
                 || a.ui.ai_alert.is_some()
                 || a.tools.hub.toast.is_some()
-                || matches!(a.mode, Mode::Panel(Panel::Usage | Panel::Detail(_)))
+                || matches!(
+                    a.mode,
+                    Mode::Panel(Panel::Usage | Panel::Detail(_) | Panel::Dashboard)
+                )
+                || a.tools.hub.idle == "dashboard"
             {
                 a.wake();
             }

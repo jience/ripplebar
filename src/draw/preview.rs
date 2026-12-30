@@ -73,8 +73,36 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     let mode = match scene.as_str() {
         "duet" | "player" | "spectrum" => Mode::Expanded,
         "launcher" => Mode::Panel(Panel::Launcher),
-        "weather" => {
+        "more" => {
+            tools.hub.toggle_more(Panel::Dashboard);
+            Mode::Panel(Panel::Dashboard)
+        }
+        "dashboard" | "dashboard-next" | "dashboard-summary" => {
+            dashboard::demo(&mut tools);
+            tools.hub.weather.fahrenheit = extra.get(3).is_some_and(|v| v == "f");
+            if let Some(smart) = extra.get(4) {
+                tools.hub.dashboard.configure(smart == "on", |_, default| {
+                    extra
+                        .get(4 + default as usize)
+                        .and_then(|v| v.parse::<u8>().ok())
+                        .map_or(default, f64::from)
+                });
+            }
+            tools.hub.dashboard.page = usize::from(scene == "dashboard-next");
+            if scene == "dashboard-summary" {
+                Mode::Live(Panel::Dashboard)
+            } else {
+                Mode::Panel(Panel::Dashboard)
+            }
+        }
+        "weather" | "weather-hourly" | "weather-details" => {
             weather::demo(&mut tools.hub, false);
+            tools.hub.weather_cities = 3;
+            tools.hub.weather.page = match scene.as_str() {
+                "weather-hourly" => 1,
+                "weather-details" => 5,
+                _ => 0,
+            };
             tools.hub.weather.fahrenheit = extra.get(3).is_some_and(|v| v == "f");
             Mode::Panel(Panel::Weather)
         }

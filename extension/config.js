@@ -1,6 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import {languages, resolveLanguage} from './i18n.js';
+import {selectedCity} from './weather.js';
 
 export const providers = ['Claude', 'ChatGPT', 'Gemini', 'DeepSeek'];
 export const sizeKeys = ['scale', 'compactScale', 'noticeScale'];
@@ -11,14 +12,23 @@ export const lookKeys = ['theme', 'lightTheme', 'followSystem', 'colorMode', 'ac
     'magnet', 'liquidTone', 'liquidBlur', 'spectrumStyle'];
 export const modules = {files: '文件暂存', focus: '专注计时', inbox: '最近提醒', music: '音乐播放',
     agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输',
-    launcher: '快捷启动器', weather: '天气'};
+    launcher: '快捷启动器', weather: '天气', dashboard: '智能首页'};
+export const dashboardWidgets = {
+    dashboardWeather: modules.weather, dashboardFocus: modules.focus, dashboardAgenda: modules.agenda,
+    dashboardTransfers: modules.transfers, dashboardAi: modules.ai, dashboardFiles: modules.files,
+    dashboardMonitor: modules.monitor,
+};
+export const cityLimit = 5;
 
 export const defaults = Object.freeze({
     theme: 'adaptive', duet: true, idle: 'auto', home: 'files', lightMotion: false, motionSpeed: 1, spinCover: false,
     workMinutes: 25, breakMinutes: 5, focusQuiet: false, focusSound: false,
     clipboard: false, clipMinutes: 15, clipExclude: '', screenshots: false, screenshotDir: '', dragWake: true,
     calendar: false, calendarFile: '', history: false, blockApps: '', historyMinutes: 30,
-    weatherEnabled: false, weatherCity: '', weatherLocation: '', weatherUnit: 'c',
+    weatherEnabled: false, weatherCity: '', weatherLocation: '', weatherCities: '', weatherUnit: 'c',
+    weatherMotion: true, weatherAir: false, weatherRain: false, weatherRainThreshold: 70,
+    dashboardSmart: true,
+    ...Object.fromEntries(Object.keys(dashboardWidgets).map((name, i) => [name, i + 1])),
     sharePrivacy: true, eventMinutes: 5, progress: false, bluetooth: false, lyrics: false,
     shortcutKey: '<Super><Shift>i', aiHideEmpty: true, aiRemaining: false, noticeSeconds: 10,
     ...Object.fromEntries(Object.keys(modules).map((name, i) => [name + 'Rank', i + 1])),
@@ -47,7 +57,7 @@ export const choices = {
     spectrumStyle: {bars: '渐变柱状', wave: '波浪', orbit: '环形'},
     colorMode: {art: '专辑封面取色', theme: '主题原色', custom: '自定义'},
     idle: {auto: '自动', hidden: '完全隐藏', monitor: '系统监控', ai: 'AI 用量', focus: '专注计时',
-        agenda: '日程', transfers: '传输', weather: '天气', mix: '轮播已启用的摘要'},
+        agenda: '日程', transfers: '传输', weather: '天气', dashboard: '智能首页', mix: '轮播已启用的摘要'},
     weatherUnit: {c: '摄氏度（°C）', f: '华氏度（°F）'},
     home: {last: '上次打开的面板', ...modules},
     shortcutKey: {'<Super><Shift>i': 'Super + Shift + I', '<Super><Shift>u': 'Super + Shift + U',
@@ -63,6 +73,8 @@ const ranges = {glow: [0, 1], opacity: [0.65, 1], radius: [8, 40],
     motionSpeed: [0.5, 2], workMinutes: [1, 180], breakMinutes: [1, 60], clipMinutes: [1, 240],
     eventMinutes: [1, 60], historyMinutes: [1, 120], noticeSeconds: [2, 30],
     liquidBlur: [0, 48], edgeDelay: [100, 1000], edgeWidth: [80, 400],
+    weatherRainThreshold: [10, 100],
+    ...Object.fromEntries(Object.keys(dashboardWidgets).map(name => [name, [0, Object.keys(dashboardWidgets).length]])),
     ...Object.fromEntries(Object.keys(modules).map(name => [name + 'Rank', [0, Object.keys(modules).length]])),
     ...Object.fromEntries(providers.flatMap(name => [[name + 'Threshold', [0, 100]], [name + 'Order', [1, 4]]])),
     hover: [0, 1000], leave: [0, 1500], aiThreshold: [1, 100], GeminiTarget: [1, 10000],
@@ -243,7 +255,46 @@ export function displaySettings(settings, monitor, panelHeight, lookup) {
     };
 }
 
+// Preserve list order across switches. Migrate an existing confirmed city in
+// memory, without storing GNOME locations or unconfirmed search results.
+export function weatherPlaces(settings) {
+    const current = selectedCity(settings);
+    const places = [];
+    const indexOf = place => places.findIndex(p => p.latitude === place.latitude && p.longitude === place.longitude);
+    const raw = settings.weatherCities;
+    if (raw && raw.length <= 12288) {
+        try {
+            const entries = JSON.parse(raw);
+            if (Array.isArray(entries)) {
+                for (const item of entries.slice(0, cityLimit)) {
+                    const place = selectedCity({weatherCity: item?.query, weatherLocation: JSON.stringify(item)});
+                    if (place?.name && indexOf(place) === -1)
+                        places.push({query: item.query, ...place});
+                }
+            }
+        } catch {
+            // Keep the active location even when a hand-edited list is invalid.
+        }
+    }
+    let active = current?.name ? indexOf(current) : -1;
+    if (current?.name && active < 0) {
+        places.unshift({query: settings.weatherCity, ...current});
+        places.splice(cityLimit);
+        active = 0;
+    }
+    return {places, active};
+}
+
+export function nextWeatherCity(settings) {
+    const {places, active} = weatherPlaces(settings);
+    if (!settings.weatherEnabled || !settings.weatherRank || active < 0 || places.length < 2)
+        return null;
+    const next = places[(active + 1) % places.length];
+    return {weatherCity: next.query, weatherLocation: JSON.stringify(next)};
+}
+
 export function packet(settings, integrated = true) {
+    const {places, active} = weatherPlaces(settings);
     const values = {
         inline: new GLib.Variant('b', integrated && settings.layout === 'inline'),
         effect: new GLib.Variant('s', settings.effect),
@@ -253,6 +304,7 @@ export function packet(settings, integrated = true) {
         liquidTone: new GLib.Variant('s', settings.liquidTone),
         spectrumStyle: new GLib.Variant('s', settings.spectrumStyle),
         weatherUnit: new GLib.Variant('s', settings.weatherUnit),
+        weatherCityCount: new GLib.Variant('d', settings.weatherEnabled && settings.weatherRank && active >= 0 ? places.length : 0),
         accent: new GLib.Variant('s', accent(settings)),
         idle: new GLib.Variant('s', settings.idle),
         home: new GLib.Variant('s', settings.home),

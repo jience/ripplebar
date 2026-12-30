@@ -4,7 +4,7 @@ import Gtk from 'gi://Gtk';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
-import {choices, defaults, loadConfig, saveConfig, providers, modules, sizeKeys} from './config.js';
+import {choices, defaults, loadConfig, saveConfig, watchConfig, providers, modules, dashboardWidgets, sizeKeys} from './config.js';
 import {translator} from './i18n.js';
 import {mountPreview, mountLooks} from './appearance.js';
 import {mountDisplays} from './displays.js';
@@ -570,6 +570,10 @@ export default class IslandPreferences extends ExtensionPreferences {
             spin(provider, name + 'Order', '显示顺序', 1, 4, 1);
         }
         const features = page('功能', 'applications-utilities-symbolic');
+        const dashboard = fold(features, '智能首页', '按数字升序排列，0 表示隐藏。没有数据的组件自动隐藏。');
+        toggle(dashboard, 'dashboardSmart', '智能排序', '优先显示当前活动，关闭后按下方顺序显示。');
+        for (const [key, title] of Object.entries(dashboardWidgets))
+            spin(dashboard, key, title, 0, Object.keys(dashboardWidgets).length, 1);
         const timer = fold(features, '专注计时');
         spin(timer, 'workMinutes', '专注分钟数', 1, 180, 1);
         spin(timer, 'breakMinutes', '休息分钟数', 1, 60, 1);
@@ -588,7 +592,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(desktop, 'calendar', '读取本地日历');
         entry(desktop, 'calendarFile', '日历文件（.ics 绝对路径）');
         spin(desktop, 'eventMinutes', '提前提醒（分钟）', 1, 60, 1);
-        const weather = fold(features, '天气', '每 30 分钟更新。城市留空时使用 GNOME 天气中保存的首个城市，不自动定位。');
+        const weather = fold(features, '天气', '保留最近确认的 5 个城市，仅查询当前城市。城市留空时使用 GNOME 天气。');
         const city = entry(weather, 'weatherCity', '城市（可加逗号和国家名）');
         choose(weather, 'weatherUnit', '温度单位');
         const online = toggle(weather, 'weatherEnabled', '开启在线天气',
@@ -662,6 +666,25 @@ export default class IslandPreferences extends ExtensionPreferences {
                 saveConfig(changes);
                 Object.assign(initial, changes);
             }});
+        const weatherMotion = toggle(weather, 'weatherMotion', '天气背景动效');
+        const weatherAir = toggle(weather, 'weatherAir', '显示空气质量（美国 AQI）',
+            '另向 Open-Meteo 空气质量服务发送当前城市坐标。数据来自 CAMS ENSEMBLE 和 Open-Meteo。');
+        const weatherRain = toggle(weather, 'weatherRain', '未来一小时降水提醒');
+        const threshold = spin(weather, 'weatherRainThreshold', '降水概率阈值（%）', 10, 100, 5);
+        const weatherControls = () => {
+            const enabled = online.active && weatherRank.value > 0;
+            weatherMotion.sensitive = weatherAir.sensitive = weatherRain.sensitive = enabled;
+            threshold.sensitive = enabled && weatherRain.active;
+        };
+        online.connect('notify::active', weatherControls);
+        weatherRain.connect('notify::active', weatherControls);
+        weatherRank.connect('notify::value', weatherControls);
+        weatherControls();
+        // The weather panel can switch cities while preferences remain open.
+        const stopCities = watchConfig(value => {
+            if (!closed)
+                cities.external(value);
+        });
         const about = page('关于', 'help-about-symbolic');
         group(about, 'RippleBar', 'GNOME 46 · Wayland · Rust + GTK 4');
         group(about, '兼容性', 'GNOME 47 和 48 为实验性支持。');
@@ -703,6 +726,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         window.connect('close-request', () => {
             closed = true;
             stopSession();
+            stopCities();
             monitors.disconnect(monitorWatch);
             displays.clear();
             return false;

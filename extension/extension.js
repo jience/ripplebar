@@ -12,7 +12,7 @@ import {Urgency} from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 import {Banners} from './banners.js';
 import {SystemEvents} from './system.js';
-import {defaults, displaySettings, effectiveTheme, loadConfig, packet, saveConfig, selectMonitor, watchConfig} from './config.js';
+import {defaults, displaySettings, effectiveTheme, loadConfig, nextWeatherCity, packet, saveConfig, selectMonitor, watchConfig} from './config.js';
 import {Clock} from './clock.js';
 import {Guidance} from './guidance.js';
 import {exportSession} from './session.js';
@@ -422,6 +422,8 @@ export default class Island extends Extension {
             selection: global.display.get_selection?.(), selectionType: St.ClipboardType.CLIPBOARD,
             clipboard, appId, mixer: getMixerControl(), calendar: () => Main.panel.statusArea.dateMenu.menu.open(),
             canAlert: () => new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'}).get_boolean('show-banners'),
+            canShowRain: () => this._settings.banners && !this._settings.privacy &&
+                !this._sharing.size && !Main.messageTray.visible,
             open: uri => Gio.AppInfo.launch_default_for_uri_async(uri, global.create_app_launch_context(0, -1),
                 null, (_, result) => {
                     try {
@@ -436,6 +438,14 @@ export default class Island extends Extension {
     _action(kind, arg) {
         if (kind === 'guide-painted') {
             this._guidance?.activated(arg);
+        } else if (kind === 'weather-next-city' && this._allowed() && !this._desktop?.paused) {
+            try {
+                const selection = nextWeatherCity(loadConfig());
+                if (selection)
+                    saveConfig(selection);
+            } catch {
+                this._sendDesktop('message', 'RippleBar', this._settings.translate('保存失败，请检查配置文件权限'));
+            }
         } else if (kind === 'refresh-usage') {
             if (this._allowed()) {
                 for (const job of this._usageJobs.values())
@@ -493,7 +503,8 @@ export default class Island extends Extension {
             this._sendConfig();
             if (changed('launcherApps', 'launcherRank', 'clipboard', 'clipExclude', 'clipMinutes', 'progress', 'screenshots', 'screenshotDir',
                 'calendar', 'calendarFile', 'bluetooth', 'focusQuiet', 'language',
-                'weatherEnabled', 'weatherCity', 'weatherLocation', 'weatherRank'))
+                'weatherEnabled', 'weatherCity', 'weatherLocation', 'weatherRank', 'weatherRain',
+                'weatherRainThreshold', 'weatherAir'))
                 this._desktop?.configure(settings);
             this._privacy();
             if (changed('connector', 'followMode', 'layout', 'privacy', 'banners', 'blockApps', 'sharePrivacy', 'history'))

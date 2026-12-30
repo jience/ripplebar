@@ -2,6 +2,7 @@
 import Gio from 'gi://Gio';
 import {mountCityChoices} from '../extension/cities.js';
 import {searchCities, selectedCity} from '../extension/weather.js';
+import {nextWeatherCity, weatherPlaces} from '../extension/config.js';
 
 function check(ok, label) {
     if (!ok)
@@ -28,6 +29,8 @@ class Row {
     events = new Map();
     children = [];
     add(row) {this.children.push(row);}
+    append(row) {this.add(row);}
+    index() {}
     connect(signal, handler) {this.events.set(signal, handler);}
     emit(signal) {return this.events.get(signal)?.();}
     set model(entries) {this.entries = entries; this.selected = 0;}
@@ -40,7 +43,7 @@ let translate, rejectSave = false;
 const searches = [], bindings = [], toasts = [];
 const selector = mountCityChoices({
     group, city, online, rank, window, bindings,
-    Adw: {ComboRow: Row}, Gtk: {Button: Row, Align: {}, StringList: {new: labels => labels}},
+    Adw: {ComboRow: Row}, Gtk: {Button: Row, Box: Row, Align: {}, StringList: {new: labels => labels}},
     t: key => config.language + key, localize(fn) { translate = fn; fn(); },
     toast: key => toasts.push(key), settings: () => config,
     save(changes) {
@@ -52,7 +55,7 @@ const selector = mountCityChoices({
         searches.push({name, language, cancel, resolve, reject});
     }),
 });
-const [choices, button] = group.children;
+const [choices, button, saved, actions] = group.children;
 function type(text) {
     city.text = text;
     city.emit('notify::text');
@@ -108,6 +111,17 @@ const single = button.emit('clicked');
 searches.at(-1).resolve([{name: 'Riga', country: 'Latvia', latitude: 56.95, longitude: 24.1}]);
 await single;
 check(selectedCity(config).name === 'Riga', 'a unique result can be applied directly');
+check(saved.visible && saved.entries.length === 3 && saved.selected === 1 &&
+    saved.entries[2].includes('Texas'), 'save confirmed cities with region labels');
+const [remove, clear] = actions.children;
+const count = searches.length;
+saved.selected = 2;
+saved.emit('notify::selected');
+check(city.text === 'Paris' && selectedCity(config).admin1 === 'Texas' && searches.length === count,
+    'switching to a saved match skips geocoding');
+selector.external({...config,...nextWeatherCity(config)});
+check(selectedCity(config).name === 'Riga' && saved.selected === 1 && city.text === 'Riga',
+    'in-panel rotation updates preferences');
 type('Test');
 const hidden = city.emit('apply');
 config.weatherRank = 0;
@@ -134,6 +148,7 @@ rejectSave = false;
 type('');
 await city.emit('apply');
 check(!config.weatherLocation && !config.weatherCity, 'clearing the city restores GNOME Weather');
+check(saved.selected === 0 && saved.visible && !remove.sensitive, 'GNOME fallback keeps saved choices');
 enable(true);
 config.sharePrivacy = true;
 for (const state of [{ready:true, reason:'sharing'}, {ready:true, reason:'locked'}, null,
@@ -156,6 +171,28 @@ check(searches.at(-1).cancel.is_cancelled(), 'changing share privacy cancels an 
 searches.at(-1).resolve(results);
 await sharingLookup;
 selector.session({ready:true, reason:'ready'});
+for (let i = 0; i < 6; i++) {
+    type('City ' + i);
+    const task = city.emit('apply');
+    searches.at(-1).resolve([{name: city.text, latitude: 31, longitude: 110 + i}]);
+    await task;
+}
+check(saved.entries.length === 6 && !saved.entries.includes('City 0') && saved.entries.includes('City 5'),
+    'keep only the five most recently confirmed cities');
+type('City 4');
+const duplicate = button.emit('clicked');
+searches.at(-1).resolve([{name: 'City 4', latitude: 31, longitude: 114}]);
+await duplicate;
+check(weatherPlaces(config).places.filter(p => p.name === 'City 4').length === 1 &&
+    saved.entries[1] === 'City 4', 're-confirming a city moves it to the front');
+remove.emit('clicked');
+check(!config.weatherCities.includes('City 4') && selectedCity(config).name === 'City 5',
+    'removing the active city selects the next one');
+clear.emit('clicked');
+check(config.weatherCities, 'the first click asks for confirmation');
+clear.emit('clicked');
+check(!config.weatherCities && !config.weatherCity && !config.weatherLocation && !saved.visible && !actions.visible,
+    'clear history and active location atomically');
 type('City');
 const closing = city.emit('apply');
 window.emit('close-request');

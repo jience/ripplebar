@@ -100,7 +100,10 @@ export class Desktop {
         this.send = send;
         this.allowed = allowed;
         this.env = env;
-        this.weather = new Weather(send);
+        this.weather = new Weather(send, {
+            canAlert: () => !this.dead && !this.paused && !this.panel && this.allowed() &&
+                this.env.canShowRain?.() && this.env.canAlert(),
+        });
         // Wait for the initial lock and screen-sharing state before any request.
         this.weather.pause(true);
         this.clips = new Map();
@@ -564,6 +567,8 @@ export class Desktop {
             return;
         if (kind === 'weather-refresh')
             return this.weather.refresh();
+        if (kind === 'rain-accepted')
+            return this.weather.acknowledgeRain(arg);
         if (kind === 'weather-source')
             return this.env.open('https://open-meteo.com/');
         if (kind === 'launcher-order')

@@ -86,10 +86,11 @@ fn edge_prefers_summaries_and_cancel_respects_clock_and_pins() {
     for (idle, panel) in [
         (Mode::Hidden, Panel::Files),
         (Mode::Live(Panel::Weather), Panel::Weather),
+        (Mode::Live(Panel::Dashboard), Panel::Dashboard),
         (Mode::AiSummary, Panel::Usage),
         (Mode::Summary, Panel::Monitor),
     ] {
-        ui.live = (panel == Panel::Weather).then_some(Panel::Weather);
+        ui.live = matches!(idle, Mode::Live(_)).then_some(panel);
         ui.ai_summary = panel == Panel::Usage;
         ui.prefs.idle_monitor = panel == Panel::Monitor;
         assert_eq!(set(&mut ui, &t, 0.), idle);

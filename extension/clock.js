@@ -277,7 +277,7 @@ export class Clock {
             return Clutter.EVENT_PROPAGATE;
         const mediaAction = overSlot(this._left) ? 'raise' : 'toggle';
         const action = {wechat: 'open', dingtalk: 'open', files: 'files', summary: 'monitor', focus: 'focus',
-            music: mediaAction, paused: mediaAction, weather: 'weather'}[this._kind || this._heldKind];
+            music: mediaAction, paused: mediaAction, weather: 'weather', dashboard: 'dashboard'}[this._kind || this._heldKind];
         return action ? command(action) : Clutter.EVENT_PROPAGATE;
     }
 
@@ -415,7 +415,7 @@ export class Clock {
         // the unread indicator appears or the seconds change.
         for (const slot of [this._left, this._right]) {
             slot.get_child()?.destroy();
-            slot.width = kind === 'summary' ? 72 : ['focus', 'weather'].includes(kind) ? 54 : 26;
+            slot.width = kind === 'dashboard' ? 80 : kind === 'summary' ? 72 : ['focus', 'weather'].includes(kind) ? 54 : 26;
             slot.visible = this._inline;
         }
         if (!this._kind)
@@ -439,6 +439,10 @@ export class Clock {
             const [sky, temperature] = value.split('|');
             left = icon('weather-' + sky + '-symbolic');
             right = text(temperature, temperature.startsWith('~') ? '#ffac71' : '#80dbff');
+        } else if (kind === 'dashboard') {
+            const [first, second] = value.split('|');
+            left = text(first, '#8dece0');
+            right = second ? text(second, '#b9c8ff') : icon('view-grid-symbolic');
         } else if (kind === 'summary') {
             const [cpu, ram] = value.split('|');
             left = text('CPU ' + cpu, '#80dbff');

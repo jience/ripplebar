@@ -11,7 +11,7 @@ fn tint(p: Panel) -> Rgb {
     match p {
         Panel::Files | Panel::Clipboard => AQUA,
         Panel::Focus | Panel::Music => AMBER,
-        Panel::Devices | Panel::Transfers => MINT,
+        Panel::Devices | Panel::Transfers | Panel::Dashboard => MINT,
         Panel::Inbox => (0.41, 0.71, 1.),
         Panel::Weather => weather::SKY,
         _ => LILAC,
@@ -39,7 +39,7 @@ impl Canvas {
             cairo_stroke(self.0);
         }
     }
-    fn symbol(&self, p: Panel, x: f64, y: f64) {
+    pub(super) fn symbol(&self, p: Panel, x: f64, y: f64) {
         let cr = self.0;
         unsafe {
             cairo_save(cr);
@@ -48,6 +48,11 @@ impl Canvas {
             cairo_set_line_cap(cr, 1);
             cairo_set_line_width(cr, 1.45);
             match p {
+                Panel::Dashboard => {
+                    self.fill_box(-7., -6.5, 6., 13., 2.);
+                    self.fill_box(1., -6.5, 6., 5.5, 1.6);
+                    self.fill_box(1., 1., 6., 5.5, 1.6);
+                }
                 Panel::Files => {
                     self.stroke(&[
                         (-7., 5.),
@@ -356,7 +361,7 @@ impl View<'_> {
                             };
                         }
                     }
-                } else if i > 1 && p != Panel::Focus {
+                } else if i > 1 && !matches!(p, Panel::Focus | Panel::Weather) {
                     enabled = h.feed(p).is_some_and(|f| {
                         if i == 2 {
                             f.page != 0
@@ -618,6 +623,10 @@ impl View<'_> {
     pub(super) fn live(&self, c: &Canvas, p: Panel) {
         let h = &self.tools.hub;
         let is_toast = matches!(self.mode, Mode::Toast(_));
+        if p == Panel::Dashboard && !is_toast {
+            self.dashboard_compact(c);
+            return;
+        }
         if p == Panel::Weather && !is_toast {
             self.weather_compact(c);
             return;

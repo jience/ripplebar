@@ -232,7 +232,8 @@ impl Hub {
         if !duet {
             return solo;
         }
-        let focus = self.focus.started;
+        // The dashboard controls its own timer visibility, even when hidden by the user.
+        let focus = self.focus.started && mode != Mode::Panel(Panel::Dashboard);
         match mode {
             Mode::Compact if focus && music => Layout::Pair(Pair::Mini),
             Mode::Expanded if focus && music => Layout::Pair(Pair::Player),

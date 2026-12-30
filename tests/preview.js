@@ -18,8 +18,10 @@ function render(scene, theme, scale, tint, radius = 28, ...extra) {
     return bytes;
 }
 
+const scenes = ['player','compact','inline','focus','duet','notice','spectrum','launcher','more',
+    'weather','weather-hourly','weather-details','dashboard','dashboard-next','dashboard-summary'];
 for (const theme of Object.keys(choices.theme)) {
-    for (const scene of ['player','compact','inline','focus','duet','notice','spectrum','launcher','weather']) {
+    for (const scene of scenes) {
         if (!render(scene, theme, 1.25, 'art'))
             throw new Error('Missing preview for ' + theme + '/' + scene);
     }
@@ -78,6 +80,21 @@ if (!player('spectrum', 'adaptive', 'off').equal(player('spectrum', 'adaptive', 
 const weather = unit => render('weather', 'adaptive', 1.25, 'art', 28, 'mist', 'bars', 'off', unit);
 if (weather('c').equal(weather('f')))
     throw new Error('Weather preview ignored the selected temperature unit');
+const dashboard = (...args) => render('dashboard','adaptive',1.25,'art',28,'mist','bars','off','c',...args);
+const monitorOnly = dashboard('on','0','0','0','0','0','0','7');
+const monitorWeather = dashboard('on','1','0','0','0','0','0','7');
+const empty = dashboard('on','0','0','0','0','0','0','0');
+if (empty.equal(monitorOnly) || monitorOnly.equal(monitorWeather) || empty.equal(monitorWeather))
+    throw new Error('Dashboard should adapt to zero, one or two available cards');
+if (!dashboard().equal(dashboard('on','1','2','3','4','5','6','7')) ||
+    dashboard().equal(dashboard('off')) ||
+    dashboard('off').equal(dashboard('off','0','1','2','3','4','5','6')))
+    throw new Error('Dashboard preview ignored the saved order, priority or hidden widgets');
+for (const group of [['weather','weather-hourly','weather-details'],['dashboard','dashboard-next','dashboard-summary']]) {
+    const pages=group.map(scene=>render(scene,'adaptive',1.25,'art'));
+    if (pages.some((page,i)=>pages.slice(i+1).some(other=>page.equal(other))))
+        throw new Error('Duplicate pages in ' + group);
+}
 const normal = render('player', 'adaptive', 1.25, 'art');
 for (const other of [render('player','adaptive',1.25,'#55aaff'),
     render('player','adaptive',1.6,'art'), render('player','adaptive',1.25,'art',10)]) {
@@ -91,4 +108,4 @@ for (const language of ['en','zh-TW','ja','ko']) {
     if (t('实时预览') === '实时预览' || t('五小时额度') === '五小时额度')
         throw new Error('Missing translations for ' + language);
 }
-print('All 54 native preview combinations, dual-island spectrum settings, accent, size and radius passed');
+print(`All ${scenes.length * Object.keys(choices.theme).length} native previews, dashboard, weather, spectrum, accent, size and radius passed`);
