@@ -243,6 +243,13 @@ config._applyConfig({...base,scale:1.4});
 assert.deepEqual([repositions,packets,desktopChanges],[1,2,1]);
 config._applyConfig({...base,scale:1.4,privacy:true,calendar:true});
 assert.deepEqual([repositions,packets,desktopChanges],[2,3,2]);
+const weatherSettings={...base,scale:1.4,privacy:true,calendar:true,weatherEnabled:true,weatherRank:12};
+config._applyConfig(weatherSettings);
+config._applyConfig({...weatherSettings,weatherCity:'Tokyo'});
+config._applyConfig({...weatherSettings,weatherCity:'Tokyo',weatherUnit:'f'});
+assert.equal(desktopChanges,4,'weather and city changes reconfigure the source, local units do not');
+config._applyConfig({...weatherSettings,weatherCity:'Tokyo',weatherRank:0});
+assert.equal(desktopChanges,5,'a hidden weather panel stops updates');
 console.log('Visual-only settings preserve desktop state and identical packets are skipped');
 
 const follower=new mod.namespace.default();

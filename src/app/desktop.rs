@@ -126,6 +126,10 @@ impl App {
             }
         }
         h.calendar = flag("calendar");
+        h.weather.configure(
+            flag("weatherEnabled") && h.tabs.contains(&Panel::Weather),
+            opt("weatherUnit") == "f",
+        );
         h.agenda_lead = num("eventMinutes", 5.).clamp(1., 60.) as u64 * 60;
         h.progress = flag("progress");
         h.remaining = flag("aiRemaining");
@@ -211,6 +215,11 @@ impl App {
                     .nth(i)
                     .map(|j| usage::NAMES[j].to_owned()),
                 Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
+                Panel::Weather => Some(format!(
+                    "{} · {}",
+                    h.weather.summary(),
+                    h.labels(p)[i.min(1)]
+                )),
                 Panel::Launcher => self.tools.launcher.entries.get(i).map(|e| e.name.clone()),
                 _ => h.row(p, i).map(|r| r.title.clone()),
             }
@@ -363,6 +372,7 @@ impl App {
             .visible()
             .any(|i| self.tools.usage.valid(i).is_some());
         let agenda = h.calendar && h.agenda.entries.iter().any(|e| e.at >= h.at);
+        let weather = !h.sharing && h.weather.report.is_some();
         let pending = h.progress
             && h.transfers
                 .entries
@@ -371,11 +381,13 @@ impl App {
         let selected = match h.idle.as_str() {
             "focus" => h.focus.started.then_some(Panel::Focus),
             "agenda" => agenda.then_some(Panel::Agenda),
+            "weather" => weather.then_some(Panel::Weather),
             "transfers" => pending.then_some(Panel::Transfers),
             "mix" => {
                 let active = [
                     (Panel::Focus, h.focus.started),
                     (Panel::Agenda, agenda),
+                    (Panel::Weather, weather),
                     (Panel::Transfers, pending),
                     (Panel::Monitor, true),
                     (Panel::Usage, has_ai),
@@ -455,7 +467,9 @@ impl App {
             .entries
             .retain(|e| at.saturating_sub(e.at) < h.history_age);
         h.page(Panel::Inbox, 0);
-        let mut redraw = matches!(self.ui.motion.shape.layout, Layout::Pair(_))
+        let mut redraw = h.weather.expire(at)
+            || (at % 60 == 0 && self.mode == Mode::Panel(Panel::Weather))
+            || matches!(self.ui.motion.shape.layout, Layout::Pair(_))
             || matches!(self.mode, Mode::Expanded | Mode::Compact)
                 && self.ui.motion.shape.h > 0.
                 && (!self.animate || !self.ui.prefs.animate || h.style.lite)
@@ -538,6 +552,7 @@ impl App {
         let at = usage::now();
         let h = &mut self.tools.hub;
         match kind {
+            "weather" if !h.sharing => h.weather.update(id, data, at),
             "audio-suspended" => {
                 self.audio_blocked = id == "1";
                 if self.audio_blocked {

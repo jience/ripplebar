@@ -58,6 +58,7 @@ jobs:
           gjs -m tests/config.js
           gjs -m tests/preferences.js
           gjs -m tests/desktop.js
+          gjs -m tests/weather.js
           python3 tests/usage.py
           /usr/bin/python3 tests/release.py
           node --experimental-vm-modules tests/clock.mjs

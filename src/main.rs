@@ -16,6 +16,7 @@ mod tests;
 mod tools;
 mod transfer;
 mod usage;
+mod weather;
 
 use std::{env, path::Path, process::ExitCode};
 
@@ -48,7 +49,8 @@ fn run() -> Result<(), String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--files" | "--monitor" | "--ai" | "--focus" | "--clipboard" | "--inbox"
-            | "--agenda" | "--transfers" | "--devices" | "--music" | "--launcher" | "--close" => {
+            | "--agenda" | "--transfers" | "--devices" | "--music" | "--launcher" | "--weather"
+            | "--close" => {
                 if opts.tool.is_some() {
                     return Err("Choose one panel".into());
                 }
@@ -64,6 +66,7 @@ fn run() -> Result<(), String> {
                     "--transfers" => c"transfers",
                     "--music" => c"music",
                     "--launcher" => c"launcher",
+                    "--weather" => c"weather",
                     _ => c"close",
                 });
             }
@@ -100,7 +103,7 @@ fn run() -> Result<(), String> {
                     env!("CARGO_PKG_VERSION")
                 );
                 println!(
-                    "  island --focus | --clipboard | --inbox | --agenda | --devices | --transfers | --music | --launcher"
+                    "  island --focus | --clipboard | --inbox | --agenda | --devices | --transfers | --music | --launcher | --weather"
                 );
                 return Ok(());
             }

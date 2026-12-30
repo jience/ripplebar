@@ -21,6 +21,7 @@ pub enum Panel {
     Transfers,
     Music,
     Launcher,
+    Weather,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

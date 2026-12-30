@@ -18,7 +18,7 @@ function render(scene, theme, scale, tint, radius = 28, ...extra) {
 }
 
 for (const theme of Object.keys(choices.theme)) {
-    for (const scene of ['player','compact','inline','focus','duet','notice','spectrum','launcher']) {
+    for (const scene of ['player','compact','inline','focus','duet','notice','spectrum','launcher','weather']) {
         if (!render(scene, theme, 1.25, 'art'))
             throw new Error('Missing preview for ' + theme + '/' + scene);
     }
@@ -45,6 +45,9 @@ for (const style of ['wave', 'orbit']) {
 if (!player('spectrum', 'adaptive', 'off').equal(player('spectrum', 'adaptive', 'on')))
     throw new Error('Explicit spectrum preview must be independent of the playback setting');
 
+const weather = unit => render('weather', 'adaptive', 1.25, 'art', 28, 'mist', 'bars', 'off', unit);
+if (weather('c').equal(weather('f')))
+    throw new Error('Weather preview ignored the selected temperature unit');
 const normal = render('player', 'adaptive', 1.25, 'art');
 for (const other of [render('player','adaptive',1.25,'#55aaff'),
     render('player','adaptive',1.6,'art'), render('player','adaptive',1.25,'art',10)]) {
@@ -58,4 +61,4 @@ for (const language of ['en','zh-TW','ja','ko']) {
     if (t('实时预览') === '实时预览' || t('五小时额度') === '五小时额度')
         throw new Error('Missing translations for ' + language);
 }
-print('All 48 native preview combinations, dual-island spectrum settings, accent, size and radius passed');
+print('All 54 native preview combinations, dual-island spectrum settings, accent, size and radius passed');

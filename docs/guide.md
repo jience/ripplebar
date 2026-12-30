@@ -152,12 +152,21 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 | `island --inbox` | Enable under Alerts. Keeps up to 30 alerts for 30 minutes by default. Same-title previews group for a minute. Identical previews within 10 seconds count once. Counts refer to alerts received. |
 | `island --music` | Select a player or click it again to use automatic selection. Star a title and artist locally. Click the waveform in the expanded player to open this page. Use the wheel over the player for volume. Shuffle, repeat and volume require player support. Optional lyrics use your own files in `~/.config/island/lyrics/<track title>.lrc`. |
 | `island --agenda` | Set a 15-minute reminder or enable a local .ics file using an absolute path. Single events for today and tasks appear here. Click to open a supplied HTTPS meeting link or the system calendar. Task completion is session-only. Recurrences are not expanded. |
+| `island --weather` | Open **More → Weather** for the current temperature, feels-like temperature, humidity, wind and three days of highs, lows and peak precipitation probability. |
 | `island --devices` | Choose a system audio output. Enable Bluetooth status for connected devices, reported battery levels and low battery alerts. The × button disconnects a Bluetooth device. |
 | `island --transfers` | Enable launcher progress, .part and .crdownload changes in Downloads, and BlueZ OBEX transfers. Unknown sizes show available data only. Coverage depends on each application. The folder button opens Downloads. |
 
 **Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes a reference, Ctrl+C copies selected paths and Ctrl+Z undoes removal. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
 
 **Privacy** Clipboard, history, screenshot collection, calendar, Bluetooth and transfer monitoring default to off. Use a dedicated screenshot directory because newly created images there can enter the shelf. Clipboard and alert history are memory-only and clear on lock. When Shell reports a new sharing session, the default privacy setting clears both and hides island notification details. Check GNOME’s own banner settings before sharing. Sensitive-format and password manager filters cannot identify every secret. Exclude apps or turn off capture when needed. Pins, favorite titles, focus totals and optional panel memory use the island directory under XDG_STATE_HOME (normally `~/.local/state/island/`). Uninstall retains user data.
+
+### Weather
+
+1. Under **Settings → Features → Weather**, enter a city and press Enter or click Apply. Add a country to narrow the search, e.g. `Paris, France`. Leave it blank to use the first saved city in GNOME Weather. Choose Celsius or Fahrenheit and turn on **Enable online weather**.
+2. Choose **Appearance → Idle display → Weather**. Inline mode shows the sky icon and temperature on either side of the clock. Stacked mode shows the city and conditions below it. Hover over the clock for the forecast. Music and notifications take priority.
+3. Weather updates every 30 minutes. You can also click **Refresh** once every 30 seconds. If a request fails, the panel marks cached data and the inline temperature starts with `~`. Forecasts stay in memory for up to six hours.
+
+Weather is off by default. Manual city searches use [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). Forecast requests use city coordinates rounded to two decimal places. RippleBar never requests device location. Requests pause while locked, during privacy-protected screen sharing or when the weather navigation rank is zero. Weather data comes from [Open-Meteo](https://open-meteo.com/). Its free API is [for non-commercial use only](https://open-meteo.com/en/terms). Online weather requires `gir1.2-soup-3.0`. Reading GNOME's saved city also requires `gir1.2-gweather-4.0`.
 
 ## AI usage
 
@@ -258,6 +267,7 @@ G_DEBUG=fatal-warnings cargo test --locked --offline
 gjs -m tests/banners.js
 gjs -m tests/system.js
 gjs -m tests/config.js
+gjs -m tests/weather.js
 node --experimental-vm-modules tests/clock.mjs
 bash scripts/package.sh
 ```

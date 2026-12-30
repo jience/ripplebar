@@ -100,6 +100,11 @@ impl App {
                 self.panel(None);
                 bus::desktop(self.conn, "calendar", "");
             }
+            (Panel::Weather, Action::Button(0)) if h.weather.needs_setup() => {
+                bus::send(self.conn, c"Preferences", 0);
+            }
+            (Panel::Weather, Action::Button(0)) => bus::desktop(self.conn, "weather-refresh", ""),
+            (Panel::Weather, Action::Button(1)) => bus::desktop(self.conn, "weather-source", ""),
             (Panel::Transfers, Action::Button(0)) => bus::desktop(self.conn, "downloads", ""),
             (Panel::Transfers, Action::Button(1)) => {
                 h.transfers.entries.retain(|e| e.progress != Some(1.));
@@ -229,6 +234,7 @@ impl App {
         let index = self.tools.shelf.page * 4 + i;
         let count = match p {
             Panel::Files | Panel::Focus => 4,
+            Panel::Weather => h.action_count(p),
             Panel::Usage => self.tools.usage.visible().count().max(1),
             Panel::Launcher => self.tools.launcher.entries.len().max(1),
             _ => 3,
@@ -297,7 +303,7 @@ impl App {
             0xff0d | 0xff8d => {
                 let action = match p {
                     Panel::Files => Action::Tile(index),
-                    Panel::Focus => Action::Button(i),
+                    Panel::Focus | Panel::Weather => Action::Button(i),
                     Panel::Launcher => Action::Launch(i),
                     Panel::Usage => self
                         .tools

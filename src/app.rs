@@ -198,6 +198,9 @@ impl App {
             "inbox" => self.panel(Some(Panel::Inbox)),
             "monitor" => self.panel(Some(Panel::Monitor)),
             "focus" => self.panel(Some(Panel::Focus)),
+            "weather" if self.tools.hub.weather.report.is_some() => {
+                self.panel(Some(Panel::Weather))
+            }
             "open" => {
                 if let Some(client) = self.ui.chat_badge {
                     self.clear_light(client);
@@ -239,6 +242,10 @@ impl App {
                 Mode::Live(Panel::Focus) => {
                     ("focus", crate::hub::clock(self.tools.hub.focus.seconds))
                 }
+                Mode::Live(Panel::Weather) => (
+                    "weather",
+                    self.tools.hub.weather.compact().unwrap_or_default(),
+                ),
                 Mode::Hidden | Mode::Summary
                     if !self.tools.shelf.paths.is_empty() && self.tools.hub.idle != "hidden" =>
                 {

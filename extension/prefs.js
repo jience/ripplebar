@@ -112,12 +112,18 @@ export default class IslandPreferences extends ExtensionPreferences {
             applyRows.set(key, v => { row.text = v; });
             localize(() => { row.title = t(title); });
             row.connect('apply', () => {
-                if (key === 'accentColor' && !/^#[a-f0-9]{6}$/i.test(row.text.trim())) {
+                const value = row.text.trim();
+                if (key === 'accentColor' && !/^#[a-f0-9]{6}$/i.test(value)) {
                     row.text = initial[key];
                     toast('请输入 #RRGGBB 格式的颜色');
                     return;
                 }
-                commit(key, row.text.trim());
+                if (key === 'weatherCity' && ([...value].length > 80 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))) {
+                    row.text = initial[key];
+                    toast('城市名最多 80 个字符，请勿包含控制字符');
+                    return;
+                }
+                commit(key, value);
             });
             bindings.push(() => { row.text = defaults[key]; });
             g.add(row);
@@ -528,6 +534,11 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(desktop, 'calendar', '读取本地日历');
         entry(desktop, 'calendarFile', '日历文件（.ics 绝对路径）');
         spin(desktop, 'eventMinutes', '提前提醒（分钟）', 1, 60, 1);
+        const weather = fold(features, '天气', '每 30 分钟更新。城市留空时使用 GNOME 天气中保存的首个城市，不自动定位。');
+        entry(weather, 'weatherCity', '城市（可加逗号和国家名）');
+        choose(weather, 'weatherUnit', '温度单位');
+        toggle(weather, 'weatherEnabled', '开启在线天气',
+            '向 Open-Meteo 发送城市名或城市坐标。免费接口仅供非商业使用。');
         const launcher = fold(features, '快捷启动器', '最多选择六个应用。留空使用 GNOME 收藏夹，打开启动器后可拖动排序。');
         const applications = Gio.AppInfo.get_all()
             .filter(app => app.should_show() && app.get_id()?.length <= 255 &&

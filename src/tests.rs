@@ -2,6 +2,33 @@ use crate::model::*;
 use crate::tools::{Action, Panel};
 
 #[test]
+fn weather_folds_into_the_clock_and_yields_to_playback() {
+    let mut ui = active();
+    ui.live = Some(Panel::Weather);
+    ui.prefs.inline = true;
+    assert_eq!(ui.update(0., false).0, Mode::Compact);
+    ui.players.remove("demo");
+    assert_eq!(ui.update(1., false).0, Mode::Live(Panel::Weather));
+    assert_eq!(ui.motion.shape.h, 0.);
+    ui.prefs.inline = false;
+    assert_eq!(ui.update(2., false).0, Mode::Live(Panel::Weather));
+    assert_eq!(ui.motion.shape.h, 42.);
+    ui.clock_hover(true, 0., 2.5, false);
+    assert_eq!(ui.update(2.6, false).0, Mode::Panel(Panel::Weather));
+    let tools = crate::tools::Tools::default();
+    assert_eq!(
+        tools.hit(Panel::Weather, 125., 193.),
+        Some(Action::Button(0))
+    );
+    assert_eq!(
+        tools.hit(Panel::Weather, 365., 193.),
+        Some(Action::Button(1))
+    );
+    ui.allowed = false;
+    assert_eq!(ui.update(3., false).0, Mode::Hidden);
+}
+
+#[test]
 fn one_row_has_no_second_hit_area_and_stacked_keeps_the_title() {
     let mut ui = active();
     ui.prefs.inline = true;
@@ -154,7 +181,7 @@ fn usage_tabs_details_and_preemption() {
     assert_eq!(t.hit(Panel::Files, 285., 20.), Some(Action::More));
     t.hub.toggle_more(Panel::Files);
     assert_eq!(
-        t.hit(Panel::Files, 100., 147.),
+        t.hit(Panel::Files, 100., 126.),
         Some(Action::Select(Panel::Usage))
     );
     t.hub.more_cursor = None;

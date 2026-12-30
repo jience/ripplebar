@@ -94,6 +94,34 @@ try {
 }
 print('Calendar, privacy defaults, clipboard TTL, pinning and cancellation passed');
 
+// The desktop owner must publish privacy state before an opt-in request can start.
+const forecasts = [], links = [];
+const weatherDesk = new Desktop((kind, state) => {
+    if (kind === 'weather')
+        forecasts.push(state);
+}, () => true, {open: url => links.push(url)});
+let calls = 0;
+weatherDesk.weather.get = async () => { calls++; return {results: []}; };
+try {
+    weatherDesk.configure({...defaults, weatherEnabled: true, weatherCity: 'Example'});
+    weatherDesk.command('weather-refresh', '');
+    check(!calls, 'no weather request before initial session state');
+    weatherDesk.pause(false);
+    check(calls === 1 && forecasts.at(-1) === 'loading', 'start weather after initial unlock');
+    weatherDesk.pause(true);
+    weatherDesk.command('weather-source', 'https://example.org/');
+    check(!links.length && forecasts.at(-1) === 'off', 'no weather actions while locked');
+    weatherDesk.pause(false);
+    weatherDesk.command('weather-source', 'https://example.org/');
+    check(links[0] === 'https://open-meteo.com/', 'fixed weather attribution link');
+    weatherDesk.configure(defaults);
+    weatherDesk.command('weather-refresh', '');
+    check(calls === 2 && !weatherDesk.weather.pending, 'disabled weather cancels and ignores refresh');
+} finally {
+    weatherDesk.destroy();
+}
+print('Weather startup, session privacy and button routing passed');
+
 // Shell favorites and applications are isolated from the user's desktop.
 const listeners = new Map();
 function source(signal) {

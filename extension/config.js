@@ -11,13 +11,14 @@ export const lookKeys = ['theme', 'lightTheme', 'followSystem', 'colorMode', 'ac
     'magnet', 'liquidTone', 'liquidBlur', 'spectrumStyle'];
 export const modules = {files: '文件暂存', focus: '专注计时', inbox: '最近提醒', music: '音乐播放',
     agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输',
-    launcher: '快捷启动器'};
+    launcher: '快捷启动器', weather: '天气'};
 
 export const defaults = Object.freeze({
     theme: 'adaptive', duet: true, idle: 'auto', home: 'files', lightMotion: false, motionSpeed: 1, spinCover: false,
     workMinutes: 25, breakMinutes: 5, focusQuiet: false, focusSound: false,
     clipboard: false, clipMinutes: 15, clipExclude: '', screenshots: false, screenshotDir: '', dragWake: true,
     calendar: false, calendarFile: '', history: false, blockApps: '', historyMinutes: 30,
+    weatherEnabled: false, weatherCity: '', weatherUnit: 'c',
     sharePrivacy: true, eventMinutes: 5, progress: false, bluetooth: false, lyrics: false,
     shortcutKey: '<Super><Shift>i', aiHideEmpty: true, aiRemaining: false, noticeSeconds: 10,
     ...Object.fromEntries(Object.keys(modules).map((name, i) => [name + 'Rank', i + 1])),
@@ -45,7 +46,8 @@ export const choices = {
     spectrumStyle: {bars: '渐变柱状', wave: '波浪', orbit: '环形'},
     colorMode: {art: '专辑封面取色', theme: '主题原色', custom: '自定义'},
     idle: {auto: '自动', hidden: '完全隐藏', monitor: '系统监控', ai: 'AI 用量', focus: '专注计时',
-        agenda: '日程', transfers: '传输', mix: '轮播已启用的摘要'},
+        agenda: '日程', transfers: '传输', weather: '天气', mix: '轮播已启用的摘要'},
+    weatherUnit: {c: '摄氏度（°C）', f: '华氏度（°F）'},
     home: {last: '上次打开的面板', ...modules},
     shortcutKey: {'<Super><Shift>i': 'Super + Shift + I', '<Super><Shift>u': 'Super + Shift + U',
         '<Control><Alt>i': 'Ctrl + Alt + I'},
@@ -249,6 +251,7 @@ export function packet(settings, integrated = true) {
         theme: new GLib.Variant('s', settings.theme),
         liquidTone: new GLib.Variant('s', settings.liquidTone),
         spectrumStyle: new GLib.Variant('s', settings.spectrumStyle),
+        weatherUnit: new GLib.Variant('s', settings.weatherUnit),
         accent: new GLib.Variant('s', accent(settings)),
         idle: new GLib.Variant('s', settings.idle),
         home: new GLib.Variant('s', settings.home),

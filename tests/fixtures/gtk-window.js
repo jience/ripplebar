@@ -17,9 +17,15 @@ const language = [...walk(window)].find(w => w instanceof Adw.ComboRow && w.titl
 if (!language)
     throw new Error('Language selector missing');
 const rows = [...walk(window)];
-const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 11);
-if (order.length !== 11)
-    throw new Error('Expected eleven navigation rows');
+const order = rows.filter(w => w instanceof Adw.SpinRow && w.adjustment.upper === 12);
+if (order.length !== 12 || !order.some(w => w.title === 'Weather'))
+    throw new Error('Expected twelve navigation rows including weather');
+const unit = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Temperature unit');
+if (!unit || unit.selected !== 0 || loadConfig().weatherEnabled)
+    throw new Error('Weather must use Celsius and start offline');
+unit.selected = 1;
+if (loadConfig().weatherUnit !== 'f')
+    throw new Error('Weather unit did not persist');
 const picture = rows.find(w => w instanceof Gtk.Picture && w.name === 'island-preview');
 const apps = rows.filter(w => w instanceof Adw.ComboRow && /^App [1-6]$/.test(w.title));
 if (apps.length !== 6 || !apps.every(w => w.enable_search))

@@ -102,14 +102,38 @@ try {
     check(loadConfig(path).launcherApps==='B.desktop,A.desktop','launcher selection swaps duplicates');
     slots[6].signals.get('clicked')();
     check(loadConfig(path).launcherApps==='', 'restore shell favorites');
-    check(order.length === 11 && order.every((r,i) => r.title === Object.values(modules)[i]), 'all navigation rows including launcher');
+    check(order.length === 12 && order.every((r,i) => r.title === Object.values(modules)[i]), 'all navigation rows including weather');
     order[7].value = 0;
     check(loadConfig(path).aiRank === 0, 'AI navigation visibility saved');
     order[7].value = 8;
     const fold = (page, i) => page.children[i].children[0].children;
+    const weather = window.children[4].children.map(g => g.children[0]).find(row => row.title === '天气');
+    const [city, unit, online] = weather.children;
+    check(!online.active && city.show_apply_button && unit.selected === 0, 'weather starts offline in Celsius');
+    city.text = '  南京, 中国  ';
+    check(loadConfig(path).weatherCity === '', 'editing the city does not submit incomplete searches');
+    city.signals.get('apply')();
+    check(loadConfig(path).weatherCity === '南京, 中国' && !loadConfig(path).weatherEnabled, 'applying a city does not opt in');
+    for (const invalid of ['a'.repeat(81), 'A\u202eB']) {
+        city.text = invalid;
+        city.signals.get('apply')();
+        check(city.text === '南京, 中国' && loadConfig(path).weatherCity === city.text, 'invalid city leaves previous value intact');
+    }
+    unit.selected = 1;
+    online.active = true;
+    const idle = fold(appearance, 1).find(row => row.title === '空闲显示');
+    idle.selected = idle.model.indexOf('天气');
+    const home = fold(controls, 0).find(row => row.title === '默认面板');
+    home.selected = home.model.indexOf('天气');
+    const savedWeather = loadConfig(path);
+    check(savedWeather.weatherEnabled && savedWeather.weatherUnit === 'f' &&
+        savedWeather.idle === 'weather' && savedWeather.home === 'weather', 'weather controls and navigation persist');
     const language = appearance.children[0].children[0];
     language.selected = 2;
     check(appearance.title === 'Appearance' && controls.title === 'Interaction' && alerts.title === 'Alerts', 'translated tabs');
+    check(weather.title === 'Weather' && unit.title === 'Temperature unit' && unit.selected === 1 &&
+        city.text === '南京, 中国' && online.title === 'Enable online weather' && online.subtitle.includes('Open-Meteo') &&
+        idle.model[idle.selected] === 'Weather', 'weather choices survive language changes');
     check(fold(appearance,1)[0].model[1] === 'B · Stacked', 'translated choices');
     const theme=fold(appearance,4).find(row=>row.title==='Theme');
     const duet=fold(appearance,1).find(row=>row.title==='Dual islands');
@@ -223,6 +247,8 @@ try {
         saved.displayScales['DP-2'].scale===1.55, 'language change keeps monitor sizes');
     controls.children.at(-1).children[0].signals.get('clicked')();
     check(loadConfig(path).language === 'system' && !used.sensitive && used.value === 0, 'restore defaults');
+    check(!online.active && city.text === '' && unit.selected === 0 && !loadConfig(path).weatherEnabled,
+        'restore disables weather requests and clears the city');
     check(preset.selected===1 && expanded.value===125 && compact.value===100 && scope.selected===0 &&
         !Object.keys(loadConfig(path).displayScales).length,'restore default sizes and clear overrides');
     window.signals.get('close-request')();

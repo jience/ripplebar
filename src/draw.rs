@@ -14,6 +14,7 @@ pub mod preview;
 mod spectrum;
 mod usage;
 mod vinyl;
+mod weather;
 mod workspace;
 use crate::native::*;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -811,6 +812,11 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("transfers", Mode::Panel(Panel::Transfers)),
         ("music-panel", Mode::Panel(Panel::Music)),
         ("focus-summary", Mode::Live(Panel::Focus)),
+        ("weather-off", Mode::Panel(Panel::Weather)),
+        ("weather", Mode::Panel(Panel::Weather)),
+        ("weather-summary", Mode::Live(Panel::Weather)),
+        ("duet-weather", Mode::Panel(Panel::Weather)),
+        ("weather-stale", Mode::Panel(Panel::Weather)),
         ("ai-rings", Mode::Panel(Panel::Usage)),
         ("ai-list", Mode::Panel(Panel::Usage)),
         ("duet-ai", Mode::Panel(Panel::Usage)),
@@ -837,6 +843,14 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("headphones", Mode::Indicator),
         ("charging", Mode::Indicator),
     ] {
+        if name == "weather-off" {
+            tools.hub.weather = Default::default();
+        } else if matches!(
+            mode,
+            Mode::Panel(Panel::Weather) | Mode::Live(Panel::Weather)
+        ) {
+            weather::demo(&mut tools.hub, name == "weather-stale");
+        }
         if name == "ai-rings" {
             // Explicitly synthetic. Never include the user's records in gallery renders.
             tools.usage.records = [

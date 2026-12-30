@@ -248,8 +248,9 @@ export default class Island extends Extension {
         const paused = sharing || locked;
         this._syncUsage(paused);
         if (this._desktop.paused !== paused) {
-            this._desktop.pause(paused);
+            // Resuming can immediately deliver a cached forecast.
             this._sendDesktop('sharing', sharing ? '1' : '0');
+            this._desktop.pause(paused);
         }
         if (locked)
             this._sendDesktop('lock');
@@ -388,7 +389,8 @@ export default class Island extends Extension {
             this._clock.configure(this._monitor()?.index === Main.layoutManager.primaryIndex, settings);
             this._sendConfig();
             if (changed('launcherApps', 'launcherRank', 'clipboard', 'clipExclude', 'clipMinutes', 'progress', 'screenshots', 'screenshotDir',
-                'calendar', 'calendarFile', 'bluetooth', 'focusQuiet', 'language'))
+                'calendar', 'calendarFile', 'bluetooth', 'focusQuiet', 'language',
+                'weatherEnabled', 'weatherCity', 'weatherRank'))
                 this._desktop?.configure(settings);
             this._privacy();
             if (changed('connector', 'followMode', 'layout', 'privacy', 'banners', 'blockApps', 'sharePrivacy', 'history'))

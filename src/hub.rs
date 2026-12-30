@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const TABS: [Panel; 11] = [
+pub const TABS: [Panel; 12] = [
     Panel::Files,
     Panel::Focus,
     Panel::Inbox,
@@ -24,6 +24,7 @@ pub const TABS: [Panel; 11] = [
     Panel::Devices,
     Panel::Transfers,
     Panel::Launcher,
+    Panel::Weather,
 ];
 impl Panel {
     pub fn tab_label(self) -> &'static str {
@@ -39,6 +40,7 @@ impl Panel {
             Self::Devices => "设备",
             Self::Transfers => "传输",
             Self::Launcher => "启动",
+            Self::Weather => "天气",
         })
     }
     pub fn key(self) -> &'static str {
@@ -54,6 +56,7 @@ impl Panel {
             Self::Devices => "devices",
             Self::Transfers => "transfers",
             Self::Launcher => "launcher",
+            Self::Weather => "weather",
         }
     }
     pub fn parse(key: &str) -> Option<Self> {
@@ -72,6 +75,7 @@ impl Panel {
             Self::Devices => "音频设备",
             Self::Transfers => "传输",
             Self::Launcher => "快捷启动器",
+            Self::Weather => "天气",
         })
     }
 }
@@ -358,6 +362,7 @@ pub struct Hub {
     pub reminders: crate::reminders::Reminders,
     pub devices: Feed,
     pub agenda: Feed,
+    pub weather: crate::weather::Weather,
     pub transfers: Feed,
     pub media: Feed,
     pub clip_enabled: bool,
@@ -412,6 +417,7 @@ impl Default for Hub {
             reminders: Default::default(),
             devices: Feed::default(),
             agenda: Feed::default(),
+            weather: Default::default(),
             transfers: Feed::default(),
             media: Feed::default(),
             clip_enabled: false,
@@ -480,7 +486,9 @@ impl Hub {
     }
 
     pub fn menu_items(&self, panel: Panel) -> impl Iterator<Item = (Panel, f64, f64, f64)> + '_ {
-        let pitch = if panel == Panel::Monitor { 30. } else { 41. };
+        let rows = self.overflow().len().div_ceil(2).max(4);
+        let available = if panel == Panel::Monitor { 120. } else { 165. };
+        let pitch = (available / rows as f64).floor();
         self.overflow().iter().enumerate().map(move |(i, &p)| {
             (
                 p,
@@ -597,7 +605,12 @@ impl Hub {
     pub fn action_count(&self, p: Panel) -> usize {
         if matches!(
             p,
-            Panel::Clipboard | Panel::Inbox | Panel::Agenda | Panel::Devices | Panel::Transfers
+            Panel::Clipboard
+                | Panel::Inbox
+                | Panel::Agenda
+                | Panel::Devices
+                | Panel::Transfers
+                | Panel::Weather
         ) && !self.has_pages(p)
         {
             2
@@ -626,6 +639,16 @@ impl Hub {
             Panel::Clipboard => ["搜索", "清空", "‹", "›"],
             Panel::Inbox => ["通知中心", "清空", "‹", "›"],
             Panel::Agenda => ["+15 min", "日历", "‹", "›"],
+            Panel::Weather => [
+                if self.weather.needs_setup() {
+                    "设置"
+                } else {
+                    "刷新"
+                },
+                "Open-Meteo ↗",
+                "",
+                "",
+            ],
             Panel::Devices => ["蓝牙", "声音", "‹", "›"],
             Panel::Transfers => ["下载目录", "清除完成", "‹", "›"],
             Panel::Music => ["随机", "循环", "− 🔈", "+ 🔈"],
@@ -663,6 +686,7 @@ impl Hub {
         self.inbox.entries.truncate(30);
     }
     pub fn purge(&mut self) {
+        self.weather.clear();
         self.inbox.clear();
         self.clips.clear();
         self.images.clear();

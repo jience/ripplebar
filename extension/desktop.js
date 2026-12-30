@@ -2,6 +2,7 @@
 // notification content is persisted or broadcast on the session bus.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import {Weather} from './weather.js';
 
 const now = () => Math.floor(GLib.get_real_time() / 1e6);
 const normalize = s => String(s ?? '').trim().toLowerCase().replace(/\.desktop$/, '');
@@ -99,6 +100,9 @@ export class Desktop {
         this.send = send;
         this.allowed = allowed;
         this.env = env;
+        this.weather = new Weather(send);
+        // Wait for the initial lock and screen-sharing state before any request.
+        this.weather.pause(true);
         this.clips = new Map();
         this.outputs = new Map();
         this.meetings = new Map();
@@ -128,6 +132,7 @@ export class Desktop {
     configure(settings) {
         const prev = this.settings;
         this.settings = settings;
+        this.weather.configure(settings);
         if (!prev || prev.launcherApps !== settings.launcherApps || prev.launcherRank !== settings.launcherRank)
             this.refreshLauncher();
         if (!prev || prev.clipboard !== settings.clipboard || prev.clipExclude !== settings.clipExclude) {
@@ -154,6 +159,7 @@ export class Desktop {
 
     pause(paused) {
         this.paused = paused;
+        this.weather.pause(paused);
         if (paused) {
             this.purge();
             this.generation++;
@@ -556,6 +562,10 @@ export class Desktop {
         }
         if (this.dead || !this.allowed() || this.paused)
             return;
+        if (kind === 'weather-refresh')
+            return this.weather.refresh();
+        if (kind === 'weather-source')
+            return this.env.open('https://open-meteo.com/');
         if (kind === 'launcher-order')
             return this.saveLauncherOrder(arg);
         if (kind === 'launch') {
@@ -619,6 +629,7 @@ export class Desktop {
 
     destroy() {
         this.dead = true;
+        this.weather.destroy();
         if (this.appsChanged)
             this.env.appSystem.disconnect(this.appsChanged);
         if (this.favoritesChanged)

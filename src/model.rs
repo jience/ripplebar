@@ -587,7 +587,7 @@ impl Ui {
                 Mode::Compact
                     | Mode::ChatBadge
                     | Mode::Summary
-                    | Mode::Live(crate::tools::Panel::Focus)
+                    | Mode::Live(crate::tools::Panel::Focus | crate::tools::Panel::Weather)
             )
     }
     pub fn middle_click(&self, mode: Mode, now: f64) -> Option<&Track> {

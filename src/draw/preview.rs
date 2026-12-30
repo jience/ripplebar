@@ -73,6 +73,11 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     let mode = match scene.as_str() {
         "duet" | "player" | "spectrum" => Mode::Expanded,
         "launcher" => Mode::Panel(Panel::Launcher),
+        "weather" => {
+            weather::demo(&mut tools.hub, false);
+            tools.hub.weather.fahrenheit = extra.get(3).is_some_and(|v| v == "f");
+            Mode::Panel(Panel::Weather)
+        }
         "notice" => Mode::Notice,
         "compact" | "inline" => Mode::Compact,
         "focus" => Mode::Panel(Panel::Focus),

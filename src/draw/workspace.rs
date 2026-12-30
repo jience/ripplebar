@@ -13,6 +13,7 @@ fn tint(p: Panel) -> Rgb {
         Panel::Focus | Panel::Music => AMBER,
         Panel::Devices | Panel::Transfers => MINT,
         Panel::Inbox => (0.41, 0.71, 1.),
+        Panel::Weather => weather::SKY,
         _ => LILAC,
     }
 }
@@ -99,6 +100,7 @@ impl Canvas {
                     }
                     self.pill(-3.5, 1.5, 3., 3.);
                 }
+                Panel::Weather => self.sky_icon(2, true, (0., 0.), 17.),
                 Panel::Usage | Panel::Detail(_) => {
                     for i in 0..3 {
                         let d = 4.6 + i as f64 * 1.5;
@@ -221,7 +223,7 @@ impl View<'_> {
                 x - inset / 2.,
                 21.5,
                 width - 8. - inset,
-                (if label.chars().count() > 7 { 11. } else { 13. })
+                (if label.chars().count() >= 7 { 11. } else { 13. })
                     * self.hover_scale(Hit::Tool(action)),
                 selected,
             );
@@ -326,6 +328,9 @@ impl View<'_> {
                 }
                 [Action::Pin, Action::Preview, Action::CopyPath, Action::Undo][i]
             } else {
+                if p == Panel::Weather && i == 0 {
+                    enabled = !matches!(h.weather.status, crate::weather::Status::Loading);
+                }
                 if p == Panel::Agenda && i == 0 && h.deadline > 0 {
                     label = tr("取消提醒");
                 }
@@ -359,7 +364,7 @@ impl View<'_> {
                 Action::Button(i)
             };
             let active = self.hot == Some(Hit::Tool(a))
-                || (h.keyboard && p == Panel::Focus && h.cursor == i);
+                || (h.keyboard && matches!(p, Panel::Focus | Panel::Weather) && h.cursor == i);
             let x = 82. + width * i as f64;
             let center = x + width / 2.;
             unsafe {
@@ -446,7 +451,9 @@ impl View<'_> {
         let h = &self.tools.hub;
         let f = &h.focus;
         let color = tint(p);
-        if p == Panel::Focus && self.shape.layout == Layout::Vinyl {
+        if p == Panel::Weather {
+            self.weather_panel(c);
+        } else if p == Panel::Focus && self.shape.layout == Layout::Vinyl {
             self.vinyl_focus(c);
         } else if p == Panel::Focus && self.tools.hub.style.theme == Theme::Adaptive {
             self.quiet_focus(c);
@@ -607,6 +614,10 @@ impl View<'_> {
     pub(super) fn live(&self, c: &Canvas, p: Panel) {
         let h = &self.tools.hub;
         let is_toast = matches!(self.mode, Mode::Toast(_));
+        if p == Panel::Weather && !is_toast {
+            self.weather_compact(c);
+            return;
+        }
         let x = if is_toast { 119. } else { 145. };
         c.color(tint(p), 1.);
         if is_toast && matches!(p, Panel::Transfers | Panel::Focus | Panel::Agenda) {
