@@ -12,11 +12,13 @@ cargo fmt --check
 cargo clippy --locked --offline --all-targets -- -D warnings
 G_DEBUG=fatal-warnings cargo test --locked --offline
 for file in extension/*.js; do node --check --input-type=module < "$file" || exit 1; done
-for file in tests/{banners,config,desktop,preferences,system,weather}.js; do gjs -m "$file" || exit 1; done
+for file in tests/{banners,cities,config,desktop,preferences,system,weather}.js; do gjs -m "$file" || exit 1; done
 python3 tests/usage.py
 /usr/bin/python3 tests/release.py
 node --experimental-vm-modules tests/clock.mjs
 node --experimental-vm-modules tests/extension.mjs
+node --experimental-vm-modules tests/session.mjs
+cargo test --locked --offline frame_schedule -- --nocapture
 bash scripts/package.sh
 gjs -m tests/preview.js
 bash tests/gtk-smoke.sh
@@ -26,6 +28,12 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 最后一项使用独立的临时配置和虚拟显示器，还需在真实 Wayland 会话检查定位。
 
 ## Live GNOME session / 真机测试
+
+- [ ] On first launch, follow the hint into a panel, close it, then replay it from Interaction. Check that no banner, lock screen or sharing session gets an overlay. 跟随新手提示唤出并收起面板，在交互设置中重播，确认系统横幅、锁屏及共享时引导消失。
+- [ ] Select each display on the map and compare Locate island and Test activation with the screen marker. Unplug the selected screen and check the fallback. 点击布局图中的显示器，对照定位、测试唤出与实际落屏，验证断线回退。
+- [ ] Try an occupied shortcut and switch to an available one. Search for a nested setting with Ctrl+F and Enter in all five languages. 验证快捷键冲突和更换组合，切换五种语言后用 Ctrl+F 和回车跳转到折叠的设置项。
+- [ ] Search for a city with several matches. Select a region and verify it after restarting. Test empty and partially configured AI overviews with Enter, pointer and a screen reader. 选择同名城市后重启，确认地点保持，验证 AI 空状态和部分接入时的回车、点击和读屏反馈。
+- [ ] Compare CPU, frame cadence and power on the same display with an unread indicator, reduced motion, an expanded spectrum and a hidden island. The offline frame schedule only describes redraw requests. 在同一显示器上分别测试未读、轻量动画、频谱播放和完全隐藏的 CPU、帧率与功耗。离线调度测试仅统计绘制请求。
 
 - [ ] Verify weather is off by default. Try a city name and the first saved GNOME city. Check Celsius, Fahrenheit, both clock layouts and `island --weather`. 确认天气默认关闭，测试手动输入和 GNOME 首个已保存城市、摄氏度与华氏度、两种时钟布局及命令行入口。
 - [ ] Check cached data after a failed weather refresh, recovery, city changes, lock and privacy-protected sharing. 验证断网刷新后的缓存标记、恢复联网、切换城市、锁屏和共享隐私保护。

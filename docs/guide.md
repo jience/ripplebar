@@ -110,6 +110,10 @@ The gesture ignores quick passes and drags. It pauses during fullscreen on the s
 
 Open **Settings** in the tools panel or run `gnome-extensions prefs island@local`. At the top of **Appearance**, choose System default, Simplified Chinese, Traditional Chinese, English, Japanese or Korean. Unsupported locales fall back to English. Changes apply immediately. The GNOME clock, file names, notification content and song titles keep their original language.
 
+- **Search preferences** with **Ctrl+F**. Try “spectrum”, “secondary display” or “find city”. Click a result or press Enter to go to its page and expand the section. Press Esc to clear. Search uses setting labels and preset choices, excluding values such as passwords and paths.
+- **Appearance → Placement** shows the relative positions of your displays. The outline marks the selected display and the short line marks the current island. Click a display to switch to fixed placement. **Locate island** briefly marks its position. **Test activation** highlights the target so you can try hovering. Disconnecting the selected display shows a fallback to the primary.
+- **Interaction → Panel and shortcut** shows whether the shortcut registered. If it is in use, choose another combination or turn the shortcut off and on again to retry. The introduction runs once on first use of the updated extension. Use **Replay introduction** to repeat it. Hints stay hidden during fullscreen, lock, sharing, Overview, calendar popovers and system banners.
+
 | Page | What to look for |
 | --- | --- |
 | 外观 · Appearance | Layout, hover effect, display, idle summary, size, opacity, corners, glow and animation |
@@ -181,9 +185,11 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 
 ### Weather
 
-1. Under **Settings → Features → Weather**, enter a city and press Enter or click Apply. Add a country to narrow the search, e.g. `Paris, France`. Leave it blank to use the first saved city in GNOME Weather. Choose Celsius or Fahrenheit and turn on **Enable online weather**.
+1. Under **Settings → Features → Weather**, enter a city, press Enter or click Apply, choose a temperature unit and enable online weather. Click **Find city** to search again. A unique match is selected automatically. For multiple results, select the region and country under **City matches**. Clear the city and apply to return to the first saved city in GNOME Weather.
 2. Choose **Appearance → Idle display → Weather**. Inline mode shows the sky icon and temperature on either side of the clock. Stacked mode shows the city and conditions below it. Hover over the clock for the forecast. Music and notifications take priority.
-3. Weather updates every 30 minutes. You can also click **Refresh** once every 30 seconds. If a request fails, the panel marks cached data and the inline temperature starts with `~`. Forecasts stay in memory for up to six hours.
+3. Weather updates every 30 minutes. You can also click **Refresh** once every 30 seconds. After a failure, automatic retries wait 1, 3, 10 and then 30 minutes. Reconnecting can trigger an earlier retry. The panel marks cached data and the inline temperature starts with `~`. Forecasts stay in memory for up to six hours.
+
+Typing sends no requests. Applying a city while online weather is off saves a pending search locally. Choosing a match stores the name, region, country and coordinates rounded to two decimal places in preferences. Changing the interface language preserves the chosen location. Existing city-only configurations still work. Search again to resolve an ambiguous name.
 
 Weather is off by default. Manual city searches use [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). Forecast requests use city coordinates rounded to two decimal places. RippleBar never requests device location. Requests pause while locked, during privacy-protected screen sharing or when the weather navigation rank is zero. Weather data comes from [Open-Meteo](https://open-meteo.com/). Its free API is [for non-commercial use only](https://open-meteo.com/en/terms). Online weather requires `gir1.2-soup-3.0`. Reading GNOME's saved city also requires `gir1.2-gweather-4.0`.
 

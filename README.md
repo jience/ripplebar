@@ -37,6 +37,8 @@ Right-click the clock on the primary display or press <kbd>Super</kbd> + <kbd>Sh
 
 **No clock on your second display?** In the [current source build](#try-or-install-from-source), move the pointer to the center of the top edge on the display hosting the island. Pause for 260 ms to open the panel. Move away to close it or click an empty area to keep it open. [Adjust the gesture](docs/guide.md#top-edge-on-a-secondary-display)
 
+**Can’t find the island?** The source build highlights the entry point on first launch. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> in preferences and search for **Locate island** to see the display map and test activation. If the shortcut is taken, pick another under **Interaction → Panel and shortcut**. [Preferences and introduction](docs/guide.md#preferences)
+
 Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
 
 | Put your favorite tools first | Launch apps from the clock |
@@ -51,7 +53,7 @@ Files, Focus and Inbox come first by default. Open **More** for the other tools,
 | Do you need an umbrella? | How long until the next call? |
 | :--- | :--- |
 | [![Shanghai at 23°C with a three-day forecast, an 85% chance of rain tomorrow, humidity and wind](docs/assets/daily/en/weather.png)](docs/assets/daily/en/weather.png) | [![Design review, a task to send notes and lunch in Agenda, with a 15-minute countdown](docs/assets/daily/en/agenda.png)](docs/assets/daily/en/agenda.png) |
-| Under **Features → Weather**, enter a city, press Enter and enable online weather. Select **Appearance → Idle display → Weather**, then hover over the clock when idle for a three-day forecast. | Enable **Read a local calendar** under **Features → Desktop integration** and enter the absolute path to your `.ics` file. Open **More → Agenda** and click a meeting to open its HTTPS link. |
+| Under **Features → Weather**, enter a city, press Enter and enable online weather. The source build lets you pick a region when several cities match. Select **Appearance → Idle display → Weather** to see the forecast on hover. | Enable **Read a local calendar** under **Features → Desktop integration** and enter the absolute path to your `.ics` file. Open **More → Agenda** and click a meeting to open its HTTPS link. |
 
 **New in v1.5.0** · Open **More → Weather** or run `island --weather`. Weather is off by default. Once enabled, it updates every 30 minutes via [Open-Meteo](https://open-meteo.com/). Leave the city blank to use the first saved city in GNOME Weather. [Weather settings and privacy](docs/guide.md#weather)
 

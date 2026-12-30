@@ -4,6 +4,12 @@
 
 ## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.5.0...main)
 
+- **Displays · 多屏定位** — Click a display on the placement map, locate the island and try the highlighted entry point. 可点击布局图选屏，定位灵动岛并测试唤出，副屏支持在顶部中央悬停展开。
+- **Preferences · 设置** — Replay the first-use guide, check for shortcut conflicts and search across pages with Ctrl+F. 支持重播首次引导、快捷键冲突提示、Ctrl+F 跨页搜索与跳转。
+- **Weather · 天气** — Choose a region when city names match and retry failed forecasts after reconnecting. 支持选择同名城市所属地区，恢复联网后提前重试。
+- **Interaction · 交互** — Right-click the panel header to close it, keep glass edges clear and use Enter to activate the same AI controls as a click. 统一工具栏并支持右键收起，修复玻璃边缘白线及 AI 用量键盘操作不一致的问题。
+- **Rendering · 绘制** — Limit redraws for a lone unread pulse to 20 Hz while keeping player and transition animations on the frame clock. 仅未读灯在动画时以 20 Hz 重绘，保留播放器和过渡动画的刷新方式。
+
 ## [1.5.0](https://github.com/jience/ripplebar/releases/tag/v1.5.0) · 2026-12-30
 
 - **Weather · 天气** — Check current conditions and a three-day forecast in the island or put the temperature beside the clock. Choose a city or use the first saved city in GNOME Weather. Online weather is off by default. 新增当前天气、三天预报和时钟温度摘要，可手动输入城市或使用 GNOME 天气中保存的首个城市，联网默认关闭。
