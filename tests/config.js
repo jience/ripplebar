@@ -102,6 +102,17 @@ try {
         'appearance presets cannot enable weather or copy a city');
     check(preset.liquidTone==='airy' && preset.spectrumStyle==='wave' &&
         !('spectrum' in preset || 'launcherApps' in preset || 'followMode' in preset), 'visual presets cannot opt into audio capture');
+    for (const spectrumStyle of ['particles', 'liquid']) {
+        saveConfig({spectrumStyle, spectrum: false}, path);
+        const settings = loadConfig(path);
+        const visual = packet(settings).deepUnpack()[0];
+        check(visual.spectrumStyle.unpack() === spectrumStyle && !visual.spectrum.unpack(),
+            'switching styles must not enable output capture: ' + spectrumStyle);
+        saveLook('Spectrum', settings, path);
+        const style = savedLooks(path).get('Spectrum');
+        check(style.spectrumStyle === spectrumStyle && !('spectrum' in style),
+            'preserve only the spectrum style in presets: ' + spectrumStyle);
+    }
     saveConfig({spectrumStyle:'constructor',liquidTone:'bad',followMode:'unknown',magnet:'bad'},path);
     const invalid=loadConfig(path);
     check(invalid.followMode==='fixed' && invalid.spectrumStyle==='bars' && invalid.magnet==='normal' && invalid.liquidTone==='mist','invalid values');

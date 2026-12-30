@@ -45,17 +45,18 @@ pub(super) unsafe extern "C" fn begin(_: Ptr, x: f64, y: f64, _: Ptr) {
         }) else {
             return;
         };
-        let track = a.ui.track(now());
+        let track = a.press_target(hit);
         a.press = Some(Press {
             start,
             start_y,
             hit,
-            owner: track.map(|t| t.owner.clone()).unwrap_or_default(),
-            track_id: track.map(|t| t.id.clone()).unwrap_or_default(),
+            track: track.cloned(),
         });
         a.tools.hub.style.clicked = Some((x, y, now()));
         if let Hit::Seek(f) = hit {
             a.ui.drag = Some(f);
+        } else if let Hit::Volume(f) = hit {
+            a.ui.volume_drag = Some(f);
         }
         a.wake();
     });
@@ -76,6 +77,12 @@ pub(super) unsafe extern "C" fn drag(_: Ptr, dx: f64, dy: f64, _: Ptr) {
             if matches!(p.hit, Hit::Seek(_)) {
                 a.ui.drag = Some(a.seek_at(p.start + dx));
                 a.wake();
+            } else if matches!(p.hit, Hit::Volume(_)) {
+                a.ui.volume_drag =
+                    a.ui.motion
+                        .shape
+                        .volume_fraction(a.mode, a.coords(p.start + dx, 0.).0);
+                a.wake();
             }
         }
     });
@@ -86,7 +93,7 @@ pub(super) unsafe extern "C" fn end(_: Ptr, dx: f64, dy: f64, _: Ptr) {
         let Some(p) = a.press.take() else {
             return;
         };
-        a.ui.drag = None;
+        a.ui.stop_drag();
         if let Hit::Tool(Action::Launch(from)) = p.hit {
             let (x, y) = a.coords(p.start + dx, p.start_y + dy);
             if let Some(Hit::Tool(Action::Launch(to))) = a.hit(x, y) {
@@ -103,6 +110,15 @@ pub(super) unsafe extern "C" fn end(_: Ptr, dx: f64, dy: f64, _: Ptr) {
         }
         let action = if matches!(p.hit, Hit::Seek(_)) {
             Hit::Seek(a.seek_at(p.start + dx))
+        } else if matches!(p.hit, Hit::Volume(_)) {
+            let Some(f) =
+                a.ui.motion
+                    .shape
+                    .volume_fraction(a.mode, a.coords(p.start + dx, 0.).0)
+            else {
+                return;
+            };
+            Hit::Volume(f)
         } else if dx.hypot(dy) < 12. {
             p.hit
         } else {
@@ -116,7 +132,7 @@ pub(super) unsafe extern "C" fn cancel(_: Ptr, _: Ptr, _: Ptr) {
     with(|a| {
         a.tools.launcher.drag = None;
         a.press = None;
-        a.ui.drag = None;
+        a.ui.stop_drag();
         a.wake();
     });
 }
@@ -139,8 +155,7 @@ pub(super) unsafe extern "C" fn middle_click(_: Ptr, clicks: i32, x: f64, y: f64
                 start: x,
                 start_y: y,
                 hit: Hit::Toggle,
-                owner: track.owner.clone(),
-                track_id: track.id.clone(),
+                track: Some(track.clone()),
             };
             a.act(p, Hit::Toggle);
         }

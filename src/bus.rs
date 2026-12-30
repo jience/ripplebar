@@ -9,10 +9,19 @@ use crate::{
 use std::{collections::BTreeMap, ffi::CStr, ptr::null};
 
 #[cfg(test)]
+mod media_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     unsafe extern "C" {
-        fn g_variant_parse(ty: Ptr, input: Str, end: Ptr, cursor: Ptr, error: Ptr) -> Ptr;
+        pub(super) fn g_variant_parse(
+            ty: Ptr,
+            input: Str,
+            end: Ptr,
+            cursor: Ptr,
+            error: Ptr,
+        ) -> Ptr;
     }
 
     #[test]
@@ -96,6 +105,7 @@ mod tests {
 const DAEMON: &CStr = c"org.freedesktop.DBus";
 const ROOT: &CStr = c"/org/freedesktop/DBus";
 const PATH: &CStr = c"/org/mpris/MediaPlayer2";
+const MEDIA_PLAYER: &CStr = c"org.mpris.MediaPlayer2";
 const PLAYER: &CStr = c"org.mpris.MediaPlayer2.Player";
 const PROPS: &CStr = c"org.freedesktop.DBus.Properties";
 const SHELL: &CStr = c"org.gnome.Shell";
@@ -139,15 +149,21 @@ impl Value {
         self.lookup(key).map(|x| x.str()).unwrap_or_default()
     }
     fn flag(&self, key: &CStr) -> bool {
-        self.lookup(key)
-            .is_some_and(|x| x.kind() == "b" && unsafe { g_variant_get_boolean(x.0) } != 0)
+        self.boolean(key).unwrap_or(false)
     }
-    fn number(&self, key: &CStr, default: f64) -> f64 {
+    fn boolean(&self, key: &CStr) -> Option<bool> {
+        self.lookup(key)
+            .filter(|v| v.kind() == "b")
+            .map(|v| unsafe { g_variant_get_boolean(v.0) != 0 })
+    }
+    fn double(&self, key: &CStr) -> Option<f64> {
         self.lookup(key)
             .filter(|v| v.kind() == "d")
             .map(|v| unsafe { g_variant_get_double(v.0) })
             .filter(|n| n.is_finite())
-            .unwrap_or(default)
+    }
+    fn number(&self, key: &CStr, default: f64) -> f64 {
+        self.double(key).unwrap_or(default)
     }
     fn seconds(&self, key: &CStr) -> Option<f64> {
         self.lookup(key)
@@ -171,7 +187,7 @@ fn decode(props: &Value, owner: String, old: Option<&Track>, at: f64) -> Track {
         playing: status == "Playing",
         paused: status == "Paused",
         sampled: at,
-        rate: 1.,
+        rate: props.double(c"Rate").filter(|r| *r != 0.).unwrap_or(1.),
         ..Track::default()
     };
     if let Some(m) = props.lookup(c"Metadata") {
@@ -187,29 +203,31 @@ fn decode(props: &Value, owner: String, old: Option<&Track>, at: f64) -> Track {
         t.art = m.field(c"mpris:artUrl");
         t.length = m.seconds(c"mpris:length").unwrap_or(0.).max(0.);
     }
-    if props.flag(c"CanControl") {
-        if props.lookup(c"Volume").is_some() {
-            t.volume = Some(props.number(c"Volume", 1.));
+    if (t.playing || t.paused) && props.flag(c"CanControl") {
+        t.volume = props.double(c"Volume").filter(|v| *v >= 0.);
+        t.shuffle = props.boolean(c"Shuffle");
+        let repeat = props.field(c"LoopStatus");
+        if matches!(repeat.as_str(), "None" | "Track" | "Playlist") {
+            t.repeat = repeat;
         }
-        if props.lookup(c"Shuffle").is_some() {
-            t.shuffle = Some(props.flag(c"Shuffle"));
-        }
-        t.repeat = props.field(c"LoopStatus");
         t.can_pause = props.flag(if t.playing { c"CanPause" } else { c"CanPlay" });
         t.can_next = props.flag(c"CanGoNext");
         t.can_prev = props.flag(c"CanGoPrevious");
         t.can_seek = props.flag(c"CanSeek");
     }
-    if let Some(r) = props.lookup(c"Rate").filter(|r| r.kind() == "d") {
-        let rate = unsafe { g_variant_get_double(r.0) };
-        if rate.is_finite() {
-            t.rate = rate;
-        }
-    }
-    t.position = props.seconds(c"Position").unwrap_or_else(|| {
-        old.filter(|prev| prev.id == t.id && prev.title == t.title)
+    t.position = props
+        .seconds(c"Position")
+        .filter(|position| *position >= 0.)
+        .unwrap_or_else(|| {
+            old.filter(|prev| {
+                prev.owner == t.owner
+                    && (prev.playing || prev.paused)
+                    && prev.id == t.id
+                    && prev.title == t.title
+                    && prev.artist == t.artist
+            })
             .map_or(0., |prev| prev.elapsed(at))
-    });
+        });
     t
 }
 
@@ -258,8 +276,59 @@ fn call(
 #[derive(Default)]
 pub struct Media {
     pub peers: BTreeMap<String, String>,
-    requests: BTreeMap<String, u64>,
+    requests: BTreeMap<String, PlayerRequest>,
+    pending: BTreeMap<(String, &'static CStr), Pending>,
     generation: u64,
+}
+
+#[derive(Clone, Copy)]
+enum Refresh {
+    Startup,
+    Changed,
+    Status(bool),
+}
+
+impl Refresh {
+    fn properties(fields: &Value) -> Self {
+        match fields.field(c"PlaybackStatus").as_str() {
+            "Playing" => Self::Status(true),
+            "Paused" | "Stopped" => Self::Status(false),
+            _ => Self::Changed,
+        }
+    }
+}
+
+#[derive(Default)]
+struct PlayerRequest {
+    seq: u64,
+    playing: Option<bool>,
+    started: u64,
+}
+
+impl PlayerRequest {
+    fn begin(&mut self, seq: u64, cause: Refresh) {
+        // Players already running at startup must not outrank a later Play
+        // event just because ListNames or GetNameOwner completed slowly.
+        if self.seq == 0 && !matches!(cause, Refresh::Startup) {
+            self.started = seq;
+        }
+        self.seq = seq;
+        if let Refresh::Status(playing) = cause {
+            if playing && self.playing != Some(true) {
+                self.started = seq;
+            }
+            self.playing = Some(playing);
+        }
+    }
+
+    fn received(&mut self, playing: bool) -> u64 {
+        // An invalidated property may only become known from GetAll.
+        if playing && self.playing == Some(false) {
+            self.started = self.seq;
+        }
+        self.playing = Some(playing);
+        self.started
+    }
 }
 
 pub fn start(conn: Ptr) {
@@ -341,7 +410,7 @@ pub fn start(conn: Ptr) {
                         if let Some(owner) = owner.filter(|v| v.kind() == "(s)") {
                             app::with(|a| {
                                 if !a.media.peers.contains_key(&name) {
-                                    owner_changed(a, name, owner.child(0).str());
+                                    owner_changed(a, name, owner.child(0).str(), Refresh::Startup);
                                 }
                             });
                         }
@@ -352,24 +421,26 @@ pub fn start(conn: Ptr) {
     );
 }
 
-fn owner_changed(a: &mut App, name: String, owner: String) {
-    if let Some(old) = a.media.peers.remove(&name) {
-        if !a.media.peers.values().any(|o| *o == old) {
-            a.media.requests.remove(&old);
-            a.ui.players.remove(&old);
-            a.wake();
-        }
+fn owner_changed(a: &mut App, name: String, owner: String, cause: Refresh) {
+    if let Some(old) = a.media.detach(&name) {
+        a.ui.players.remove(&old);
     }
     if !owner.is_empty() {
         a.media.peers.insert(name, owner.clone());
-        refresh(a, owner);
+        refresh(a, owner, cause);
     }
+    a.refresh_sources();
+    a.wake();
 }
 
-fn refresh(a: &mut App, owner: String) {
+fn refresh(a: &mut App, owner: String, cause: Refresh) {
     a.media.generation += 1;
     let seq = a.media.generation;
-    a.media.requests.insert(owner.clone(), seq);
+    a.media
+        .requests
+        .entry(owner.clone())
+        .or_default()
+        .begin(seq, cause);
     let args = unsafe { g_variant_new(c"(s)".as_ptr(), PLAYER.as_ptr()) };
     call(
         a.conn,
@@ -379,17 +450,25 @@ fn refresh(a: &mut App, owner: String) {
         c"GetAll",
         args,
         move |reply| {
-            let Some(reply) = reply.filter(|r| r.kind() == "(a{sv})") else {
-                return;
-            };
             app::with(|a| {
-                if a.media.requests.get(&owner) != Some(&seq) {
+                let Some(request) = a.media.requests.get_mut(&owner).filter(|r| r.seq == seq)
+                else {
                     return;
-                }
+                };
+                // A completed Set remains the basis for subsequent wheel steps
+                // until this owner's authoritative GetAll response arrives.
+                a.media
+                    .pending
+                    .retain(|(id, _), p| id != &owner || !p.confirmed);
+                let Some(reply) = reply.filter(|r| r.kind() == "(a{sv})") else {
+                    return;
+                };
                 let at = now();
                 let old = a.ui.players.get(&owner);
                 let t = decode(&reply.child(0), owner.clone(), old, at);
-                a.ui.players.update(t, at);
+                let order = request.received(t.playing);
+                a.ui.players.update_ordered(t, at, order);
+                a.refresh_sources();
                 a.wake();
             });
         },
@@ -603,7 +682,7 @@ unsafe extern "C" fn signal_received(
         ("NameOwnerChanged", "(sss)") => {
             let name = v.child(0).str();
             if name.starts_with(PREFIX) {
-                owner_changed(a, name, v.child(2).str());
+                owner_changed(a, name, v.child(2).str(), Refresh::Changed);
             } else if name.starts_with(':') && v.child(2).str().is_empty() {
                 let client = a.chat.owners.get(&name).copied().flatten();
                 if a.chat.forget(&name) {
@@ -618,7 +697,25 @@ unsafe extern "C" fn signal_received(
         }
         ("PropertiesChanged", "(sa{sv}as)") | ("Seeked", "(x)") => {
             if a.media.peers.values().any(|id| *id == owner) {
-                refresh(a, owner);
+                if member == "Seeked" {
+                    let at = now();
+                    let position = unsafe { g_variant_get_int64(v.child(0).0) };
+                    if let Some(track) =
+                        a.ui.players
+                            .get(&owner)
+                            .and_then(|t| seeked(t, position, at))
+                    {
+                        a.ui.players.update(track, at);
+                        a.refresh_sources();
+                        a.wake();
+                    }
+                }
+                let cause = if member == "PropertiesChanged" {
+                    Refresh::properties(&v.child(1))
+                } else {
+                    Refresh::Changed
+                };
+                refresh(a, owner, cause);
             }
         }
         ("Indicator", "(usis)") => {
@@ -775,31 +872,104 @@ fn pair(conn: Ptr, event: &CStr, kind: &str, value: &str) {
         );
     }
 }
+fn current_player<'a>(a: &'a App, owner: Option<&str>) -> Option<&'a Track> {
+    if !a.ui.allowed || a.ui.demo.is_some() {
+        return None;
+    }
+    let track = a.ui.track(now())?;
+    a.media
+        .active(track, owner.unwrap_or(&track.owner))
+        .then_some(track)
+}
+
+fn can_raise(reply: &Value) -> bool {
+    if reply.kind() != "(v)" {
+        return false;
+    }
+    let value = Value(unsafe { g_variant_get_variant(reply.child(0).0) });
+    value.kind() == "b" && unsafe { g_variant_get_boolean(value.0) != 0 }
+}
+
 pub fn raise_player(conn: Ptr, owner: &str) {
+    let owner = owner.to_owned();
+    let args = unsafe {
+        g_variant_new(
+            c"(ss)".as_ptr(),
+            MEDIA_PLAYER.as_ptr(),
+            c"CanRaise".as_ptr(),
+        )
+    };
     call(
         conn,
-        &string(owner),
+        &string(&owner),
         PATH,
-        c"org.mpris.MediaPlayer2",
-        c"Raise",
-        NIL,
-        |_| {},
+        PROPS,
+        c"Get",
+        args,
+        move |reply| {
+            if reply.as_ref().is_some_and(can_raise) {
+                app::with(|a| {
+                    if a.conn == conn && current_player(a, Some(&owner)).is_some() {
+                        call(
+                            conn,
+                            &string(&owner),
+                            PATH,
+                            MEDIA_PLAYER,
+                            c"Raise",
+                            NIL,
+                            |_| {},
+                        );
+                    }
+                });
+            }
+        },
     );
 }
+
+fn seeked(track: &Track, position: i64, at: f64) -> Option<Track> {
+    if position < 0 || !(track.playing || track.paused) {
+        return None;
+    }
+    let mut track = track.clone();
+    track.position = position as f64 / 1e6;
+    track.sampled = at;
+    Some(track)
+}
+
+fn transport(
+    t: &Track,
+    id: &str,
+    length: f64,
+    command: Hit,
+) -> Option<(&'static CStr, Option<i64>)> {
+    if t.id != id || !(t.playing || t.paused) {
+        return None;
+    }
+    Some(match command {
+        Hit::Previous if t.can_prev => (c"Previous", None),
+        Hit::Next if t.can_next => (c"Next", None),
+        Hit::Toggle if t.can_pause => (if t.playing { c"Pause" } else { c"Play" }, None),
+        Hit::Seek(f)
+            if t.seekable() && f.is_finite() && length.is_finite() && length == t.length =>
+        {
+            let micros = (f.clamp(0., 1.) * length * 1e6).round() as i64;
+            (c"SetPosition", Some(micros))
+        }
+        _ => return None,
+    })
+}
+
 pub fn control(a: &mut App, owner: String, id: &str, length: f64, command: Hit) {
-    let (method, args) = match command {
-        Hit::Previous => (c"Previous", NIL),
-        Hit::Toggle => (c"PlayPause", NIL),
-        Hit::Next => (c"Next", NIL),
-        Hit::Seek(f) => (c"SetPosition", unsafe {
-            g_variant_new(
-                c"(ox)".as_ptr(),
-                string(id).as_ptr(),
-                (f * length * 1e6) as i64,
-            )
-        }),
-        Hit::Open(_) | Hit::Tool(_) | Hit::Companion(_) => return,
+    let Some(track) = current_player(a, Some(&owner)) else {
+        return;
     };
+    let Some((method, position)) = transport(track, id, length, command) else {
+        return;
+    };
+    let args = position.map_or(NIL, |micros| unsafe {
+        // Only a typed object path from this track's metadata reaches SetPosition.
+        g_variant_new(c"(ox)".as_ptr(), string(id).as_ptr(), micros)
+    });
     call(
         a.conn,
         &string(&owner),
@@ -810,67 +980,209 @@ pub fn control(a: &mut App, owner: String, id: &str, length: f64, command: Hit) 
         move |_| {
             app::with(|a| {
                 if a.media.peers.values().any(|o| o == &owner) {
-                    refresh(a, owner);
+                    refresh(a, owner, Refresh::Changed);
                 }
             })
         },
     );
 }
 
-pub fn media_option(a: &mut App, button: usize) {
-    let Some(track) = a.ui.track(now()) else {
-        return;
-    };
-    let owner = track.owner.clone();
-    if !a.media.peers.values().any(|id| id == &owner) {
-        return;
-    }
-    let (property, value) = unsafe {
-        match button {
-            0 if track.shuffle.is_some() => (
-                c"Shuffle",
-                g_variant_new(c"b".as_ptr(), i32::from(!track.shuffle.unwrap())),
-            ),
-            1 if !track.repeat.is_empty() => (
-                c"LoopStatus",
-                g_variant_new(
-                    c"s".as_ptr(),
-                    match track.repeat.as_str() {
-                        "None" => c"Track",
-                        "Track" => c"Playlist",
-                        _ => c"None",
-                    }
-                    .as_ptr(),
-                ),
-            ),
-            2 | 3 if track.volume.is_some() => (
-                c"Volume",
-                g_variant_new(
-                    c"d".as_ptr(),
-                    (track.volume.unwrap() + if button == 2 { -0.05 } else { 0.05 }).clamp(0., 1.),
-                ),
-            ),
-            _ => return,
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Setting {
+    Shuffle(bool),
+    Repeat(&'static CStr),
+    Volume(f64),
+}
+
+impl Setting {
+    fn name(self) -> &'static CStr {
+        match self {
+            Self::Shuffle(_) => c"Shuffle",
+            Self::Repeat(_) => c"LoopStatus",
+            Self::Volume(_) => c"Volume",
         }
+    }
+    fn supported(self, track: &Track) -> bool {
+        match self {
+            Self::Shuffle(_) => track.shuffle.is_some(),
+            Self::Repeat(_) => !track.repeat.is_empty(),
+            Self::Volume(_) => track.volume.is_some(),
+        }
+    }
+    fn args(self) -> Ptr {
+        unsafe {
+            let value = match self {
+                Self::Shuffle(on) => g_variant_new(c"b".as_ptr(), i32::from(on)),
+                Self::Repeat(mode) => g_variant_new(c"s".as_ptr(), mode.as_ptr()),
+                Self::Volume(level) => g_variant_new(c"d".as_ptr(), level),
+            };
+            g_variant_new(
+                c"(ssv)".as_ptr(),
+                PLAYER.as_ptr(),
+                self.name().as_ptr(),
+                value,
+            )
+        }
+    }
+}
+
+struct Pending {
+    seq: u64,
+    target: Setting,
+    confirmed: bool,
+}
+
+impl Media {
+    fn detach(&mut self, name: &str) -> Option<String> {
+        let old = self.peers.remove(name)?;
+        if self.peers.values().any(|o| *o == old) {
+            return None;
+        }
+        self.requests.remove(&old);
+        self.pending.retain(|(owner, _), _| *owner != old);
+        Some(old)
+    }
+
+    fn active(&self, track: &Track, owner: &str) -> bool {
+        track.owner == owner
+            && (track.playing || track.paused)
+            && self.peers.values().any(|id| id == owner)
+    }
+
+    fn current(&self, track: &Track, button: usize) -> Option<Setting> {
+        let reported = match button {
+            0 => Setting::Shuffle(track.shuffle?),
+            1 => Setting::Repeat(match track.repeat.as_str() {
+                "None" => c"None",
+                "Track" => c"Track",
+                "Playlist" => c"Playlist",
+                _ => return None,
+            }),
+            2 | 3 => Setting::Volume(track.volume?),
+            _ => return None,
+        };
+        let pending = self.pending.get(&(track.owner.clone(), reported.name()));
+        Some(pending.map_or(reported, |p| p.target))
+    }
+
+    fn adjust(&self, track: &Track, button: usize) -> Option<Setting> {
+        let current = self.current(track, button)?;
+        Some(match current {
+            Setting::Shuffle(on) => Setting::Shuffle(!on),
+            Setting::Repeat(mode) => Setting::Repeat(if mode == c"None" {
+                c"Track"
+            } else if mode == c"Track" {
+                c"Playlist"
+            } else {
+                c"None"
+            }),
+            Setting::Volume(level) => {
+                if (button == 3 && level >= 1.) || (button == 2 && level <= 0.) {
+                    return None;
+                }
+                let next = level + if button == 2 { -0.05 } else { 0.05 };
+                Setting::Volume((next.clamp(0., 1.) * 1e6).round() / 1e6)
+            }
+        })
+    }
+
+    fn volume(&self, track: &Track, fraction: f64) -> Option<Setting> {
+        let Setting::Volume(current) = self.current(track, 2)? else {
+            return None;
+        };
+        let level = fraction.clamp(0., 1.);
+        (fraction.is_finite() && (level - current).abs() > f64::EPSILON)
+            .then_some(Setting::Volume(level))
+    }
+
+    // One in-flight Set per owner and property. Coalesce wheel events into a
+    // final target instead of replaying a backlog after switching players.
+    fn queue(&mut self, owner: &str, target: Setting) -> Option<u64> {
+        let key = (owner.to_owned(), target.name());
+        if let Some(p) = self.pending.get_mut(&key) {
+            if !p.confirmed {
+                p.target = target;
+                return None;
+            }
+        }
+        self.generation += 1;
+        let seq = self.generation;
+        self.pending.insert(
+            key,
+            Pending {
+                seq,
+                target,
+                confirmed: false,
+            },
+        );
+        Some(seq)
+    }
+
+    // Ignore replies after owner loss, including a service registering again
+    // on the same connection. Failed or superseded controls must not retry.
+    fn complete(
+        &mut self,
+        owner: &str,
+        sent: Setting,
+        seq: u64,
+        accepted: bool,
+    ) -> Option<Setting> {
+        let key = (owner.to_owned(), sent.name());
+        let p = self.pending.get_mut(&key).filter(|p| p.seq == seq)?;
+        if !accepted {
+            self.pending.remove(&key);
+            return Some(sent);
+        }
+        p.confirmed = true;
+        Some(p.target)
+    }
+}
+
+pub fn media_option(a: &mut App, button: usize) {
+    let Some(t) = current_player(a, None) else {
+        return;
     };
-    let args =
-        unsafe { g_variant_new(c"(ssv)".as_ptr(), PLAYER.as_ptr(), property.as_ptr(), value) };
+    if let Some(setting) = a.media.adjust(t, button) {
+        write_setting(a, t.owner.clone(), setting);
+    }
+}
+
+pub fn set_volume(a: &mut App, owner: &str, fraction: f64) {
+    let Some(t) = current_player(a, Some(owner)) else {
+        return;
+    };
+    if let Some(setting) = a.media.volume(t, fraction) {
+        write_setting(a, owner.to_owned(), setting);
+    }
+}
+
+fn write_setting(a: &mut App, owner: String, setting: Setting) {
+    let Some(seq) = a.media.queue(&owner, setting) else {
+        return;
+    };
     call(
         a.conn,
         &string(&owner),
         PATH,
         PROPS,
         c"Set",
-        args,
+        setting.args(),
         move |res| {
             app::with(|a| {
-                if res.is_none() {
+                let active = current_player(a, Some(&owner)).is_some_and(|t| setting.supported(t));
+                let accepted = active && res.is_some_and(|v| v.kind() == "()");
+                let Some(next) = a.media.complete(&owner, setting, seq, accepted) else {
+                    return;
+                };
+                if next != setting {
+                    write_setting(a, owner, next);
+                    return;
+                }
+                if active && !accepted {
                     a.tools.hub.flash = crate::i18n::tr("不可用").into();
+                    a.wake();
                 }
-                if a.media.peers.values().any(|id| id == &owner) {
-                    refresh(a, owner);
-                }
-                a.wake();
+                refresh(a, owner, Refresh::Changed);
             })
         },
     );

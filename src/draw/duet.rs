@@ -174,7 +174,20 @@ impl View<'_> {
         if h < 55. {
             self.art_tile(c, t, x + 7., y + 6., 32.);
             c.color(WHITE, 1.);
-            c.text(self.title(t), x + 48., y + 21., 91., 14., true);
+            self.song_line(c, self.title(t), (x + 48., y + 14., 90.), 12.5, false);
+            c.color(DIM, 1.);
+            c.text(
+                if t.paused { tr("已暂停") } else { &t.artist },
+                x + 48.,
+                y + 28.,
+                91.,
+                10.,
+                false,
+            );
+            if t.length > 0. {
+                c.color(accent, 0.85);
+                c.pill(x + 48., y + 36., 88. * self.fraction(t), 1.6);
+            }
             c.color(accent, 1.);
             c.waveform(
                 x + w - 37.,

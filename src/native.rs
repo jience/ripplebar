@@ -292,4 +292,5 @@ unsafe extern "C" {
     pub fn pango_layout_set_ellipsize(layout: Ptr, mode: i32);
     pub fn pango_layout_set_single_paragraph_mode(layout: Ptr, v: i32);
     pub fn pango_layout_get_pixel_size(layout: Ptr, w: *mut i32, h: *mut i32);
+    pub fn pango_layout_get_cursor_pos(layout: Ptr, index: i32, strong: *mut Rect, weak: *mut Rect);
 }

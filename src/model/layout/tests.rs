@@ -380,6 +380,123 @@ fn notification_never_owns_other_cards_and_restores_panel() {
     assert!(!ui.motion.shape.contains(CX, 20.));
 }
 #[test]
+fn volume_drag_and_source_selection_follow_the_adaptive_card() {
+    for pair in [false, true] {
+        let mut ui = player();
+        let mut tools = Tools::default();
+        tools.hub.focus.started = pair;
+        tools.hub.source_count = 2;
+        tools.hub.source_name = "Player".into();
+        ui.clock_hover(true, 0., 1., false);
+        let mode = set(&mut ui, &tools, 1.);
+        let shape = ui.motion.shape;
+        let bar = VolumeBar::player(shape.layout).unwrap();
+        for f in [0., 0.5, 1.] {
+            let x = bar.x + bar.width * f;
+            assert_eq!(click(&ui, &tools, mode, x, bar.y), Some(Hit::Volume(f)));
+            assert_eq!(shape.volume_fraction(mode, x), Some(f));
+        }
+        assert_eq!(shape.volume_fraction(mode, 999.), Some(1.));
+        assert_eq!(shape.volume_fraction(mode, -1.), Some(0.));
+        let (x, y, w) = shape.source_switch().unwrap();
+        assert_eq!(
+            click(&ui, &tools, mode, x + w / 2., y),
+            Some(Hit::Tool(Action::Source(1)))
+        );
+        tools.hub.source_count = 1;
+        assert_eq!(click(&ui, &tools, mode, x + w / 2., y), None);
+        ui.demo.as_mut().unwrap().volume = None;
+        assert_eq!(click(&ui, &tools, mode, bar.x, bar.y), None);
+        ui.volume_drag = Some(0.5);
+        ui.clock_hover(false, 0., 1.1, false);
+        assert_eq!(set(&mut ui, &tools, 2.), Mode::Expanded);
+        ui.stop_drag();
+        assert_eq!(set(&mut ui, &tools, 2.1), Mode::Compact);
+    }
+}
+
+#[test]
+fn music_panel_maps_slider_and_pages_without_stealing_menu_or_intersecting_rows() {
+    for pair in [false, true] {
+        let mut ui = player();
+        let mut tools = Tools::default();
+        tools.hub.focus.started = pair;
+        tools.hub.manual_source = true;
+        ui.panel = Some(Panel::Music);
+        let mode = set(&mut ui, &tools, 1.);
+        let s = ui.motion.shape;
+        assert_eq!(
+            matches!(
+                s.layout,
+                Layout::Pair(Pair::Tools(Panel::Music, Side::Focus))
+            ),
+            pair
+        );
+        let (dx, dy) = if pair { (-60., 8.) } else { (0., 0.) };
+        let bar = VolumeBar::PANEL;
+        let x = dx + bar.x + bar.width / 2.;
+        assert_eq!(
+            click(&ui, &tools, mode, dx + 100., dy + 56.),
+            Some(Hit::Tool(Action::Source(0)))
+        );
+        assert_eq!(
+            click(&ui, &tools, mode, x, dy + bar.y),
+            Some(Hit::Volume(0.5))
+        );
+        assert_eq!(s.volume_fraction(mode, x), Some(0.5));
+        tools.hub.more_cursor = Some(0);
+        assert!(!matches!(
+            click(&ui, &tools, mode, x, dy + bar.y),
+            Some(Hit::Volume(_))
+        ));
+        tools.hub.more_cursor = None;
+        ui.demo.as_mut().unwrap().volume = None;
+        assert_eq!(click(&ui, &tools, mode, x, dy + bar.y), None);
+        assert_eq!(click(&ui, &tools, mode, dx + 390., dy + 190.), None);
+        tools.hub.media.entries = vec![Default::default(); 4];
+        assert_eq!(
+            click(&ui, &tools, mode, dx + 390., dy + 190.),
+            Some(Hit::Tool(Action::Next))
+        );
+        tools.hub.page(Panel::Music, 1);
+        tools.hub.cursor = 2;
+        tools.normalize_panel(Panel::Music);
+        assert_eq!(tools.hub.cursor, 0);
+        assert_eq!(
+            click(&ui, &tools, mode, dx + 300., dy + 190.),
+            Some(Hit::Tool(Action::Prev))
+        );
+    }
+}
+
+#[test]
+fn shuffle_and_loop_match_visible_capabilities() {
+    for layout in [
+        Layout::Standard,
+        Layout::Panorama,
+        Layout::Liquid,
+        Layout::Spectrum,
+        Layout::Pair(Pair::Spectrum),
+    ] {
+        let s = Shape::presented(Mode::Expanded, layout);
+        let (shuffle, repeat, y) = s.transport_options().unwrap();
+        let mut track = Track::demo();
+        assert_eq!(
+            s.player_hit(&track, shuffle, y),
+            Some(Hit::Tool(Action::Shuffle))
+        );
+        assert_eq!(
+            s.player_hit(&track, repeat, y),
+            Some(Hit::Tool(Action::Repeat))
+        );
+        track.shuffle = None;
+        track.repeat.clear();
+        assert_eq!(s.player_hit(&track, shuffle, y), None);
+        assert_eq!(s.player_hit(&track, repeat, y), None);
+    }
+}
+
+#[test]
 fn all_music_layouts_share_capability_checks_and_seek_coordinates() {
     let mut ui = player();
     let mut t = Tools::default();

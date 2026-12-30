@@ -39,8 +39,21 @@ struct Press {
     start: f64,
     start_y: f64,
     hit: Hit,
-    owner: String,
-    track_id: String,
+    track: Option<Track>,
+}
+impl Press {
+    fn matches(&self, t: &Track) -> bool {
+        // Some players reuse the same object path between songs. Never
+        // submit a scrub from a different timeline, even on that player.
+        self.track.as_ref().is_some_and(|prev| {
+            prev.owner == t.owner
+                && prev.id == t.id
+                && prev.title == t.title
+                && prev.artist == t.artist
+                && (!matches!(self.hit, Hit::Seek(_)) || prev.length == t.length && t.seekable())
+                && (self.hit != Hit::Toggle || prev.playing == t.playing)
+        })
+    }
 }
 struct Covers {
     url: String,
@@ -180,14 +193,13 @@ impl App {
                     }
                 }
             }
-            "toggle" if self.ui.drag.is_none() => {
+            "toggle" if !self.ui.dragging() => {
                 if let Some(t) = self.ui.track(now()).filter(|t| t.can_pause) {
                     let p = Press {
                         start: CX,
                         start_y: 0.,
                         hit: Hit::Toggle,
-                        owner: t.owner.clone(),
-                        track_id: t.id.clone(),
+                        track: Some(t.clone()),
                     };
                     self.act(p, Hit::Toggle);
                 }
@@ -374,7 +386,7 @@ impl App {
             notify
                 && self.ui.allowed
                 && self.ui.panel.is_none()
-                && self.ui.drag.is_none()
+                && !self.ui.dragging()
                 && self.press.is_none()
                 && chat::global_banners()
         }) {
@@ -431,7 +443,7 @@ impl App {
         if surface != self.ui.prefs.surface() {
             self.tools.launcher.drag = None;
             self.press = None;
-            self.ui.drag = None;
+            self.ui.stop_drag();
             unsafe { gtk_window_set_default_size(self.window, surface.width, surface.height) };
         }
         self.ui.prefs = prefs;
@@ -680,7 +692,7 @@ impl App {
         if old_layout != self.ui.motion.shape.layout || mode != self.mode {
             self.tools.launcher.drag = None;
             self.press = None;
-            self.ui.drag = None;
+            self.ui.stop_drag();
         }
         if let Some(track) = self.ui.track(at) {
             self.cover.request(&track.art);
@@ -689,22 +701,27 @@ impl App {
             }) {
                 self.last_track = Some(track.clone());
             }
-            if self.press.as_ref().is_some_and(|p| {
-                !matches!(p.hit, Hit::Open(_) | Hit::Tool(_))
-                    && (p.owner != track.owner || p.track_id != track.id)
-            }) {
+            if self
+                .press
+                .as_ref()
+                .is_some_and(|p| !matches!(p.hit, Hit::Open(_) | Hit::Tool(_)) && !p.matches(track))
+            {
                 self.press = None;
-                self.ui.drag = None;
+                self.ui.stop_drag();
             }
-        } else if mode == Mode::Hidden && !keep {
+        } else if mode == Mode::Panel(Panel::Music) || mode == Mode::Hidden && !keep {
             self.last_track = None;
             self.cover.request("");
+            if self.ui.dragging() {
+                self.press = None;
+                self.ui.stop_drag();
+            }
         }
         self.mode = mode;
         let hover = self
             .pointer_coords()
             .and_then(|(x, y)| self.hit(x, y))
-            .filter(|h| !matches!(h, Hit::Seek(_)));
+            .filter(|h| !matches!(h, Hit::Seek(_) | Hit::Volume(_)));
         let pointer = self.pointer_coords();
         let wants_audio = self.ui.allowed
             && !self.audio_blocked
@@ -817,6 +834,7 @@ impl App {
             time: now(),
             animate: self.animate && self.ui.prefs.animate,
             drag: self.ui.drag,
+            volume_drag: self.ui.volume_drag,
             glow: if self.tools.hub.style.theme == crate::hub::Theme::Black {
                 0.
             } else {
@@ -856,6 +874,15 @@ impl App {
             }
         }
     }
+    fn press_target(&self, hit: Hit) -> Option<&Track> {
+        if self.mode == Mode::Panel(Panel::Music) {
+            if let Hit::Tool(Action::Row(index) | Action::Star(index)) = hit {
+                let row = self.tools.hub.row(Panel::Music, index)?;
+                return self.ui.players.get(&row.id);
+            }
+        }
+        self.ui.track(now())
+    }
     fn act(&mut self, p: Press, action: Hit) {
         if let Hit::Tool(Action::Later(serial, minutes)) = action {
             if self.mode == Mode::Notice {
@@ -887,6 +914,13 @@ impl App {
             return;
         }
         if let Hit::Tool(action) = action {
+            if (matches!(action, Action::Repeat | Action::Shuffle | Action::Source(_))
+                || self.mode == Mode::Panel(Panel::Music)
+                    && matches!(action, Action::Row(_) | Action::Star(_) | Action::Button(_)))
+                && self.press_target(p.hit).is_none_or(|t| !p.matches(t))
+            {
+                return;
+            }
             if !matches!(
                 self.mode,
                 Mode::Panel(_)
@@ -908,7 +942,7 @@ impl App {
             }
             match action {
                 Action::Hold if self.mode == Mode::Expanded => {
-                    if self.ui.track(now()).is_some_and(|t| t.owner == p.owner) {
+                    if self.ui.track(now()).is_some_and(|t| p.matches(t)) {
                         self.ui.toggle_pin(now());
                         self.wake();
                     }
@@ -919,22 +953,9 @@ impl App {
                     }
                 }
                 Action::Shuffle | Action::Repeat if self.mode == Mode::Expanded => {
-                    if let Some(demo) = self.ui.demo.as_mut() {
-                        if action == Action::Shuffle {
-                            demo.shuffle = Some(!demo.shuffle.unwrap_or(false));
-                        } else {
-                            demo.repeat = if demo.repeat == "Track" {
-                                "None"
-                            } else {
-                                "Track"
-                            }
-                            .to_owned();
-                        }
-                        self.wake();
-                    } else if self.ui.track(now()).is_some_and(|t| t.owner == p.owner) {
-                        bus::media_option(self, usize::from(action == Action::Repeat));
-                    }
+                    self.adjust_option(usize::from(action == Action::Repeat))
                 }
+                Action::Source(delta) => self.switch_source(delta),
                 Action::Select(panel) => self.panel(Some(panel)),
                 Action::Close => self.panel(None),
                 _ => {
@@ -983,9 +1004,9 @@ impl App {
         let Some(t) = self.ui.track(at) else {
             return;
         };
-        if t.owner != p.owner
-            || t.id != p.track_id
+        if !p.matches(t)
             || !(self.mode == Mode::Expanded
+                || self.mode == Mode::Panel(Panel::Music)
                 || self.mode == Mode::Compact && action == Hit::Toggle
                 || matches!(
                     self.ui.motion.shape.layout,
@@ -996,8 +1017,11 @@ impl App {
         {
             return;
         }
-        let mut t = t.clone();
+        let Some(captured) = p.track else {
+            return;
+        };
         if self.ui.demo.is_some() {
+            let mut t = t.clone();
             t.position = t.elapsed(at);
             match action {
                 Hit::Toggle => {
@@ -1005,6 +1029,7 @@ impl App {
                     t.paused = !t.playing;
                 }
                 Hit::Seek(f) => t.position = f * t.length,
+                Hit::Volume(f) => t.volume = Some(f),
                 Hit::Next | Hit::Previous => {
                     t.title = if t.title == "落日航线" {
                         "星河夜航"
@@ -1018,8 +1043,10 @@ impl App {
             }
             t.sampled = at;
             self.ui.demo = Some(t);
+        } else if let Hit::Volume(f) = action {
+            bus::set_volume(self, &captured.owner, f);
         } else {
-            bus::control(self, p.owner, &p.track_id, t.length, action);
+            bus::control(self, captured.owner, &captured.id, captured.length, action);
         }
         self.wake();
     }

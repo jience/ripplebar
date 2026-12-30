@@ -156,15 +156,7 @@ impl View<'_> {
             if visual { 17. } else { 20. },
             false,
         );
-        c.color(WHITE, 0.8);
-        c.text(
-            self.subtitle(t),
-            tx,
-            if visual { 47. } else { 74. },
-            width,
-            13.,
-            false,
-        );
+        self.subtitle(c, t, (tx, if visual { 47. } else { 74. }, width), 13., DIM);
         if visual {
             let has_data = self.tools.hub.style.spectrum.is_some();
             let status = if !t.playing {
@@ -196,32 +188,6 @@ impl View<'_> {
         c.text(&a, ctl.center - 175., ctl.seek_y, 43., 11., true);
         c.label(&b, (ctl.center + 132., ctl.seek_y, 43.), 11., true, 2);
         self.player_buttons(c, t, ctl, (WHITE, WHITE, (0.09, 0.08, 0.16)));
-        for (x, act, icon, enabled, on) in [
-            (
-                ctl.center - 151.,
-                Action::Shuffle,
-                "⇄",
-                t.shuffle.is_some(),
-                t.shuffle == Some(true),
-            ),
-            (
-                ctl.center + 151.,
-                Action::Repeat,
-                if t.repeat == "Track" { "↻¹" } else { "↻" },
-                !t.repeat.is_empty(),
-                matches!(t.repeat.as_str(), "Track" | "Playlist"),
-            ),
-        ] {
-            let hot = self.hot == Some(Hit::Tool(act));
-            if hot || on {
-                c.color(accent, 0.14);
-                c.pill(x - 16., ctl.y - 16., 32., 32.);
-            }
-            c.color(
-                if on { accent } else { WHITE },
-                if enabled { 0.9 } else { 0.24 },
-            );
-            c.centered(icon, x, ctl.y, 32., 19., true);
-        }
+        self.transport_modes(c, t);
     }
 }

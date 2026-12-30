@@ -270,14 +270,23 @@ fn multi_select_pins_and_undo_preserve_originals() {
 }
 #[test]
 fn local_lyrics_support_multiple_stamps_and_ignore_invalid_lines() {
-    let h = Hub {
+    let mut h = Hub {
+        lyrics_on: true,
         lyrics: parse_lrc("[00:03.10][00:05]B\n[00:02.5]A\n[00:72]X"),
         ..Default::default()
     };
-    assert_eq!(h.lyric(2.), None);
-    assert_eq!(h.lyric(2.5), Some("A"));
-    assert_eq!(h.lyric(3.1), Some("B"));
+    assert!(h.lyric_frame(2.).is_none());
+    assert_eq!(h.lyric_frame(2.5).unwrap().text, "A");
+    assert_eq!(h.lyric_frame(3.1).unwrap().text, "B");
     assert_eq!(h.lyrics.len(), 3);
+    h.sharing = true;
+    assert!(h.lyric_frame(3.1).is_none());
+    h.sharing = false;
+    h.lyrics_on = false;
+    assert!(h.lyric_frame(3.1).is_none());
+    h.song = "Example".into();
+    h.purge();
+    assert!(h.lyrics.is_empty() && h.song.is_empty());
 }
 #[test]
 fn alerts_preempt_live_status_without_stealing_a_panel() {

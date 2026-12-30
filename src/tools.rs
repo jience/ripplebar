@@ -52,6 +52,7 @@ pub enum Action {
     Hold,
     Shuffle,
     Repeat,
+    Source(isize),
     Later(u32, u8),
     Inbox(crate::inbox::Command),
 }
@@ -230,6 +231,15 @@ impl Tools {
     pub fn normalize_panel(&mut self, p: Panel) {
         let count = match p {
             Panel::Inbox => return self.hub.normalize_inbox(),
+            Panel::Music => {
+                self.hub.page(p, 0);
+                self.hub
+                    .media
+                    .entries
+                    .len()
+                    .saturating_sub(self.hub.media.page * 3)
+                    .clamp(1, 3)
+            }
             Panel::Weather => self.hub.action_count(p),
             Panel::Dashboard => {
                 let board = self.dashboard();

@@ -9,6 +9,7 @@ mod effects;
 mod inbox;
 mod launcher;
 mod liquid;
+mod lyrics;
 mod notifications;
 mod panels;
 mod player;
@@ -40,6 +41,7 @@ pub struct View<'a> {
     pub time: f64,
     pub animate: bool,
     pub drag: Option<f64>,
+    pub volume_drag: Option<f64>,
     pub glow: f64,
     pub hot: Option<Hit>,
 }
@@ -398,11 +400,23 @@ fn timestamp(seconds: f64) -> String {
 
 impl View<'_> {
     pub(super) fn accent(&self, fallback: Rgb) -> Rgb {
-        self.tools
-            .hub
-            .style
+        let style = &self.tools.hub.style;
+        let next = style.accent.resolve(self.track.and(self.cover), fallback);
+        if style.accent != crate::hub::Accent::Art || self.track.is_none() {
+            return next;
+        }
+        let f = self.album_transition();
+        if f >= 1. {
+            return next;
+        }
+        let prev = style
             .accent
-            .resolve(self.track.and(self.cover), fallback)
+            .resolve(style.previous_cover.as_ref(), fallback);
+        (
+            prev.0 + (next.0 - prev.0) * f,
+            prev.1 + (next.1 - prev.1) * f,
+            prev.2 + (next.2 - prev.2) * f,
+        )
     }
     pub(super) fn panel_ink(&self, accent: Rgb) -> (Rgb, Rgb, Rgb) {
         let color = if self.shape.layout == Layout::Vinyl {
@@ -484,8 +498,17 @@ impl View<'_> {
             if s.layout == Layout::Vinyl {
                 self.deck(&c);
             }
-            if s.layout == Layout::Panorama {
+            if s.layout == Layout::Panorama
+                || (self.mode == Mode::Compact
+                    && self.tools.hub.style.theme == crate::hub::Theme::Adaptive
+                    && s.detail > 0.001
+                    && self.motion_enabled())
+            {
                 self.panorama_backdrop(&c);
+                if self.motion_enabled() && s.detail < 1. {
+                    c.color((0., 0., 0.), (1. - s.detail).clamp(0., 1.));
+                    cairo_paint_with_alpha(ctx, 1.);
+                }
             }
             if let Some(pulse) = self.pulse {
                 effects::paint(&c, pulse, self.time, s);
@@ -532,14 +555,14 @@ impl View<'_> {
                 c.pill(CX + 56., 16., 7., 7.);
             } else if let Some(t) = self.track {
                 match (self.mode, s.layout) {
-                    (Mode::Expanded, Layout::Panorama) => self.panorama(&c, t),
+                    (Mode::Expanded, Layout::Panorama) => self.adaptive_music(&c, t),
                     (Mode::Expanded, Layout::Liquid | Layout::Spectrum) => self.studio(&c, t),
                     (Mode::Expanded, Layout::Vinyl) => self.vinyl(&c, t),
                     (Mode::Compact, Layout::Vinyl) => self.mini_deck(&c, t),
                     (Mode::Compact, _)
                         if self.tools.hub.style.theme == crate::hub::Theme::Adaptive =>
                     {
-                        self.quiet(&c, t)
+                        self.adaptive_music(&c, t)
                     }
                     _ => self.music(&c, t),
                 }
@@ -568,9 +591,7 @@ impl View<'_> {
         let s = self.shape;
         let k = s.detail.clamp(0., 1.);
         let mix = |a: f64, b: f64| a + k * (b - a);
-        let (warm, cool) = self
-            .cover
-            .map_or((AMBER, (0.03, 0.48, 0.56)), |a| (a.color, a.secondary));
+        let (warm, cool) = self.album_palette();
         let accent = self.accent((0.4 + 0.6 * warm.0, 0.4 + 0.6 * warm.1, 0.4 + 0.6 * warm.2));
         let left = CX - s.w * 0.5;
         let ax = left + mix(15., 21.);
@@ -634,21 +655,13 @@ impl View<'_> {
         c.waveform(
             wave,
             mix(20., 35.),
-            if self.animate { self.time } else { 0. },
+            if self.motion_enabled() { self.time } else { 0. },
             t.playing,
         );
         if k < 0.15 {
             return;
         }
-        c.color(DIM, k);
-        c.text(
-            self.subtitle(t),
-            x,
-            53.,
-            (wave - x - 4.).max(8.),
-            13.,
-            false,
-        );
+        self.subtitle(c, t, (x, 53., (wave - x - 4.).max(8.)), 13., DIM);
         let p = self.fraction(t);
         let y = SEEK_Y;
         let sx = SEEK_X;
@@ -677,6 +690,8 @@ impl View<'_> {
             false,
         );
         c.controls(t, self.hot);
+        self.transport_modes(c, t);
+        self.seek_hint(c, t, sx, y, SEEK_W);
     }
 }
 
@@ -842,6 +857,10 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("dashboard", Mode::Panel(Panel::Dashboard)),
         ("dashboard-next", Mode::Panel(Panel::Dashboard)),
         ("dashboard-summary", Mode::Live(Panel::Dashboard)),
+        ("music-sources", Mode::Panel(Panel::Music)),
+        ("music-lyrics", Mode::Expanded),
+        ("spectrum-particles", Mode::Expanded),
+        ("spectrum-liquid", Mode::Expanded),
     ] {
         if name == "weather-off" {
             tools.hub.weather = Default::default();
@@ -941,6 +960,14 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
             dashboard::demo(&mut tools);
             tools.hub.dashboard.page = usize::from(name == "dashboard-next");
         }
+        if let Some(style) = name.strip_prefix("spectrum-") {
+            tools.hub.style.spectrum_enabled = true;
+            tools.hub.style.spectrum_style = style.into();
+            tools.hub.style.spectrum = Some(crate::spectrum::demo(1.));
+        }
+        if matches!(name, "music-sources" | "music-lyrics") {
+            preview::music_demo(&mut tools.hub, name, &track);
+        }
         let media = matches!(mode, Mode::Compact | Mode::Expanded)
             || matches!(name, "duet-focus" | "duet-three");
         let shape = Shape::presented(mode, tools.hub.layout(mode, media));
@@ -956,7 +983,7 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                 tools: &tools,
                 opacity: 1.,
                 shape,
-                track: media.then_some(&track),
+                track: (media || mode == Mode::Panel(Panel::Music)).then_some(&track),
                 cover: if media && name != "expanded-no-art" {
                     demo_art.as_ref()
                 } else {
@@ -984,6 +1011,7 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                 time: 0.,
                 animate: true,
                 drag: None,
+                volume_drag: None,
                 glow,
                 hot: None,
             }

@@ -54,7 +54,7 @@ export const choices = {
     followMode: {fixed: '固定显示位置', pointer: '跟随鼠标', window: '跟随活动窗口'},
     magnet: {off: '关闭', soft: '轻微', normal: '自然', strong: '强烈'},
     liquidTone: {airy: '清透', mist: '柔雾', ink: '深色'},
-    spectrumStyle: {bars: '渐变柱状', wave: '波浪', orbit: '环形'},
+    spectrumStyle: {bars: '渐变柱状', wave: '波浪', orbit: '环形', particles: '粒子', liquid: '液态波浪'},
     colorMode: {art: '专辑封面取色', theme: '主题原色', custom: '自定义'},
     idle: {auto: '自动', hidden: '完全隐藏', monitor: '系统监控', ai: 'AI 用量', focus: '专注计时',
         agenda: '日程', transfers: '传输', weather: '天气', dashboard: '智能首页', mix: '轮播已启用的摘要'},

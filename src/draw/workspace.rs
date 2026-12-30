@@ -326,7 +326,16 @@ impl View<'_> {
         let width = 348. / count as f64;
         for (i, mut label) in h.labels(p).into_iter().take(count).enumerate() {
             let mut enabled = true;
-            let a = if p == Panel::Files {
+            let a = if p == Panel::Music && i >= 2 && h.media.entries.len() > 3 {
+                let prev = i == 2;
+                label = if prev { "‹" } else { "›" };
+                enabled = if prev {
+                    h.media.page > 0
+                } else {
+                    (h.media.page + 1) * 3 < h.media.entries.len()
+                };
+                if prev { Action::Prev } else { Action::Next }
+            } else if p == Panel::Files {
                 enabled = if i == 3 {
                     !s.undo.is_empty()
                 } else {
@@ -344,11 +353,7 @@ impl View<'_> {
                     label = tr("取消提醒");
                 }
                 if p == Panel::Music {
-                    enabled = self.track.is_some_and(|t| match i {
-                        0 => t.shuffle.is_some(),
-                        1 => !t.repeat.is_empty(),
-                        _ => t.volume.is_some(),
-                    });
+                    enabled = self.track.is_some_and(|t| t.supports(i));
                     if let Some(t) = self.track {
                         if i == 0 && t.shuffle == Some(true) {
                             label = tr("顺序");
@@ -404,7 +409,15 @@ impl View<'_> {
                     }
                 }
             }
-            let primary = i == 0 && enabled;
+            let primary = if p == Panel::Music {
+                self.track.is_some_and(|t| match i {
+                    0 => t.shuffle == Some(true),
+                    1 => matches!(t.repeat.as_str(), "Playlist" | "Track"),
+                    _ => false,
+                })
+            } else {
+                i == 0 && enabled
+            };
             let foreground = WHITE;
             let accent = if self.shape.layout == Layout::Vinyl {
                 AMBER
@@ -456,6 +469,84 @@ impl View<'_> {
             }
         }
     }
+    pub(super) fn music_sources(&self, c: &Canvas) {
+        let h = &self.tools.hub;
+        let accent = self.accent(super::player::JADE);
+        let hot = self.hot == Some(Hit::Tool(Action::Source(0)));
+        if h.manual_source {
+            c.color(accent, if hot { 0.24 } else { 0.10 });
+            c.pill(82., 43., 151., 24.);
+        }
+        let left = if !h.flash.is_empty() {
+            h.flash.clone()
+        } else if h.manual_source {
+            format!("{}  ×", h.source_name)
+        } else {
+            tr("自动选择").to_owned()
+        };
+        c.color(if hot { WHITE } else { accent }, 1.);
+        c.text(&left, 91., 55., 139., 12., true);
+        if let Some(t) = self.track.filter(|t| t.volume.is_some()) {
+            self.volume_bar(c, VolumeBar::PANEL, t, true);
+        } else if !h.media.entries.is_empty() {
+            c.color(DIM, 1.);
+            c.label(tr("不支持调节音量"), (235., 55., 189.), 11., false, 2);
+        }
+        if h.media.entries.is_empty() {
+            c.color(accent, 1.);
+            c.symbol(Panel::Music, CX, 99.);
+            c.color(DIM, 1.);
+            c.centered(tr("等待播放器"), CX, 127., 325., 13., false);
+        }
+        for i in 0..3 {
+            let Some(row) = h.row(Panel::Music, i) else {
+                break;
+            };
+            let y = 70. + 34. * i as f64;
+            let current = self.track.filter(|t| t.owner == row.id);
+            let hot = self.hot == Some(Hit::Tool(Action::Row(i))) || h.keyboard && h.cursor == i;
+            let color = if current.is_some() { accent } else { WHITE };
+            c.color(
+                color,
+                if hot {
+                    0.22
+                } else if current.is_some() {
+                    0.14
+                } else {
+                    0.065
+                },
+            );
+            c.fill_box(83., y, 346., 31., 10.);
+            c.color(color, if current.is_some() { 1. } else { 0.55 });
+            if let Some(t) = current {
+                c.waveform(92., y + 15., 0., t.playing);
+            } else {
+                c.symbol(Panel::Music, 103., y + 15.);
+            }
+            c.color(WHITE, 1.);
+            c.text(&row.title, 123., y + 15., 160., 12.5, true);
+            c.color(if current.is_some() { accent } else { DIM }, 1.);
+            c.label(&row.sub, (287., y + 15., 105.), 11., true, 2);
+            c.color(
+                if row.starred { AMBER } else { WHITE },
+                if row.starred || self.hot == Some(Hit::Tool(Action::Star(i))) {
+                    1.
+                } else {
+                    0.6
+                },
+            );
+            c.centered(
+                if row.starred { "★" } else { "☆" },
+                412.,
+                y + 14.,
+                23.,
+                16.,
+                true,
+            );
+        }
+        self.actions(c, Panel::Music);
+    }
+
     pub(super) fn workspace(&self, c: &Canvas, p: Panel) {
         let h = &self.tools.hub;
         let f = &h.focus;
@@ -515,13 +606,6 @@ impl View<'_> {
             c.text(&title, 89., 54., 181., 13., true);
             let note = match p {
                 Panel::Agenda if h.deadline > 0 => hub::clock(h.deadline.saturating_sub(h.at)),
-                Panel::Music if !h.flash.is_empty() => h.flash.clone(),
-                Panel::Music => self
-                    .track
-                    .and_then(|t| t.volume)
-                    .map_or(String::new(), |v| {
-                        format!("{} {:.0}%", tr("音量"), v * 100.)
-                    }),
                 _ => h
                     .feed(p)
                     .filter(|_| h.has_pages(p))
@@ -537,7 +621,6 @@ impl View<'_> {
                     Panel::Devices => tr("没有可用的设备"),
                     Panel::Agenda if !h.calendar => tr("请在设置中开启日程"),
                     Panel::Transfers if !h.progress => tr("请在设置中开启传输"),
-                    Panel::Music => tr("等待播放器"),
                     _ => tr("暂无数据"),
                 };
                 c.color(DIM, 1.);
@@ -581,7 +664,7 @@ impl View<'_> {
                 c.color(DIM, 1.);
                 c.label(&sub, (291., y + 15., 104.), 10.8, false, 2);
                 let side = match p {
-                    Panel::Clipboard | Panel::Music => {
+                    Panel::Clipboard => {
                         if row.starred {
                             "★"
                         } else {

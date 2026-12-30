@@ -9,6 +9,101 @@ const TINT: [(f64, Rgb, f64); 4] = [
     (1., (1., 0.68, 0.80), 1.),
 ];
 
+impl Canvas {
+    fn spectrum_tint(&self, w: f64, alpha: f64) {
+        self.gradient(
+            (-w / 2., 0.),
+            (w / 2., 0.),
+            &TINT.map(|(stop, rgb, _)| (stop, rgb, alpha)),
+        );
+    }
+
+    fn particles(&self, w: f64, h: f64, level: impl Fn(f64) -> f64, t: f64, lite: bool) {
+        // Stable phases let dots follow their band without per-frame randomness.
+        // Batch one fill per depth, with just the bright core in lightweight mode.
+        let count = (w / if lite { 5. } else { 4. }).round().clamp(5., 96.) as usize;
+        for layer in (0..if lite { 1 } else { 3 }).rev() {
+            let d = layer as f64;
+            self.spectrum_tint(w, 1. - 0.32 * d);
+            unsafe {
+                cairo_new_path(self.0);
+                for i in 0..count {
+                    let u = (i as f64 + 0.5 + d * 0.16) * 2. / count as f64 - 1.;
+                    let power = level(u).sqrt() * (1. - 0.7 * u * u);
+                    let phase = i as f64 * 2.4 + d * 1.9;
+                    let (dy, dx) = (phase + t * (1.2 + 0.6 * phase.cos())).sin_cos();
+                    let crest = 0.14 * (7. * u - t * 1.8).sin();
+                    let x = w * u * 0.49 + power * dx * (0.9 + d);
+                    let y = h * (0.04 + power * (crest + (0.095 + d * 0.1) * dy));
+                    let r = (0.46 + 1.46 * power) * (1. - 0.21 * d);
+                    cairo_move_to(self.0, x + r, y);
+                    cairo_arc(self.0, x, y, r, 0., TAU);
+                }
+                self.fill();
+            }
+        }
+    }
+
+    fn liquid_wave(&self, w: f64, h: f64, bands: &[f64; 32], t: f64, lite: bool) {
+        // Two translucent ribbons. The adjacent bands set the thickness and
+        // displacement, so even the moving layers flatten out in silence.
+        let energy: [f64; 8] =
+            std::array::from_fn(|i| (bands[i * 4..][..4].iter().sum::<f64>() * 0.25).sqrt());
+        for back in [true, false] {
+            if back && lite {
+                continue;
+            }
+            let phase = if back { 2.5 + 1.65 * t } else { -2.1 * t };
+            let base = h * 0.04;
+            // Mirror all eight groups and reserve an extra point at either
+            // end for the taper, so the highest frequencies remain visible.
+            let mut ribbon = [[base; 2]; 18];
+            for (i, point) in ribbon[1..17].iter_mut().enumerate() {
+                let band = i as f64 - 7.5;
+                let u = band / 8.5;
+                let size = h * energy[band.abs() as usize] * (1. - u * u).sqrt();
+                let center = base + size * 0.24 * (6.7 * u + phase).sin();
+                let width = size * (0.14 + 0.06 * (11. * u - phase).cos());
+                *point = [center - width, center + width];
+            }
+            unsafe {
+                cairo_new_path(self.0);
+                cairo_move_to(self.0, -w / 2., base);
+                // Follow the upper edge and return along the lower one.
+                // Shared tangents keep adjacent curves smooth at every band.
+                for edge in 0..2 {
+                    if edge == 1 {
+                        ribbon.reverse();
+                    }
+                    let dx = if edge == 0 { w / 18. } else { -w / 18. };
+                    let mut previous = base;
+                    for (i, pair) in ribbon.iter().enumerate() {
+                        let x = (i as f64 - 8.5) * dx;
+                        let y = pair[edge];
+                        let next = ribbon.get(i + 1).map_or(base, |p| p[edge]);
+                        cairo_curve_to(
+                            self.0,
+                            x - dx / 6.,
+                            y + (previous - y) / 6.,
+                            x + dx / 6.,
+                            y + (next - y) / 6.,
+                            x + dx / 2.,
+                            (y + next) / 2.,
+                        );
+                        previous = y;
+                    }
+                }
+                cairo_close_path(self.0);
+                self.spectrum_tint(if back { -w } else { w }, if back { 0.28 } else { 0.62 });
+                cairo_fill_preserve(self.0);
+                self.spectrum_tint(if back { -w } else { w }, if back { 0.65 } else { 1. });
+                cairo_set_line_width(self.0, if back { 0.8 } else { 1.25 });
+                cairo_stroke(self.0);
+            }
+        }
+    }
+}
+
 impl View<'_> {
     pub(super) fn spectrum(&self, c: &Canvas, bounds: (f64, f64, f64, f64)) {
         let Some(bands) = &self.tools.hub.style.spectrum else {
@@ -33,9 +128,11 @@ impl View<'_> {
             cairo_clip(cr);
             cairo_translate(cr, x + w / 2., y + h / 2.);
             cairo_set_line_cap(cr, 1);
-            c.gradient((-w / 2., 0.), (w / 2., 0.), &TINT);
             match self.tools.hub.style.spectrum_style.as_str() {
+                "particles" => c.particles(w, h, level, t, self.tools.hub.style.lite),
+                "liquid" => c.liquid_wave(w, h, bands, t, self.tools.hub.style.lite),
                 "wave" => {
+                    c.spectrum_tint(w, 1.);
                     let points = (w * 0.65).clamp(32., 320.) as usize;
                     for layer in [2., 1., 0.] {
                         let phase = t * if layer == 1. { -2.2 } else { 2.8 } + layer * 2.25;
@@ -60,6 +157,7 @@ impl View<'_> {
                     }
                 }
                 "orbit" => {
+                    c.spectrum_tint(w, 1.);
                     let span = h.min(w);
                     let radius = 0.24 * span;
                     let energy = bands.iter().sum::<f64>() / bands.len() as f64;
@@ -102,6 +200,7 @@ impl View<'_> {
                     c.fill();
                 }
                 _ => {
+                    c.spectrum_tint(w, 1.);
                     let count = 2 * (w / 11.).round().clamp(2., 48.) as usize + 1;
                     let step = w / count as f64;
                     let weight = (step * 0.54).min(h * 0.15);
@@ -119,6 +218,91 @@ impl View<'_> {
                 }
             }
             cairo_restore(cr);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(
+        style: &str,
+        bands: Option<[f64; 32]>,
+        time: f64,
+        animate: bool,
+        lite: bool,
+    ) -> Vec<u32> {
+        let mut tools = Tools::default();
+        tools.hub.style.spectrum = bands;
+        tools.hub.style.spectrum_style = style.into();
+        tools.hub.style.lite = lite;
+        let mode = Mode::Expanded;
+        let view = View {
+            mode,
+            tools: &tools,
+            shape: Shape::presented(mode, tools.hub.layout(mode, true)),
+            animate,
+            time,
+            pulse: None,
+            opacity: 1.,
+            track: None,
+            cover: None,
+            notice: None,
+            chat_badge: None,
+            indicator: None,
+            icon: None,
+            drag: None,
+            volume_drag: None,
+            glow: 0.,
+            hot: None,
+        };
+        unsafe extern "C" {
+            fn cairo_surface_flush(surface: Ptr);
+            fn cairo_image_surface_get_data(surface: Ptr) -> *const u32;
+        }
+        unsafe {
+            let surface = cairo_image_surface_create(0, 332, 68);
+            let cr = cairo_create(surface);
+            view.spectrum(&Canvas(cr), (0., 0., 332., 68.));
+            cairo_surface_flush(surface);
+            let pixels =
+                std::slice::from_raw_parts(cairo_image_surface_get_data(surface), 332 * 68)
+                    .to_vec();
+            cairo_destroy(cr);
+            cairo_surface_destroy(surface);
+            pixels
+        }
+    }
+
+    #[test]
+    fn spectra_follow_the_bands_without_faking_motion_in_silence() {
+        for style in ["particles", "liquid"] {
+            let render = |bands, time| frame(style, bands, time, true, false);
+            assert!(render(None, 0.).iter().all(|&pixel| pixel == 0));
+            let silence = render(Some([0.; 32]), 0.);
+            assert!(silence == render(Some([0.; 32]), 1.));
+            for i in 0..32 {
+                let mut bands = [0.; 32];
+                bands[i] = 1.;
+                assert!(
+                    silence != render(Some(bands), 0.),
+                    "{style} ignored band {i}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn reduced_motion_freezes_only_the_decorative_layers() {
+        for style in ["particles", "liquid"] {
+            let bands = Some(crate::spectrum::demo(1.));
+            assert!(frame(style, bands, 0., true, false) != frame(style, bands, 1., true, false));
+            for (animate, lite) in [(false, false), (true, true)] {
+                let still = frame(style, bands, 0., animate, lite);
+                assert!(still == frame(style, bands, 1., animate, lite));
+                assert!(still != frame(style, Some([0.; 32]), 1., animate, lite));
+            }
         }
     }
 }

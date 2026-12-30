@@ -605,6 +605,7 @@ fn scaled_cairo_output_matches_clickable_cards_and_gaps() {
             indicator: None,
             icon: None,
             drag: None,
+            volume_drag: None,
             hot: None,
         };
         unsafe {

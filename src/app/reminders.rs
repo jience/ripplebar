@@ -131,7 +131,7 @@ impl App {
             || self.ui.notice.is_some()
             || self.ui.indicator.is_some()
             || self.press.is_some()
-            || self.ui.drag.is_some()
+            || self.ui.dragging()
             || !chat::global_banners()
         {
             return;

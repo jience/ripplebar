@@ -9,6 +9,32 @@ const FRAMES: usize = 90;
 const SCALE: f64 = 1.5;
 const SPEED: f64 = 25.;
 
+// All sample views are silent. The lyric timestamps only exercise the text renderer.
+pub(super) fn music_demo(h: &mut crate::hub::Hub, scene: &str, t: &Track) {
+    use crate::hub::{Entry, parse_lrc};
+    h.source_count = 3;
+    h.source_name = "Rhythmbox".into();
+    h.manual_source = true;
+    if scene == "music-lyrics" {
+        h.lyrics_on = true;
+        h.song = t.title.clone();
+        h.lyrics = parse_lrc(&format!(
+            "[01:29.00]<01:29.00>{}   <01:31.50>{}<01:35.00>\n[01:36.00]{}",
+            tr("沿着海岸线"),
+            tr("海风掠过窗台"),
+            tr("远处的灯")
+        ));
+    }
+    h.media.entries = vec![
+        Entry {
+            starred: true,
+            ..Entry::new(&t.owner, &t.title, &h.source_name, 0)
+        },
+        Entry::new("radio", tr("沿着海岸线"), "Firefox", 0),
+        Entry::new("stream", tr("海风掠过窗台"), "VLC", 0),
+    ];
+}
+
 /// A single offline frame for the preferences window. No D-Bus or user data.
 pub fn appearance(args: &[String]) -> Result<(), String> {
     use crate::hub::{Accent, Theme};
@@ -42,7 +68,8 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     tools.hub.style.liquid_tone = extra.first().cloned().unwrap_or_else(|| "mist".into());
     tools.hub.style.spectrum_style = extra.get(1).cloned().unwrap_or_else(|| "bars".into());
     tools.hub.style.spectrum_enabled = scene == "spectrum"
-        || (matches!(scene.as_str(), "duet" | "player") && extra.get(2).is_some_and(|v| v == "on"));
+        || (matches!(scene.as_str(), "duet" | "player" | "music-lyrics")
+            && extra.get(2).is_some_and(|v| v == "on"));
     if tools.hub.style.spectrum_enabled {
         tools.hub.style.spectrum = Some(crate::spectrum::demo(1.));
     }
@@ -70,7 +97,16 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     tools.hub.focus.running = tools.hub.focus.started;
     tools.hub.focus.seconds = 1094;
     tools.hub.focus.total = 4320;
+    let mut track = Track::demo();
+    track.title = tr("落日航线").into();
+    track.artist = tr("南岸").into();
+    if matches!(scene.as_str(), "music-lyrics" | "music-sources") {
+        track.title = tr("远处的灯").to_owned();
+        music_demo(&mut tools.hub, scene, &track);
+    }
     let mode = match scene.as_str() {
+        "music-lyrics" => Mode::Expanded,
+        "music-sources" => Mode::Panel(Panel::Music),
         "duet" | "player" | "spectrum" => Mode::Expanded,
         "launcher" => Mode::Panel(Panel::Launcher),
         "inbox" | "inbox-later" | "inbox-group" | "inbox-edit" => {
@@ -123,7 +159,6 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     );
     shape.radius = number(radius, 8., 40.)?;
     shape.scale = number(scale, 0.85, 1.6)?;
-    let track = Track::demo();
     let art = Art::demo();
     let notice = Notice::demo();
     let view = View {
@@ -132,7 +167,11 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
         tools: &tools,
         opacity: number(opacity, 0.65, 1.)?,
         shape,
-        track: matches!(mode, Mode::Compact | Mode::Expanded).then_some(&track),
+        track: matches!(
+            mode,
+            Mode::Compact | Mode::Expanded | Mode::Panel(Panel::Music)
+        )
+        .then_some(&track),
         cover: art.as_ref(),
         notice: (mode == Mode::Notice).then_some(&notice),
         chat_badge: None,
@@ -141,6 +180,7 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
         time: 1.,
         animate: false,
         drag: None,
+        volume_drag: None,
         glow: number(glow, 0., 1.)?,
         hot: None,
     };
@@ -419,6 +459,7 @@ pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
                     time: t,
                     animate: true,
                     drag: None,
+                    volume_drag: None,
                     glow,
                     hot: None,
                     pulse: ui.clock.pulse,

@@ -1,7 +1,9 @@
 //! Panels share one navigation order, one focus cursor and the same row geometry.
+pub use crate::lyrics::parse_lrc;
 use crate::{
     art::Art,
     i18n::tr,
+    lyrics::{self, Frame, Line},
     tools::{Action, Panel},
 };
 use std::{
@@ -370,6 +372,10 @@ pub struct Hub {
     pub rain_threshold: Option<u8>,
     pub transfers: Feed,
     pub media: Feed,
+    pub source_name: String,
+    pub source_count: usize,
+    pub manual_source: bool,
+    pub last_switch: f64,
     pub clip_enabled: bool,
     pub history_enabled: bool,
     pub sharing: bool,
@@ -387,7 +393,7 @@ pub struct Hub {
     pub rotate: u64,
     pub history_age: u64,
     pub favorites: Vec<String>,
-    pub lyrics: Vec<(u64, String)>,
+    pub lyrics: Vec<Line>,
     pub song: String,
     pub thumb: BTreeMap<PathBuf, Art>,
     pub images: BTreeMap<String, Art>,
@@ -428,6 +434,10 @@ impl Default for Hub {
             rain_threshold: None,
             transfers: Feed::default(),
             media: Feed::default(),
+            source_name: String::new(),
+            source_count: 0,
+            manual_source: false,
+            last_switch: 0.,
             clip_enabled: false,
             history_enabled: false,
             sharing: false,
@@ -588,7 +598,15 @@ impl Hub {
         }
         if (174. ..214.).contains(&y) {
             let count = self.action_count(p);
-            return Some(Action::Button(((x - 82.) / (348. / count as f64)) as usize));
+            let i = ((x - 82.) / (348. / count as f64)) as usize;
+            if p == Panel::Music && self.media.entries.len() > 3 && i >= 2 {
+                return if i == 2 {
+                    (self.media.page > 0).then_some(Action::Prev)
+                } else {
+                    ((self.media.page + 1) * 3 < self.media.entries.len()).then_some(Action::Next)
+                };
+            }
+            return Some(Action::Button(i));
         }
         if p == Panel::Focus {
             return None;
@@ -666,13 +684,15 @@ impl Hub {
             ],
             Panel::Devices => ["蓝牙", "声音", "‹", "›"],
             Panel::Transfers => ["下载目录", "清除完成", "‹", "›"],
-            Panel::Music => ["随机", "循环", "− 🔈", "+ 🔈"],
+            Panel::Music => ["随机", "循环", "− 5%", "+ 5%"],
             _ => ["固定", "预览", "复制路径", "撤销"],
         };
         labels.map(tr)
     }
     pub fn purge(&mut self) {
         self.weather.clear();
+        self.lyrics.clear();
+        self.song.clear();
         self.inbox.clear();
         self.clips.clear();
         self.images.clear();
@@ -682,37 +702,12 @@ impl Hub {
     pub fn hint(&mut self, title: &str, text: &str, panel: Panel, t: f64) {
         self.toast = Some((title.to_owned(), text.to_owned(), panel, t + 4.));
     }
-    pub fn lyric(&self, seconds: f64) -> Option<&str> {
-        let index = self
-            .lyrics
-            .partition_point(|(ms, _)| *ms <= (seconds * 1000.) as u64);
-        index.checked_sub(1).map(|i| self.lyrics[i].1.as_str())
-    }
-}
-pub fn parse_lrc(text: &str) -> Vec<(u64, String)> {
-    let mut lyrics = Vec::new();
-    for line in text.lines().take(3000) {
-        let mut stamps = vec![];
-        let mut rest = line;
-        while let Some((time, after)) = rest.strip_prefix('[').and_then(|s| s.split_once(']')) {
-            rest = after;
-            if let Some((m, s)) = time.split_once(':') {
-                if let (Ok(m), Ok(s)) = (m.parse::<u32>(), s.parse::<f64>()) {
-                    if (0. ..60.).contains(&s) {
-                        stamps.push(u64::from(m) * 60000 + (s * 1000.).round() as u64);
-                    }
-                }
-            }
-            if stamps.len() >= 12 {
-                break;
-            }
+    pub fn lyric_frame(&self, seconds: f64) -> Option<Frame<'_>> {
+        if !self.lyrics_on || self.sharing {
+            return None;
         }
-        for t in stamps {
-            lyrics.push((t, rest.trim().chars().take(180).collect()));
-        }
+        lyrics::frame(&self.lyrics, seconds)
     }
-    lyrics.sort_by_key(|l| l.0);
-    lyrics
 }
 
 #[cfg(test)]

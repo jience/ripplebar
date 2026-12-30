@@ -20,7 +20,7 @@ function render(scene, theme, scale, tint, radius = 28, ...extra) {
 
 const scenes = ['player','compact','inline','focus','duet','notice','spectrum','launcher','more',
     'weather','weather-hourly','weather-details','dashboard','dashboard-next','dashboard-summary',
-    'inbox','inbox-group','inbox-later','inbox-edit'];
+    'inbox','inbox-group','inbox-later','inbox-edit','music-lyrics','music-sources'];
 for (const theme of Object.keys(choices.theme)) {
     for (const scene of scenes) {
         if (!render(scene, theme, 1.25, 'art'))
@@ -75,6 +75,18 @@ for (const style of ['wave', 'orbit']) {
     if (duet.equal(player('duet', 'adaptive', 'on', style)))
         throw new Error('Duet spectrum style was ignored: ' + style);
 }
+for (const scene of ['player', 'duet', 'spectrum']) {
+    const rendered = ['bars', 'wave', 'orbit'].map(style => player(scene, 'adaptive', 'on', style));
+    for (const style of ['particles', 'liquid']) {
+        const image = player(scene, 'adaptive', 'on', style);
+        if (rendered.some(other => image.equal(other)))
+            throw new Error('Duplicate spectrum rendering: ' + scene + '/' + style);
+        rendered.push(image);
+        const expected = scene === 'spectrum' ? image : player(scene, 'adaptive', 'off');
+        if (!player(scene, 'adaptive', 'off', style).equal(expected))
+            throw new Error('Spectrum opt-in ignored: ' + scene + '/' + style);
+    }
+}
 if (!player('spectrum', 'adaptive', 'off').equal(player('spectrum', 'adaptive', 'on')))
     throw new Error('Explicit spectrum preview must be independent of the playback setting');
 
@@ -92,7 +104,7 @@ if (!dashboard().equal(dashboard('on','1','2','3','4','5','6','7')) ||
     dashboard('off').equal(dashboard('off','0','1','2','3','4','5','6')))
     throw new Error('Dashboard preview ignored the saved order, priority or hidden widgets');
 for (const group of [['weather','weather-hourly','weather-details'],['dashboard','dashboard-next','dashboard-summary'],
-    ['inbox','inbox-group','inbox-later','inbox-edit']]) {
+    ['inbox','inbox-group','inbox-later','inbox-edit'],['music-lyrics','music-sources','player']]) {
     const pages=group.map(scene=>render(scene,'adaptive',1.25,'art'));
     if (pages.some((page,i)=>pages.slice(i+1).some(other=>page.equal(other))))
         throw new Error('Duplicate pages in ' + group);

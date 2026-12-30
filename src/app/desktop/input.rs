@@ -2,6 +2,75 @@ use super::*;
 use crate::inbox::{Command, Screen};
 
 impl App {
+    pub(crate) fn switch_source(&mut self, delta: isize) {
+        if self.ui.demo.is_some() || !self.ui.allowed || self.ui.dragging() {
+            return;
+        }
+        let at = now();
+        let current = self.ui.track(at).map(|t| t.owner.clone());
+        if self
+            .ui
+            .players
+            .switch(&self.media.peers, current.as_deref(), delta)
+        {
+            self.source_changed();
+        }
+    }
+
+    fn source_changed(&mut self) {
+        self.tools.hub.flash.clear();
+        self.tools.hub.last_switch = now();
+        if self.ui.pinned.is_some() {
+            self.ui.pinned = self.ui.track(now()).map(|t| t.owner.clone());
+        }
+        self.refresh_sources();
+        if self.ui.panel == Some(Panel::Music) {
+            if let Some(t) = self.ui.track(now()) {
+                let h = &mut self.tools.hub;
+                let index = h
+                    .rows(Panel::Music)
+                    .iter()
+                    .position(|row| row.id == t.owner);
+                if let Some(i) = index {
+                    h.media.page = i / 3;
+                    h.cursor = i % 3;
+                }
+            }
+        }
+        self.wake();
+    }
+
+    pub(crate) fn adjust_option(&mut self, n: usize) {
+        if !self.ui.allowed
+            || self.ui.dragging()
+            || !self.ui.track(now()).is_some_and(|t| t.supports(n))
+        {
+            return;
+        }
+        self.tools.hub.flash.clear();
+        if let Some(t) = self.ui.demo.as_mut() {
+            match n {
+                0 => t.shuffle = t.shuffle.map(|v| !v),
+                1 => {
+                    t.repeat = match t.repeat.as_str() {
+                        "None" => "Track",
+                        "Track" => "Playlist",
+                        _ => "None",
+                    }
+                    .into()
+                }
+                2 | 3 => {
+                    t.volume = t
+                        .volume
+                        .map(|v| (v + if n == 2 { -0.05 } else { 0.05 }).clamp(0., 1.))
+                }
+                _ => {}
+            }
+        } else {
+            bus::media_option(self, n);
+        }
+        self.wake();
+    }
     pub(crate) fn tool_action(&mut self, action: Action) {
         let Mode::Panel(p) = self.mode else {
             return;
@@ -86,10 +155,12 @@ impl App {
                 h.focus.action(n, usage::now());
                 self.focus_changed();
             }
-            (Panel::Music, Action::Button(n)) => {
-                h.flash.clear();
-                bus::media_option(self, n);
+            (Panel::Music, Action::Button(n)) => self.adjust_option(n),
+            (Panel::Music, Action::Prev | Action::Next) => {
+                h.page(p, if action == Action::Prev { -1 } else { 1 });
+                h.cursor = 0;
             }
+            (Panel::Music, Action::Source(delta)) => self.switch_source(delta),
             (Panel::Clipboard, Action::Button(0)) => {
                 h.editing = !h.editing;
                 h.query.clear();
@@ -181,20 +252,14 @@ impl App {
                     }
                     Panel::Music => {
                         let chosen = self.ui.players.chosen.as_deref() == Some(&row.id);
-                        self.ui.players.chosen = (!chosen).then(|| row.id.clone());
-                        h.flash = if chosen {
-                            tr("自动选择").into()
-                        } else {
-                            row.sub
-                        };
-                        if !chosen
-                            && self
-                                .ui
-                                .players
-                                .get(&row.id)
-                                .is_some_and(|t| t.paused && t.can_pause)
+                        if self
+                            .ui
+                            .players
+                            .get(&row.id)
+                            .is_some_and(|t| t.playing || t.paused)
                         {
-                            bus::control(self, row.id, "", 0., Hit::Toggle);
+                            self.ui.players.chosen = (!chosen).then_some(row.id);
+                            self.source_changed();
                         }
                     }
                     _ => {}
@@ -259,6 +324,12 @@ impl App {
         let count = match p {
             Panel::Files | Panel::Focus => 4,
             Panel::Weather => h.action_count(p),
+            Panel::Music => h
+                .media
+                .entries
+                .len()
+                .saturating_sub(h.media.page * 3)
+                .clamp(1, 3),
             Panel::Inbox => inbox.as_ref().map_or(1, |v| v.items.len()),
             Panel::Dashboard => board.as_ref().map_or(1, |b| b.count()),
             Panel::Usage => self.tools.usage.overview_items().count(),
@@ -292,7 +363,7 @@ impl App {
                     } else {
                         1
                     })));
-                } else if matches!(p, Panel::Files | Panel::Dashboard) {
+                } else if matches!(p, Panel::Files | Panel::Dashboard | Panel::Music) {
                     self.tool_action(if key == 0xff55 {
                         Action::Prev
                     } else {
@@ -320,24 +391,39 @@ impl App {
                 self.tools.shelf.show_preview(selected);
             }
             0x20 if p == Panel::Music => self.clock_action("toggle"),
-            0x6e | 0x70 if p == Panel::Music => {
+            0x6e | 0x70 | 0x6a | 0x6c if p == Panel::Music && !self.ui.dragging() => {
                 if let Some(t) = self.ui.track(now()) {
                     let cmd = if key == 0x6e && t.can_next {
                         Some(Hit::Next)
                     } else if key == 0x70 && t.can_prev {
                         Some(Hit::Previous)
+                    } else if matches!(key, 0x6a | 0x6c) && t.seekable() {
+                        let shift = if key == 0x6a { -10. } else { 10. };
+                        Some(Hit::Seek(
+                            ((t.elapsed(now()) + shift) / t.length).clamp(0., 1.),
+                        ))
                     } else {
                         None
                     };
-                    if let Some(cmd) = cmd {
-                        let owner = t.owner.clone();
-                        bus::control(self, owner, "", 0., cmd);
+                    if let Some(hit) = cmd {
+                        self.act(
+                            Press {
+                                start: 0.,
+                                start_y: 0.,
+                                hit,
+                                track: Some(t.clone()),
+                            },
+                            hit,
+                        );
                     }
                 }
             }
-            0x2b | 0x2d if p == Panel::Music => {
-                bus::media_option(self, if key == 0x2b { 3 } else { 2 })
+            0x5b | 0x5d if p == Panel::Music => {
+                self.switch_source(if key == 0x5b { -1 } else { 1 })
             }
+            0x61 if p == Panel::Music => self.switch_source(0),
+            0x68 | 0x72 if p == Panel::Music => self.adjust_option(usize::from(key == 0x72)),
+            0x2b | 0x2d if p == Panel::Music => self.adjust_option(if key == 0x2b { 3 } else { 2 }),
             0x73 if matches!(p, Panel::Music | Panel::Clipboard) => {
                 self.tool_action(Action::Star(i))
             }
@@ -387,11 +473,29 @@ unsafe extern "C" fn key(_: Ptr, key: u32, _: u32, state: u32, _: Ptr) -> i32 {
 }
 unsafe extern "C" fn scroll(_: Ptr, dx: f64, dy: f64, _: Ptr) -> i32 {
     with(|a| {
-        if !a.ui.allowed {
+        if !a.ui.allowed || a.ui.dragging() || a.ui.notice.is_some() || dx + dy == 0. {
             return;
         }
         let dir = if dx + dy > 0. { 1 } else { -1 };
         let pointer = a.pointer_coords();
+        if let Some((x, y)) = pointer {
+            if a.mode == Mode::Expanded
+                && a.tools.hub.source_count > 1
+                && matches!(
+                    a.hit(x, y),
+                    Some(Hit::Tool(Action::Source(_) | Action::Select(Panel::Music)))
+                )
+            {
+                if now() - a.tools.hub.last_switch > 0.22 {
+                    a.switch_source(dir);
+                }
+                return;
+            }
+            if a.mode == Mode::Panel(Panel::Music) && matches!(a.hit(x, y), Some(Hit::Volume(_))) {
+                a.adjust_option(if dir > 0 { 2 } else { 3 });
+                return;
+            }
+        }
         let card = pointer.and_then(|(x, y)| a.ui.motion.shape.card_at(x, y));
         if a.mode == Mode::Panel(Panel::Focus)
             && a.ui.motion.shape.layout == Layout::Vinyl
@@ -407,13 +511,13 @@ unsafe extern "C" fn scroll(_: Ptr, dx: f64, dy: f64, _: Ptr) -> i32 {
                 return;
             }
             if card.part == Part::Music {
-                bus::media_option(a, if dir > 0 { 2 } else { 3 });
+                a.adjust_option(if dir > 0 { 2 } else { 3 });
                 return;
             }
         }
         match a.mode {
             Mode::Panel(p) => a.panel(Some(a.tools.hub.next(p, dir))),
-            Mode::Expanded | Mode::Compact => bus::media_option(a, if dir > 0 { 2 } else { 3 }),
+            Mode::Expanded | Mode::Compact => a.adjust_option(if dir > 0 { 2 } else { 3 }),
             _ => {}
         }
     });

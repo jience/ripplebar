@@ -8,6 +8,7 @@ mod hub;
 mod i18n;
 mod inbox;
 mod launcher;
+mod lyrics;
 mod model;
 mod monitor;
 mod native;

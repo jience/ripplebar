@@ -1,10 +1,19 @@
 //! Adaptive music and focus views. All labels use Pango, including the moving title.
 use super::*;
 use crate::hub::clock;
+use crate::tools::Action;
 
 pub(super) const JADE: Rgb = (0.44, 0.94, 0.81);
 pub(super) const CREAM: Rgb = (1., 0.94, 0.83);
 const NIGHT: Rgb = (0.016, 0.023, 0.05);
+
+fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
+    (
+        a.0 + (b.0 - a.0) * t,
+        a.1 + (b.1 - a.1) * t,
+        a.2 + (b.2 - a.2) * t,
+    )
+}
 
 impl Canvas {
     pub(super) fn gradient(&self, from: (f64, f64), to: (f64, f64), stops: &[(f64, Rgb, f64)]) {
@@ -64,6 +73,179 @@ impl Canvas {
     }
 }
 impl View<'_> {
+    pub(super) fn album_transition(&self) -> f64 {
+        let s = &self.tools.hub.style;
+        if !self.motion_enabled() || s.previous_cover.is_none() {
+            return 1.;
+        }
+        let t = ((self.time - s.cover_at) * s.speed / 0.27).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    }
+
+    pub(super) fn album_palette(&self) -> (Rgb, Rgb) {
+        let colors =
+            |a: Option<&Art>| a.map_or((AMBER, (0.03, 0.48, 0.56)), |a| (a.color, a.secondary));
+        let current = colors(self.cover);
+        let previous = colors(self.tools.hub.style.previous_cover.as_ref());
+        let progress = self.album_transition();
+        (
+            mix(previous.0, current.0, progress),
+            mix(previous.1, current.1, progress),
+        )
+    }
+
+    pub(super) fn transport_modes(&self, c: &Canvas, t: &Track) {
+        let Some((shuffle, repeat, y)) = self.shape.transport_options() else {
+            return;
+        };
+        let accent = self.accent(JADE);
+        for (x, action, on, enabled) in [
+            (
+                shuffle,
+                Action::Shuffle,
+                t.shuffle == Some(true),
+                t.supports(0),
+            ),
+            (
+                repeat,
+                Action::Repeat,
+                matches!(t.repeat.as_str(), "Track" | "Playlist"),
+                t.supports(1),
+            ),
+        ] {
+            if !enabled {
+                continue;
+            }
+            let hot = self.hot == Some(Hit::Tool(action));
+            if hot || on {
+                c.color(
+                    if on { accent } else { WHITE },
+                    if hot { 0.26 } else { 0.14 },
+                );
+                c.pill(x - 15., y - 15., 30., 30.);
+            }
+            c.color(
+                if on { accent } else { WHITE },
+                if hot || on { 1. } else { 0.82 },
+            );
+            unsafe {
+                cairo_save(c.0);
+                cairo_translate(c.0, x, y);
+                cairo_set_line_width(c.0, 1.65);
+                cairo_set_line_cap(c.0, 1);
+            }
+            for sign in [1., -1.] {
+                if action == Action::Shuffle {
+                    c.stroke(&[
+                        (-8., 5. * sign),
+                        (-5., 5. * sign),
+                        (4., -5. * sign),
+                        (8., -5. * sign),
+                    ]);
+                    c.stroke(&[(5.5, -7.5 * sign), (8., -5. * sign), (5.5, -2.5 * sign)]);
+                } else {
+                    c.stroke(&[
+                        (-8. * sign, 1. * sign),
+                        (-8. * sign, -3. * sign),
+                        (-6. * sign, -5. * sign),
+                        (6. * sign, -5. * sign),
+                    ]);
+                    c.stroke(&[
+                        (3.5 * sign, -7.5 * sign),
+                        (6. * sign, -5. * sign),
+                        (3.5 * sign, -2.5 * sign),
+                    ]);
+                }
+            }
+            if action == Action::Repeat && t.repeat == "Track" {
+                c.centered("1", 0., 0., 8., 8., true);
+            }
+            unsafe {
+                cairo_restore(c.0);
+            }
+        }
+    }
+    pub(super) fn volume_bar(&self, c: &Canvas, bar: VolumeBar, t: &Track, panel: bool) {
+        let Some(level) = self.volume_drag.or(t.volume) else {
+            return;
+        };
+        let (x, y, w) = (bar.x, bar.y, bar.width);
+        let hot = self.volume_drag.is_some() || matches!(self.hot, Some(Hit::Volume(_)));
+        let accent = self.accent(JADE);
+        let speaker = x - 19.;
+        if !panel {
+            c.color(NIGHT, if hot { 0.72 } else { 0.51 });
+            c.pill(x - 36., y - 14., w + 47., 28.);
+        }
+        c.color(WHITE, 0.9);
+        c.polygon(&[
+            (speaker - 7., y - 2.),
+            (speaker - 4., y - 2.),
+            (speaker, y - 5.5),
+            (speaker, y + 5.5),
+            (speaker - 4., y + 2.),
+            (speaker - 7., y + 2.),
+        ]);
+        unsafe {
+            cairo_save(c.0);
+            cairo_set_line_width(c.0, 1.4);
+            cairo_set_line_cap(c.0, 1);
+            if level > 0. {
+                for radius in [4., 7.] {
+                    if radius < 5. || level > 0.5 {
+                        cairo_new_path(c.0);
+                        cairo_arc(c.0, speaker, y, radius, -0.72, 0.72);
+                        cairo_stroke(c.0);
+                    }
+                }
+            } else {
+                c.stroke(&[(speaker + 2., y - 2.), (speaker + 6., y + 2.)]);
+                c.stroke(&[(speaker + 2., y + 2.), (speaker + 6., y - 2.)]);
+            }
+            cairo_restore(c.0);
+        }
+        let width = w * level.clamp(0., 1.);
+        c.color(WHITE, 0.23);
+        c.pill(x, y - 2., w, 4.);
+        c.color(accent, 1.);
+        if width > 0. {
+            c.pill(x, y - 2., width, 4.);
+        }
+        if hot {
+            c.color(WHITE, 1.);
+            c.pill(x + width - 4.5, y - 4.5, 9., 9.);
+        }
+        let percent = format!("{:.0}%", level * 100.);
+        if panel {
+            c.color(WHITE, 0.92);
+            c.label(&percent, (x + w + 5., y, 41.), 11., true, 2);
+        } else if hot {
+            c.color(NIGHT, 0.85);
+            c.pill(x + w / 2. - 25., y - 39., 50., 21.);
+            c.color(WHITE, 1.);
+            c.centered(&percent, x + w / 2., y - 28., 47., 11., true);
+        }
+    }
+    pub(super) fn seek_hint(&self, c: &Canvas, t: &Track, x: f64, y: f64, w: f64) {
+        let Some(f) = self.drag.or(match self.hot {
+            Some(Hit::Seek(f)) => Some(f),
+            _ => None,
+        }) else {
+            return;
+        };
+        if !t.seekable() {
+            return;
+        }
+        let px = x + w * f;
+        let label = timestamp(t.length * f);
+        let half = if label.len() > 5 { 32. } else { 23. };
+        let center = px.clamp(x + half - 7., x + w - half + 7.);
+        c.color(NIGHT, 0.95);
+        c.pill(center - half, y - 25., half * 2., 18.);
+        c.color(WHITE, 1.);
+        c.centered(&label, center, y - 16., half * 2. - 2., 10.5, true);
+        c.pill(px - 2., y - 3., 4., 6.);
+    }
     pub(super) fn motion_enabled(&self) -> bool {
         self.animate && !self.tools.hub.style.lite
     }
@@ -82,7 +264,7 @@ impl View<'_> {
             .as_ref()
             .filter(|_| self.motion_enabled())
         {
-            let f = ((self.time - style.cover_at) * style.speed / 0.27).clamp(0., 1.);
+            let f = self.album_transition();
             if f < 1. {
                 unsafe {
                     cairo_push_group(c.0);
@@ -90,7 +272,7 @@ impl View<'_> {
                 draw(previous);
                 unsafe {
                     cairo_pop_group_to_source(c.0);
-                    cairo_paint_with_alpha(c.0, 1. - f * f * (3. - 2. * f));
+                    cairo_paint_with_alpha(c.0, 1. - f);
                 }
             }
         }
@@ -125,17 +307,37 @@ impl View<'_> {
             &t.title
         }
     }
-    pub(super) fn subtitle<'b>(&'b self, t: &'b Track) -> &'b str {
-        self.tools
-            .hub
-            .lyric(t.elapsed(self.time))
-            .unwrap_or_else(|| {
+    pub(super) fn subtitle(
+        &self,
+        c: &Canvas,
+        t: &Track,
+        (x, y, width): (f64, f64, f64),
+        size: f64,
+        ink: Rgb,
+    ) {
+        let h = size * 1.65;
+        if !self.lyric_line(
+            c,
+            t,
+            (x, y - h / 2., width, h),
+            size,
+            (ink, self.accent(JADE)),
+            0,
+        ) {
+            c.color(ink, 1.);
+            c.text(
                 if t.artist.is_empty() {
                     tr("未知艺术家")
                 } else {
                     &t.artist
-                }
-            })
+                },
+                x,
+                y,
+                width,
+                size,
+                false,
+            );
+        }
     }
     pub(super) fn song_line(
         &self,
@@ -246,13 +448,78 @@ impl View<'_> {
         if t.seekable() {
             c.pill(ctl.seek_x + f * ctl.seek_w - 4., ctl.seek_y - 4., 8., 8.);
         }
+        self.seek_hint(c, t, ctl.seek_x, ctl.seek_y, ctl.seek_w);
     }
-    pub(super) fn quiet(&self, c: &Canvas, t: &Track) {
+    // Use the same spring as the outline. A quick reversal of the pointer
+    // retraces the transition, including when the track is paused.
+    pub(super) fn adaptive_music(&self, c: &Canvas, t: &Track) {
+        let k = if self.motion_enabled() {
+            self.shape.detail.clamp(0., 1.)
+        } else {
+            f64::from(self.mode == Mode::Expanded)
+        };
+        if k < 0.001 {
+            self.quiet(c, t);
+            return;
+        }
+        // The target layout switches immediately, before the spring catches up.
+        // Draw the outgoing expanded content in its own control coordinates.
+        let expanded = Self {
+            shape: Shape {
+                layout: Layout::Panorama,
+                ..self.shape
+            },
+            ..*self
+        };
+        if k >= 0.999 {
+            expanded.panorama(c, t);
+            return;
+        }
+        let f = ((k - 0.15) / 0.70).clamp(0., 1.);
+        let fade = f * f * (3. - 2. * f);
+        unsafe {
+            if fade > 0. {
+                cairo_save(c.0);
+                cairo_push_group(c.0);
+                let scale = 0.86 + 0.14 * k;
+                cairo_translate(c.0, CX * (1. - scale), -7. * (1. - k));
+                cairo_scale(c.0, scale, scale);
+                expanded.panorama(c, t);
+                cairo_pop_group_to_source(c.0);
+                cairo_paint_with_alpha(c.0, fade);
+                cairo_restore(c.0);
+            }
+            if fade < 1. && self.pulse.is_none() {
+                cairo_save(c.0);
+                cairo_push_group(c.0);
+                cairo_translate(c.0, 0., 8. * k);
+                self.quiet(c, t);
+                cairo_pop_group_to_source(c.0);
+                cairo_paint_with_alpha(c.0, 1. - fade);
+                cairo_restore(c.0);
+            }
+        }
+    }
+
+    fn quiet(&self, c: &Canvas, t: &Track) {
         let x = CX - 110.;
-        self.art_tile(c, t, x + 15., 6., 28.);
+        let accent = self.accent(JADE);
+        let (a, b) = self.album_palette();
+        c.glow(x + 28., 20., 88., a, self.glow * 0.44);
+        c.glow(x + 200., 28., 74., b, self.glow * 0.30);
+        self.art_tile(c, t, x + 13., 6., 28.);
         c.color(WHITE, 0.98);
-        c.text(self.title(t), x + 53., 19., 115., 13.5, true);
-        c.color(JADE, 1.);
+        self.song_line(c, self.title(t), (x + 50., 13., 116.), 12.5, false);
+        c.color(DIM, 0.9);
+        c.text(
+            if t.paused { tr("已暂停") } else { &t.artist },
+            x + 50.,
+            26.,
+            110.,
+            10.,
+            false,
+        );
+        c.color(accent, 1.);
         c.waveform(
             x + 179.,
             20.,
@@ -261,13 +528,17 @@ impl View<'_> {
         );
         if t.length > 0. {
             c.color(WHITE, 0.10);
-            c.pill(x + 54., 33., 110., 1.6);
+            c.pill(x + 50., 34., 112., 1.8);
             c.color(self.accent(JADE), 0.95);
-            c.pill(x + 54., 33., 110. * self.fraction(t), 1.6);
+            c.pill(x + 50., 34., 112. * self.fraction(t), 1.8);
         }
     }
     pub(super) fn panorama_backdrop(&self, c: &Canvas) {
-        let bounds = self.shape.layout.player_bounds();
+        let bounds = if matches!(self.shape.layout, Layout::Pair(_)) {
+            self.shape.layout.player_bounds()
+        } else {
+            Layout::Panorama.player_bounds()
+        };
         let (x, y, w, h) = bounds;
         if let Some(art) = self.cover {
             // Preserve the cover's aspect ratio. The edge and lower scrims keep
@@ -294,15 +565,38 @@ impl View<'_> {
             c.centered("♪", x + 321. * sx, y + 90. * sy, 148. * sx, 85. * sy, true);
         }
         self.dissolve_cover(c, |old| c.cover(old, bounds, 0., 0.53));
+        let (warm, cool) = self.album_palette();
+        let drift = if self.motion_enabled() && self.track.is_some_and(|t| t.playing) {
+            (self.time * 0.28 * self.tools.hub.style.speed).sin()
+        } else {
+            0.
+        };
+        c.glow(
+            x + w * (0.72 + 0.09 * drift),
+            y + h * 0.24,
+            w * 0.48,
+            warm,
+            0.23 * self.glow,
+        );
+        c.glow(
+            x + w * (0.24 - 0.06 * drift),
+            y + h * 0.77,
+            w * 0.54,
+            cool,
+            0.36 * self.glow,
+        );
+        let hub = &self.tools.hub;
+        // Keep contrast across the full line, without drawing a band across the artwork.
+        let lyrics = hub.lyrics_on && !hub.sharing && !hub.lyrics.is_empty();
         c.gradient(
             (x, y),
             (x + w, y),
             &[
                 (0., NIGHT, 0.88),
                 (0.37, NIGHT, 0.70),
-                (0.55, NIGHT, 0.56),
-                (0.71, NIGHT, 0.08),
-                (1., NIGHT, 0.04),
+                (0.55, NIGHT, if lyrics { 0.66 } else { 0.56 }),
+                (0.71, NIGHT, if lyrics { 0.54 } else { 0.08 }),
+                (1., NIGHT, if lyrics { 0.18 } else { 0.04 }),
             ],
         );
         c.fill_box(x, y, w, h, 0.);
@@ -332,19 +626,31 @@ impl View<'_> {
         let narrow = w < 350.;
         let inset = if narrow { 20. } else { 28. };
         let wave_x = x + w - if narrow { 53. } else { 60. };
-        c.color(CREAM, 0.88);
-        c.text(
-            tr(if t.playing {
-                "正在播放"
-            } else {
-                "已暂停"
-            }),
-            x + inset,
-            y + if narrow { 22. } else { 25. },
-            198_f64.min(w - 125.),
-            12.,
-            true,
-        );
+        let (left, cy, width) = self.shape.source_switch().unwrap();
+        let h = &self.tools.hub;
+        if h.source_count > 1 && !h.source_name.is_empty() {
+            let active = self.hot == Some(Hit::Tool(Action::Source(1)));
+            if active {
+                c.color(WHITE, 0.13);
+                c.pill(left - 6., cy - 12., width + 6., 24.);
+            }
+            c.color(self.accent(CREAM), 1.);
+            c.text(&format!("⇄  {}", h.source_name), left, cy, width, 12., true);
+        } else {
+            c.color(CREAM, 0.9);
+            c.text(
+                tr(if t.playing {
+                    "正在播放"
+                } else {
+                    "已暂停"
+                }),
+                left,
+                cy,
+                width,
+                12.,
+                true,
+            );
+        }
         c.color(CREAM, 1.);
         self.song_line(
             c,
@@ -357,14 +663,16 @@ impl View<'_> {
             if narrow { 24. } else { 30. },
             true,
         );
-        c.color(WHITE, 0.94);
-        c.text(
-            self.subtitle(t),
-            x + inset,
-            y + if narrow { 76. } else { 97. },
-            215_f64.min(w * 0.60),
-            if narrow { 12.5 } else { 14.5 },
-            false,
+        self.subtitle(
+            c,
+            t,
+            (
+                x + inset,
+                y + if narrow { 76. } else { 97. },
+                w - 2. * inset,
+            ),
+            if narrow { 13. } else { 16. },
+            (0.88, 0.87, 0.91),
         );
         c.color(NIGHT, 0.56);
         c.pill(wave_x, y + if narrow { 10. } else { 12. }, 41., 28.);
@@ -376,6 +684,10 @@ impl View<'_> {
             t.playing,
         );
         self.player_buttons(c, t, ctl, (WHITE, self.accent(CREAM), NIGHT));
+        self.transport_modes(c, t);
+        if let Some(bar) = VolumeBar::player(self.shape.layout) {
+            self.volume_bar(c, bar, t, false);
+        }
         self.timeline(c, t, ctl, self.accent((1., 0.82, 0.58)), WHITE);
         let (start, end) = self.times(t);
         c.color(WHITE, 1.);
@@ -444,5 +756,53 @@ impl View<'_> {
         }
         c.color(accent, 1.);
         c.pill(88. + 334.4 * fraction, 135., 2., 28.);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adaptive_player_can_reverse_at_both_ends_of_the_spring() {
+        let mut tools = Tools::default();
+        tools.hub.style.accent = crate::hub::Accent::Art;
+        let track = Track::demo();
+        let cover = Art::demo();
+        let mut view = View {
+            mode: Mode::Compact,
+            tools: &tools,
+            shape: Shape::presented(Mode::Compact, Layout::Standard),
+            pulse: None,
+            opacity: 1.,
+            track: Some(&track),
+            cover: cover.as_ref(),
+            notice: None,
+            chat_badge: None,
+            indicator: None,
+            icon: None,
+            time: 2.,
+            animate: true,
+            drag: None,
+            volume_drag: None,
+            glow: 0.6,
+            hot: None,
+        };
+        unsafe {
+            let bitmap = cairo_image_surface_create(0, 512, 240);
+            let cr = cairo_create(bitmap);
+            for mode in [Mode::Compact, Mode::Expanded] {
+                for k in [1., 0.9999, 0.91, 0.55, 0.15, 0.] {
+                    view.mode = mode;
+                    view.shape = Shape::presented(mode, tools.hub.layout(mode, true));
+                    view.shape.w = 220. + 218. * k;
+                    view.shape.h = 40. + 172. * k;
+                    view.shape.detail = k;
+                    view.draw(cr);
+                }
+            }
+            cairo_destroy(cr);
+            cairo_surface_destroy(bitmap);
+        }
     }
 }

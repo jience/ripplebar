@@ -40,6 +40,7 @@ impl Track {
             title: "落日航线".into(),
             artist: "南岸".into(),
             art: "demo".into(),
+            volume: Some(0.64),
             shuffle: Some(false),
             repeat: "None".into(),
             playing: true,
@@ -71,6 +72,14 @@ impl Track {
             && !self.id.is_empty()
             && self.id != "/org/mpris/MediaPlayer2/TrackList/NoTrack"
     }
+    pub fn supports(&self, option: usize) -> bool {
+        match option {
+            0 => self.shuffle.is_some(),
+            1 => !self.repeat.is_empty(),
+            2 | 3 => self.volume.is_some(),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -81,14 +90,70 @@ pub struct Players {
 }
 
 impl Players {
+    pub fn sources<'a>(&'a self, peers: &'a BTreeMap<String, String>) -> Vec<(&'a str, &'a Track)> {
+        let mut seen = std::collections::BTreeSet::new();
+        peers
+            .iter()
+            .filter_map(|(name, owner)| {
+                let t = self.get(owner)?;
+                if !(t.playing || t.paused) || !seen.insert(owner) {
+                    return None;
+                }
+                let key = name.strip_prefix("org.mpris.MediaPlayer2.").unwrap_or(name);
+                let label = key
+                    .split('.')
+                    .next()
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or(key);
+                Some((label, t))
+            })
+            .take(40)
+            .collect()
+    }
+    // Selecting a second player changes the routing only. Starting playback
+    // remains an explicit transport action, even for paused players.
+    pub fn switch(
+        &mut self,
+        peers: &BTreeMap<String, String>,
+        current: Option<&str>,
+        delta: isize,
+    ) -> bool {
+        if delta == 0 {
+            return self.chosen.take().is_some();
+        }
+        let available = self.sources(peers);
+        if available.len() < 2 {
+            return false;
+        }
+        let next = available
+            .iter()
+            .position(|(_, t)| Some(t.owner.as_str()) == current)
+            .map_or(if delta < 0 { available.len() - 1 } else { 0 }, |i| {
+                (i as isize + delta).rem_euclid(available.len() as isize) as usize
+            });
+        self.chosen = Some(available[next].1.owner.clone());
+        true
+    }
+
     pub fn update(&mut self, track: Track, now: f64) {
+        let previous = self.entries.get(&track.owner);
+        let order = if track.playing && !previous.is_some_and(|p| p.0.playing) {
+            self.order + 1
+        } else {
+            previous.map_or(0, |p| p.1)
+        };
+        self.update_ordered(track, now, order);
+    }
+
+    // The bus observes playback starts before the corresponding metadata
+    // replies. Different players can return those replies in any order.
+    pub(crate) fn update_ordered(&mut self, track: Track, now: f64, order: u64) {
+        if !track.playing && !track.paused && self.chosen.as_deref() == Some(&track.owner) {
+            self.chosen = None;
+        }
         let prev = self.entries.get(&track.owner);
         let was_playing = prev.is_some_and(|p| p.0.playing);
-        let mut order = prev.map_or(0, |p| p.1);
-        if track.playing && !was_playing {
-            self.order += 1;
-            order = self.order;
-        }
+        self.order = self.order.max(order);
         // Paused players discovered during startup must not reveal stale media.
         let deadline = if !track.paused {
             0.
@@ -468,6 +533,7 @@ pub enum Hit {
     Toggle,
     Next,
     Seek(f64),
+    Volume(f64),
     Open(u32),
 }
 pub fn hit(mode: Mode, track: Option<&Track>, serial: u32, x: f64, y: f64) -> Option<Hit> {
@@ -563,9 +629,17 @@ pub struct Ui {
     pub hovering: bool,
     pub hover_at: f64,
     pub drag: Option<f64>,
+    pub volume_drag: Option<f64>,
     pub motion: Motion,
 }
 impl Ui {
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some() || self.volume_drag.is_some()
+    }
+    pub fn stop_drag(&mut self) {
+        self.drag = None;
+        self.volume_drag = None;
+    }
     pub fn badge(&self) -> Option<crate::chat::Client> {
         self.chat_badge
             .or(self.unread.filter(|_| !self.prefs.inline))
@@ -609,7 +683,7 @@ impl Ui {
         if !x.is_finite()
             || (self.clock.open && !self.clock.from_edge)
             || self.pinned.is_some()
-            || self.drag.is_some()
+            || self.dragging()
             || self.badge().is_some()
             || self.toast.is_some()
             || self.ai_alert.is_some()
@@ -640,7 +714,7 @@ impl Ui {
             || !self.allowed
             || self.notice.is_some()
             || self.indicator.is_some()
-            || self.drag.is_some()
+            || self.dragging()
             || !matches!(mode, Mode::Compact | Mode::Expanded)
         {
             return None;
@@ -648,7 +722,7 @@ impl Ui {
         self.track(now).filter(|t| t.can_pause)
     }
     pub fn show_indicator(&mut self, event: Indicator) -> bool {
-        if !self.allowed || self.notice.is_some() || self.drag.is_some() {
+        if !self.allowed || self.notice.is_some() || self.dragging() {
             return false;
         }
         self.indicator = Some(event);
@@ -703,7 +777,7 @@ impl Ui {
     pub fn reset(&mut self) {
         self.hovering = false;
         self.expanded = false;
-        self.drag = None;
+        self.stop_drag();
     }
     pub fn update(&mut self, now: f64, animate: bool) -> (Mode, bool) {
         self.update_view(now, animate, None)
@@ -740,7 +814,7 @@ impl Ui {
             || (self.clock.open
                 && !self.clock.inside
                 && !self.hovering
-                && self.drag.is_none()
+                && !self.dragging()
                 && now - self.clock.left_at >= self.prefs.leave.max(0.12))
         {
             self.clock = ClockHover::default();
@@ -794,7 +868,7 @@ impl Ui {
                 Mode::Hidden
             }
         } else {
-            if self.drag.is_none()
+            if !self.dragging()
                 && now - self.hover_at
                     >= if self.hovering {
                         self.prefs.hover

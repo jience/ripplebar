@@ -202,8 +202,7 @@ impl View<'_> {
         );
         c.color(WHITE, 1.);
         self.song_line(c, self.title(t), (x + 221., 60., 198.), 21., false);
-        c.color(DIM, 1.);
-        c.text(self.subtitle(t), x + 222., 84., 198., 13., false);
+        self.subtitle(c, t, (x + 222., 84., 198.), 13., DIM);
         c.recessed(x + 221., 102., 199., 40., 7.);
         let (start, end) = self.times(t);
         let k = if start.len() > 5 {
@@ -224,6 +223,7 @@ impl View<'_> {
             );
             c.fill_box(ctl.seek_x + i as f64 * ctl.seek_w / 19., 115., 3., 14., 0.9);
         }
+        self.seek_hint(c, t, ctl.seek_x, ctl.seek_y, ctl.seek_w);
         for (hit, dx, can) in [
             (Hit::Previous, -1., t.can_prev),
             (Hit::Toggle, 0., t.can_pause),

@@ -64,6 +64,7 @@ impl View<'_> {
             Panel::Launcher => self.launcher(c),
             Panel::Dashboard => self.dashboard_panel(c),
             Panel::Inbox => self.inbox_panel(c),
+            Panel::Music => self.music_sources(c),
             _ => self.workspace(c, panel),
         }
     }

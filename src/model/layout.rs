@@ -377,6 +377,40 @@ impl Shape {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct VolumeBar {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+}
+impl VolumeBar {
+    pub const PANEL: Self = Self {
+        x: 268.,
+        y: 55.,
+        width: 111.,
+    };
+    pub fn player(layout: Layout) -> Option<Self> {
+        let narrow = layout == Layout::Pair(Pair::Player);
+        if !narrow && layout != Layout::Panorama {
+            return None;
+        }
+        let (x, _, w, _) = layout.player_bounds();
+        let ctl = PlayerControls::new(layout)?;
+        Some(Self {
+            x: x + w - if narrow { 90. } else { 130. },
+            y: ctl.y,
+            width: if narrow { 66. } else { 96. },
+        })
+    }
+    fn fraction(self, x: f64) -> f64 {
+        ((x - self.x) / self.width).clamp(0., 1.)
+    }
+    fn hit(self, x: f64, y: f64) -> Option<Hit> {
+        ((y - self.y).abs() <= 11. && (self.x - 5. ..=self.x + self.width + 5.).contains(&x))
+            .then(|| Hit::Volume(self.fraction(x)))
+    }
+}
+
 // Positions in logical panel coordinates. The same geometry also drives drag tracking.
 #[derive(Clone, Copy)]
 pub struct PlayerControls {
@@ -453,6 +487,47 @@ impl PlayerControls {
     }
 }
 impl Shape {
+    pub fn volume_fraction(self, mode: Mode, x: f64) -> Option<f64> {
+        let (x, _) = self.logical(x, 0.);
+        match mode {
+            Mode::Panel(Panel::Music) => {
+                let x = if let Layout::Pair(pair) = self.layout {
+                    let panel = pair.cards(self.radius)[0].filter(|c| c.part == Part::Panel)?;
+                    panel.panel_coords(x, 0.).0
+                } else {
+                    x
+                };
+                Some(VolumeBar::PANEL.fraction(x))
+            }
+            Mode::Expanded => VolumeBar::player(self.layout).map(|bar| bar.fraction(x)),
+            _ => None,
+        }
+    }
+    pub fn source_switch(self) -> Option<(f64, f64, f64)> {
+        if !matches!(self.layout, Layout::Panorama | Layout::Pair(Pair::Player)) {
+            return None;
+        }
+        let (x, y, w, _) = self.layout.player_bounds();
+        Some(if w < 350. {
+            (x + 20., y + 22., 147.)
+        } else {
+            (x + 28., y + 25., 218.)
+        })
+    }
+    pub fn transport_options(self) -> Option<(f64, f64, f64)> {
+        match self.layout {
+            Layout::Panorama => {
+                let (x, _, _, _) = self.layout.player_bounds();
+                Some((x + 204., x + 246., PlayerControls::new(self.layout)?.y))
+            }
+            Layout::Standard => Some((CX - 142., CX + 142., super::BUTTON_Y)),
+            Layout::Liquid | Layout::Spectrum | Layout::Pair(Pair::Spectrum) => {
+                let p = PlayerControls::new(self.layout)?;
+                Some((p.center - 151., p.center + 151., p.y))
+            }
+            _ => None,
+        }
+    }
     pub fn snooze_buttons(self) -> [(u8, f64, f64, f64); 3] {
         let (x, y, w) = match self.layout {
             Layout::Pair(p) => {
@@ -515,16 +590,24 @@ impl Shape {
         if (x - px).hypot(y - py) <= 16. {
             return Some(Hit::Tool(Action::Hold));
         }
+        if let Some((shuffle, repeat, _)) = self
+            .transport_options()
+            .filter(|(_, _, cy)| (y - *cy).abs() <= 18.)
+        {
+            if (x - shuffle).abs() < 19. && t.shuffle.is_some() {
+                return Some(Hit::Tool(Action::Shuffle));
+            }
+            if (x - repeat).abs() < 19. && !t.repeat.is_empty() {
+                return Some(Hit::Tool(Action::Repeat));
+            }
+        }
+        if t.volume.is_some() {
+            if let Some(hit) = VolumeBar::player(self.layout).and_then(|bar| bar.hit(x, y)) {
+                return Some(hit);
+            }
+        }
         if let Some(p) = PlayerControls::new(self.layout) {
             if self.layout == Layout::Liquid || self.layout.has_spectrum() {
-                if (y - p.y).abs() <= 19. {
-                    if (x - p.center + 151.).abs() < 20. && t.shuffle.is_some() {
-                        return Some(Hit::Tool(Action::Shuffle));
-                    }
-                    if (x - p.center - 151.).abs() < 20. && !t.repeat.is_empty() {
-                        return Some(Hit::Tool(Action::Repeat));
-                    }
-                }
                 if y < self.layout.player_bounds().1 + 64. {
                     return Some(Hit::Tool(Action::Select(Panel::Music)));
                 }
@@ -604,6 +687,25 @@ impl super::Ui {
         }
         if let Mode::Panel(panel) = mode {
             let (tx, ty) = shape.panel_coords(x, y)?;
+            if panel == Panel::Music && tools.hub.more_cursor.is_none() {
+                let track = self.track(now);
+                if track.is_some_and(|t| t.volume.is_some()) {
+                    if let Some(hit) = VolumeBar::PANEL.hit(tx, ty) {
+                        return Some(hit);
+                    }
+                }
+                if (43. ..68.).contains(&ty)
+                    && (82. ..235.).contains(&tx)
+                    && tools.hub.manual_source
+                {
+                    return Some(Hit::Tool(Action::Source(0)));
+                }
+                if let Some(Action::Button(n)) = tools.hit(panel, tx, ty) {
+                    if !track.is_some_and(|t| t.supports(n)) {
+                        return None;
+                    }
+                }
+            }
             if self.panel.is_none()
                 && !matches!(panel, Panel::Detail(_))
                 && (tx - PANEL_PIN_X).abs() <= 14.
@@ -633,6 +735,14 @@ impl super::Ui {
             return Some(Hit::Tool(Action::Select(p)));
         }
         if mode == Mode::Expanded {
+            if tools.hub.source_count > 1 {
+                if let Some((left, cy, width)) = shape.source_switch() {
+                    let (lx, ly) = shape.logical(x, y);
+                    if (left - 6. ..left + width).contains(&lx) && (ly - cy).abs() <= 12. {
+                        return Some(Hit::Tool(Action::Source(1)));
+                    }
+                }
+            }
             return shape.player_hit(self.track(now)?, x, y);
         }
         super::hit(

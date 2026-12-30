@@ -52,6 +52,7 @@ unsafe extern "C" fn command_line(application: Ptr, command: Ptr, data: Ptr) -> 
         with(|a| {
             a.press = None;
             a.ui.preview(request == "preview", now());
+            a.refresh_sources();
             if a.pointer.is_some() {
                 a.ui.pointer(true, now());
             }

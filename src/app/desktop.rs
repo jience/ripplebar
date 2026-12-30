@@ -247,6 +247,9 @@ impl App {
                 ),
                 Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
                 Panel::Inbox => h.inbox_view().description(i),
+                Panel::Music => h
+                    .row(p, i)
+                    .map(|row| format!("{} · {}", row.sub, row.title)),
                 Panel::Dashboard => {
                     let board = self.tools.dashboard();
                     match board.action(i) {
@@ -329,25 +332,57 @@ impl App {
         }
         self.refresh_content(p);
     }
+    pub fn refresh_sources(&mut self) {
+        let current = self.ui.track(now()).map(|t| t.owner.as_str());
+        let sources = self.ui.players.sources(&self.media.peers);
+        let h = &mut self.tools.hub;
+        h.source_count = if self.ui.demo.is_some() {
+            0
+        } else {
+            sources.len()
+        };
+        h.manual_source = self.ui.players.chosen.is_some() && self.ui.demo.is_none();
+        let name = sources
+            .iter()
+            .find(|(_, t)| Some(t.owner.as_str()) == current)
+            .map_or("", |(name, _)| *name);
+        if h.source_name != name {
+            h.source_name = name.into();
+            h.flash.clear();
+        }
+        if self.ui.panel != Some(Panel::Music) && self.mode != Mode::Panel(Panel::Music) {
+            return;
+        }
+        self.populate_sources();
+    }
+
+    fn populate_sources(&mut self) {
+        let h = &mut self.tools.hub;
+        let selected = h
+            .keyboard
+            .then(|| h.row(Panel::Music, h.cursor).map(|e| e.id.clone()))
+            .flatten();
+        h.media.entries.clear();
+        if self.ui.demo.is_none() {
+            for (label, t) in self.ui.players.sources(&self.media.peers) {
+                let title = if t.title.is_empty() { label } else { &t.title };
+                let mut entry = Entry::new(&t.owner, title, label, 0);
+                entry.starred = h.favorites.contains(&song_id(t));
+                h.media.entries.push(entry);
+            }
+        }
+        if let Some(pos) =
+            selected.and_then(|id| h.rows(Panel::Music).iter().position(|e| e.id == id))
+        {
+            h.cursor = pos % 3;
+            h.media.page = pos / 3;
+        }
+        h.page(Panel::Music, 0);
+    }
+
     fn refresh_content(&mut self, p: Option<Panel>) {
         match p {
-            Some(Panel::Music) => {
-                let h = &mut self.tools.hub;
-                h.media.clear();
-                for (player, owner) in &self.media.peers {
-                    if let Some(t) = self.ui.players.get(owner) {
-                        let mut e = Entry::new(
-                            owner,
-                            &t.title,
-                            player.trim_start_matches("org.mpris.MediaPlayer2."),
-                            0,
-                        );
-                        e.starred = h.favorites.contains(&song_id(t));
-                        h.media.entries.push(e);
-                    }
-                }
-                h.media.entries.truncate(40);
-            }
+            Some(Panel::Music) => self.populate_sources(),
             Some(Panel::Files) => {
                 let s = &self.tools.shelf;
                 let thumbs = &mut self.tools.hub.thumb;
@@ -421,29 +456,35 @@ impl App {
             {
                 h.style.cover_at = at;
             }
-            if h.lyrics_on && h.song != t.title {
-                h.lyrics.clear();
+            if h.lyrics_on
+                && !h.sharing
+                && !t.title.is_empty()
+                && (h.song != t.title
+                    || self.last_track.as_ref().is_none_or(|prev| {
+                        prev.owner != t.owner || prev.artist != t.artist || prev.id != t.id
+                    }))
+            {
                 h.song = t.title.clone();
-                if !t.title.contains(['/', '\0']) && t.title.len() < 235 {
+                h.lyrics = if self.ui.demo.is_some() {
+                    Vec::new()
+                } else {
                     let base = std::env::var_os("XDG_CONFIG_HOME")
                         .map(PathBuf::from)
                         .filter(|p| p.is_absolute())
                         .or_else(|| {
                             std::env::var_os("HOME").map(|h| Path::new(&h).join(".config"))
                         });
-                    if let Some(file) = base
-                        .map(|b| b.join("island/lyrics").join(format!("{}.lrc", t.title)))
-                        .filter(|f| {
-                            f.symlink_metadata()
-                                .is_ok_and(|m| m.is_file() && m.len() <= 256 * 1024)
-                        })
-                    {
-                        if let Ok(raw) = fs::read_to_string(file) {
-                            h.lyrics = hub::parse_lrc(&raw);
-                        }
-                    }
-                }
+                    base.and_then(|b| read_lrc(&b.join("island/lyrics"), t))
+                        .map(|raw| hub::parse_lrc(&raw))
+                        .unwrap_or_default()
+                };
+            } else if h.sharing || t.title.is_empty() {
+                h.lyrics.clear();
+                h.song.clear();
             }
+        } else {
+            h.lyrics.clear();
+            h.song.clear();
         }
         let has_ai = self
             .tools
@@ -595,9 +636,6 @@ impl App {
         }
         if expired && self.ui.panel == Some(Panel::Inbox) {
             self.reset_description();
-        }
-        if self.mode == Mode::Panel(Panel::Music) {
-            self.refresh_content(Some(Panel::Music));
         }
         if redraw {
             self.wake();
@@ -859,6 +897,42 @@ impl App {
 fn song_id(t: &Track) -> String {
     format!("{} — {}", t.artist, t.title).replace(['\r', '\n'], " ")
 }
+
+// Prefer an artist-qualified file for titles shared by several recordings.
+// No remote retrieval, shell expansion or traversal through a title.
+fn read_lrc(dir: &Path, track: &Track) -> Option<String> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    const MAX: u64 = 256 * 1024;
+    let filename = |name: &str| {
+        if name.trim().is_empty() || name.contains(['/', '\0']) || name.len() > 251 {
+            return None;
+        }
+        let path = dir.join(format!("{name}.lrc"));
+        let meta = path.symlink_metadata().ok()?;
+        if !meta.is_file() || meta.len() > MAX {
+            return None;
+        }
+        // Linux O_NOFOLLOW and O_NONBLOCK also protect against a file swap.
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(0o400000 | 0o4000)
+            .open(path)
+            .ok()?;
+        if !file.metadata().ok()?.is_file() {
+            return None;
+        }
+        let mut raw = String::new();
+        file.take(MAX + 1).read_to_string(&mut raw).ok()?;
+        (raw.len() as u64 <= MAX).then_some(raw)
+    };
+    if !track.artist.trim().is_empty() {
+        if let Some(raw) = filename(&format!("{} - {}", track.artist, track.title)) {
+            return Some(raw);
+        }
+    }
+    filename(&track.title)
+}
 unsafe extern "C" fn second(_: Ptr) -> i32 {
     let mut running = false;
     with(|a| {
@@ -868,4 +942,6 @@ unsafe extern "C" fn second(_: Ptr) -> i32 {
     running as i32
 }
 mod input;
+#[cfg(test)]
+mod playback_tests;
 pub(super) use input::install;
