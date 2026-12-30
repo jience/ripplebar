@@ -189,7 +189,7 @@ impl App {
         bus::desktop(self.conn, "keys", "on");
         self.describe();
     }
-    fn describe(&self) {
+    pub(super) fn describe(&self) {
         let Some(p) = self.ui.panel else {
             return;
         };
@@ -211,9 +211,14 @@ impl App {
                 Panel::Usage => self
                     .tools
                     .usage
-                    .visible()
+                    .overview_items()
                     .nth(i)
-                    .map(|j| usage::NAMES[j].to_owned()),
+                    .map(|item| self.tools.usage.describe(item, h.remaining)),
+                Panel::Detail(i) => Some(
+                    self.tools
+                        .usage
+                        .describe(usage::OverviewItem::Provider(i), false),
+                ),
                 Panel::Focus => h.labels(p).get(i).map(|s| s.to_string()),
                 Panel::Weather => Some(format!(
                     "{} · {}",

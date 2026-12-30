@@ -167,6 +167,57 @@ fn settings_apply_to_geometry_idle_and_hover() {
 }
 
 #[test]
+fn disabled_ai_still_has_a_visible_settings_target_and_no_history_hit() {
+    let mut t = crate::tools::Tools::default();
+    for enabled in [true, false] {
+        for service in &mut t.usage.services {
+            service.enabled = enabled;
+        }
+        let items = t.usage.overview_items().collect::<Vec<_>>();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].action(), Action::Settings);
+        assert_eq!(t.usage.describe(items[0], false), crate::i18n::tr("设置"));
+        assert_eq!(t.hit(Panel::Usage, CX, 186.), Some(Action::Settings));
+        assert_eq!(t.hit(Panel::Usage, CX, 90.), None);
+    }
+    assert_eq!(t.hit(Panel::Detail(2), CX, 170.), None);
+}
+
+#[test]
+fn usage_keyboard_targets_match_the_sorted_tiles_and_setup_card() {
+    let mut t = crate::tools::Tools::default();
+    t.usage.hide_empty = true;
+    t.usage.order = [2, 1, 4, 3];
+    t.usage.services[1].auto = true;
+    t.usage.services[2].enabled = false;
+    t.usage.records[0] = Some(crate::usage::Record::manual(32.));
+    for list in [false, true] {
+        t.usage.list = list;
+        let items = t.usage.overview_items().collect::<Vec<_>>();
+        assert_eq!(items.len(), 3);
+        for (slot, item) in items.into_iter().enumerate() {
+            let (x, y, w, h) = t.usage.rect(slot, item);
+            let (action, name) = match slot {
+                0 => (Action::Select(Panel::Detail(1)), "ChatGPT"),
+                1 => (Action::Select(Panel::Detail(0)), "Claude"),
+                _ => (Action::Settings, crate::i18n::tr("＋ 接入更多服务")),
+            };
+            assert_eq!(item.action(), action);
+            assert_eq!(t.hit(Panel::Usage, x + w / 2., y + h / 2.), Some(action));
+            let spoken = t.usage.describe(item, true);
+            assert!(spoken.contains(name));
+            if slot == 1 {
+                assert!(spoken.contains("68%"));
+            }
+        }
+    }
+    t.usage.hide_empty = false;
+    assert_eq!(
+        t.usage.overview_items().last().unwrap().action(),
+        Action::Select(Panel::Detail(3))
+    );
+}
+#[test]
 fn usage_tabs_details_and_preemption() {
     let mut t = crate::tools::Tools::default();
     assert_eq!(t.hit(Panel::Usage, CX, 186.), Some(Action::Settings));

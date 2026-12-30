@@ -2,6 +2,7 @@ use crate::hub::Hub;
 use crate::i18n::tr;
 use crate::model::CX;
 use crate::monitor::Monitor;
+use crate::usage::OverviewItem;
 use std::path::PathBuf;
 
 pub const PAGE: usize = 4;
@@ -217,6 +218,14 @@ pub struct Tools {
     pub usage: crate::usage::Usage,
     pub launcher: crate::launcher::Launcher,
 }
+impl OverviewItem {
+    pub fn action(self) -> Action {
+        match self {
+            Self::Provider(i) => Action::Select(Panel::Detail(i)),
+            Self::Setup | Self::AddSource => Action::Settings,
+        }
+    }
+}
 impl Tools {
     pub fn hit(&self, panel: Panel, x: f64, y: f64) -> Option<Action> {
         if PANEL_HEADER_Y.contains(&y) {
@@ -244,8 +253,11 @@ impl Tools {
                         .then_some(Action::Select(p))
                 });
         }
-        if matches!(panel, Panel::Detail(_)) && (144. ..210.).contains(&y) {
-            return Some(Action::History);
+        if let Panel::Detail(i) = panel {
+            return (self.usage.valid(i).is_some()
+                && (80. ..432.).contains(&x)
+                && (147. ..208.).contains(&y))
+            .then_some(Action::History);
         }
         if panel == Panel::Launcher {
             if self.launcher.entries.is_empty() {
@@ -255,21 +267,15 @@ impl Tools {
             return self.launcher.hit(x, y).map(Action::Launch);
         }
         if panel == Panel::Usage {
-            if let Some(slot) = self.usage.setup_slot() {
-                let (left, top, w, h) = self.usage.rect(slot);
-                if (left..left + w).contains(&x) && (top + 3. ..top + h - 3.).contains(&y) {
-                    return Some(Action::Settings);
-                }
-            }
-            if !self.usage.configured() {
-                return ((170. ..205.).contains(&y) && (CX - 70. ..CX + 70.).contains(&x))
-                    .then_some(Action::Settings);
-            }
-            return self.usage.visible().enumerate().find_map(|(slot, i)| {
-                let (left, top, w, h) = self.usage.rect(slot);
-                ((left..left + w).contains(&x) && (top..top + h).contains(&y))
-                    .then_some(Action::Select(Panel::Detail(i)))
-            });
+            return self
+                .usage
+                .overview_items()
+                .enumerate()
+                .find_map(|(slot, item)| {
+                    let (left, top, w, h) = self.usage.rect(slot, item);
+                    ((left..left + w).contains(&x) && (top..top + h).contains(&y))
+                        .then_some(item.action())
+                });
         }
         if panel != Panel::Files {
             return self.hub.hit(panel, x, y);

@@ -322,23 +322,33 @@ impl App {
         self.tools.hub.style.spectrum = None;
         self.navigate(panel);
         self.ui.ai_alert = None;
+        self.ui.panel = panel;
         if matches!(panel, Some(Panel::Usage | Panel::Detail(_))) {
             self.refresh_usage(false);
         }
         self.ui.clock = ClockHover::default();
-        self.ui.panel = panel;
         self.ui.reset();
         self.press = None;
         self.wake();
     }
     pub fn refresh_usage(&mut self, notify: bool) {
         let u = &mut self.tools.usage;
+        let cursor = self.tools.hub.cursor;
+        let selected = (self.ui.panel == Some(Panel::Usage))
+            .then(|| u.overview_items().nth(cursor))
+            .flatten();
         let triggered = u.refresh();
         self.ui.ai_summary = u.summary && u.visible().any(|i| u.valid(i).is_some());
         if let Some(Panel::Detail(i)) = self.ui.panel {
             if !u.services[i].enabled {
                 self.ui.panel = Some(Panel::Usage);
             }
+        }
+        if self.ui.panel == Some(Panel::Usage) {
+            self.tools.hub.cursor = u
+                .overview_items()
+                .position(|item| Some(item) == selected)
+                .unwrap_or_else(|| cursor.min(u.overview_items().count() - 1));
         }
         if self
             .ui
@@ -371,6 +381,10 @@ impl App {
                     now(),
                 );
             }
+        }
+        if self.tools.hub.keyboard && matches!(self.ui.panel, Some(Panel::Usage | Panel::Detail(_)))
+        {
+            self.describe();
         }
     }
     fn projection(&self) -> Projection {
@@ -883,7 +897,6 @@ impl App {
                 }
                 Action::Select(panel) => self.panel(Some(panel)),
                 Action::Close => self.panel(None),
-                Action::Settings => bus::send(self.conn, c"Preferences", 0),
                 _ => {
                     self.tool_action(action);
                     self.wake();

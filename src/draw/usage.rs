@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    tools::Action,
-    usage::{NAMES, Record, Unit},
-};
+use crate::usage::{NAMES, OverviewItem, Record, Unit};
 
 const PALETTE: [Rgb; 4] = [
     (1., 0.54, 0.37),
@@ -130,65 +127,61 @@ impl View<'_> {
         let u = &self.tools.usage;
         let (text, dim, accent) = self.panel_ink(PALETTE[2]);
         let analog = self.shape.layout == Layout::Vinyl;
-        if !u.configured() && u.visible().next().is_some() {
-            let n = u.visible().count() as f64;
-            for (slot, i) in u.visible().enumerate() {
-                c.mark(CX + (slot as f64 - (n - 1.) / 2.) * 49., 82., 28., i);
-            }
-            c.color(text, 1.);
-            c.centered(tr("连接用量来源"), CX, 124., 330., 16., true);
-            c.color(dim, 1.);
-            c.centered(
-                tr("在设置的 AI 页中开启自动获取"),
-                CX,
-                149.,
-                360.,
-                12.,
-                false,
-            );
-            c.color(accent, 0.22);
-            c.pill(CX - 68., 171., 136., 32.);
-            c.color(text, 1.);
-            c.centered(tr("设置"), CX, 186., 132., 13., true);
-            return;
-        }
-        if u.visible().next().is_none() {
-            c.color(dim, 1.);
-            c.centered(tr("在设置的 AI 页中启用服务"), CX, 126., 350., 14., false);
-        }
-        if let Some(slot) = u.setup_slot() {
-            let (x, y, w, h) = u.rect(slot);
-            let hot = self.hot == Some(Hit::Tool(Action::Settings));
-            c.color(accent, if hot { 0.16 } else { 0.065 });
-            c.fill_box(x, y + 3., w, h - 6., 13.);
-            c.color(accent, 1.);
-            c.centered(
-                tr("＋ 接入更多服务"),
-                x + w / 2.,
-                y + h / 2.,
-                w - 14.,
-                12.,
-                true,
-            );
-        }
-        for (slot, i) in u.visible().enumerate() {
-            let (x, y, w, h) = u.rect(slot);
-            let highlight = self.hot == Some(Hit::Tool(Action::Select(Panel::Detail(i))))
-                || self.tools.hub.keyboard && self.tools.hub.cursor == slot;
+        let hub = &self.tools.hub;
+        let on_header = hub
+            .style
+            .light_point
+            .is_some_and(|(x, y)| self.shape.panel_header_contains(x, y));
+        for (slot, item) in u.overview_items().enumerate() {
+            let (x, y, w, h) = u.rect(slot, item);
+            let highlight = (!on_header && self.hot == Some(Hit::Tool(item.action())))
+                || hub.keyboard && hub.cursor == slot;
+            let i = match item {
+                OverviewItem::Setup => {
+                    let n = u.visible().count() as f64;
+                    for (slot, i) in u.visible().enumerate() {
+                        c.mark(CX + (slot as f64 - (n - 1.) / 2.) * 49., 82., 28., i);
+                    }
+                    c.color(text, 1.);
+                    c.centered(tr("连接用量来源"), CX, 124., 330., 16., true);
+                    c.color(dim, 1.);
+                    c.centered(
+                        tr(if n == 0. {
+                            "在设置的 AI 页中启用服务"
+                        } else {
+                            "在设置的 AI 页中开启自动获取"
+                        }),
+                        CX,
+                        149.,
+                        360.,
+                        12.,
+                        false,
+                    );
+                    c.color(accent, if highlight { 0.38 } else { 0.22 });
+                    c.pill(x, y, w, h);
+                    c.color(text, 1.);
+                    c.centered(tr("设置"), CX, 186., 132., 13., true);
+                    continue;
+                }
+                OverviewItem::AddSource => {
+                    c.color(accent, if highlight { 0.16 } else { 0.065 });
+                    c.fill_box(x, y, w, h, 13.);
+                    c.color(accent, 1.);
+                    c.centered(
+                        tr("＋ 接入更多服务"),
+                        x + w / 2.,
+                        y + h / 2.,
+                        w - 14.,
+                        12.,
+                        true,
+                    );
+                    continue;
+                }
+                OverviewItem::Provider(i) => i,
+            };
             let rec = u.valid(i).map(|r| r.overview(self.tools.hub.remaining));
             let label = rec.map_or_else(
-                || {
-                    tr(if u.failed[i] {
-                        "同步失败"
-                    } else if u.records[i].is_some() {
-                        "记录已过期"
-                    } else if u.services[i].auto {
-                        "等待同步"
-                    } else {
-                        "暂无数据"
-                    })
-                    .to_owned()
-                },
+                || u.missing_label(i).to_owned(),
                 |r| {
                     if self.tools.hub.remaining && !r.balance() {
                         tr("剩余").to_owned()
@@ -348,22 +341,7 @@ impl View<'_> {
         };
         c.text(name, 139., 22., 129., 14., true);
         let Some(r) = u.valid(i) else {
-            c.centered(
-                tr(if u.failed[i] {
-                    "同步失败"
-                } else if u.records[i].is_some() {
-                    "记录已过期"
-                } else if u.services[i].auto {
-                    "等待同步"
-                } else {
-                    "暂无数据"
-                }),
-                CX,
-                109.,
-                330.,
-                16.,
-                true,
-            );
+            c.centered(u.missing_label(i), CX, 109., 330., 16., true);
             c.color(DIM, 1.);
             c.centered(
                 tr(if !u.services[i].auto {

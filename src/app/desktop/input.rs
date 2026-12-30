@@ -28,6 +28,7 @@ impl App {
         let h = &mut self.tools.hub;
         let s = &mut self.tools.shelf;
         match (p, action) {
+            (_, Action::Settings) => bus::send(self.conn, c"Preferences", 0),
             (Panel::Inbox, Action::ClearUnread) => {
                 self.clear_chat_indicators();
             }
@@ -235,7 +236,8 @@ impl App {
         let count = match p {
             Panel::Files | Panel::Focus => 4,
             Panel::Weather => h.action_count(p),
-            Panel::Usage => self.tools.usage.visible().count().max(1),
+            Panel::Usage => self.tools.usage.overview_items().count(),
+            Panel::Detail(_) => 1,
             Panel::Launcher => self.tools.launcher.entries.len().max(1),
             _ => 3,
         };
@@ -308,9 +310,9 @@ impl App {
                     Panel::Usage => self
                         .tools
                         .usage
-                        .visible()
+                        .overview_items()
                         .nth(i)
-                        .map(|idx| Action::Select(Panel::Detail(idx)))
+                        .map(|item| item.action())
                         .unwrap_or(Action::Settings),
                     Panel::Detail(_) => Action::Select(Panel::Usage),
                     _ => Action::Row(i),

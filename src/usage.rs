@@ -247,6 +247,15 @@ impl Default for Service {
         }
     }
 }
+/// Selectable entries on the overview. Provider logos in the setup prompt
+/// are decorative, while the add-source card is an actual focus target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverviewItem {
+    Setup,
+    AddSource,
+    Provider(usize),
+}
+
 #[derive(Default)]
 pub struct Usage {
     pub system_summary: bool,
@@ -266,8 +275,11 @@ pub struct Usage {
     above: [bool; 4],
 }
 impl Usage {
-    pub fn rect(&self, slot: usize) -> (f64, f64, f64, f64) {
-        if self.list {
+    pub fn rect(&self, slot: usize, item: OverviewItem) -> (f64, f64, f64, f64) {
+        if item == OverviewItem::Setup {
+            return (crate::model::CX - 68., 171., 136., 32.);
+        }
+        let (x, y, w, h) = if self.list {
             (78., 42. + 43. * slot as f64, 356., 43.)
         } else {
             (
@@ -276,20 +288,31 @@ impl Usage {
                 173.,
                 77.,
             )
+        };
+        if item == OverviewItem::AddSource {
+            (x, y + 3., w, h - 6.)
+        } else {
+            (x, y, w, h)
         }
     }
     pub fn configured(&self) -> bool {
         self.records.iter().any(Option::is_some)
             || self.services.iter().any(|s| s.enabled && s.auto)
     }
-    pub fn setup_slot(&self) -> Option<usize> {
-        if !self.hide_empty || !self.configured() {
-            return None;
-        }
-        let count = self.visible().count();
-        (count < self.services.iter().filter(|s| s.enabled).count()).then_some(count)
+    pub fn overview_items(&self) -> impl Iterator<Item = OverviewItem> + '_ {
+        let visible = self
+            .visible()
+            .take(if self.configured() { NAMES.len() } else { 0 });
+        let count = visible.clone().count();
+        let setup = if count == 0 {
+            Some(OverviewItem::Setup)
+        } else {
+            (count < self.services.iter().filter(|s| s.enabled).count())
+                .then_some(OverviewItem::AddSource)
+        };
+        visible.map(OverviewItem::Provider).chain(setup)
     }
-    pub fn visible(&self) -> impl Iterator<Item = usize> + '_ {
+    pub fn visible(&self) -> impl Iterator<Item = usize> + Clone + '_ {
         let mut order = [0, 1, 2, 3];
         order.sort_by_key(|&i| self.order[i]);
         let configured = self.configured();
@@ -300,6 +323,46 @@ impl Usage {
                     || self.services[i].auto
                     || self.records[i].is_some())
         })
+    }
+    pub fn missing_label(&self, i: usize) -> &'static str {
+        tr(if self.failed[i] {
+            "同步失败"
+        } else if self.records[i].is_some() {
+            "记录已过期"
+        } else if self.services[i].auto {
+            "等待同步"
+        } else {
+            "暂无数据"
+        })
+    }
+    pub fn describe(&self, item: OverviewItem, remaining: bool) -> String {
+        let i = match item {
+            OverviewItem::Setup => return tr("设置").into(),
+            OverviewItem::AddSource => return tr("＋ 接入更多服务").into(),
+            OverviewItem::Provider(i) => i,
+        };
+        let name = NAMES[i];
+        let Some(record) = self.valid(i) else {
+            return format!("{name} · {}", self.missing_label(i));
+        };
+        let r = record.overview(remaining);
+        let value = if r.balance() {
+            r.amount(r.used)
+        } else {
+            format!(
+                "{} {:.0}%",
+                tr(if remaining { "剩余" } else { "已用" }),
+                r.percent().floor()
+            )
+        };
+        let mut text = format!("{name} · {} · {value}", r.caption(i));
+        if let Some((percent, _)) = r.weekly {
+            text.push_str(&format!(" · {} {percent:.0}%", tr("每周额度")));
+        }
+        if self.failed[i] {
+            text.push_str(&format!(" · {}", tr("上次同步失败")));
+        }
+        text
     }
     pub fn limit(&self, i: usize) -> f64 {
         if self.limits[i] > 0. {
