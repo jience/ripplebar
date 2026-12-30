@@ -457,7 +457,7 @@ impl Hub {
             } else {
                 Action::Select(panel)
             };
-            (action, 78. + i as f64 * 64., if i == 3 { 78. } else { 64. })
+            (action, 78. + i as f64 * 68., if i == 3 { 86. } else { 68. })
         })
     }
 

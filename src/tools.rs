@@ -6,6 +6,9 @@ use std::path::PathBuf;
 
 pub const PAGE: usize = 4;
 const CAP: usize = 40;
+pub(crate) const PANEL_HEADER_Y: std::ops::Range<f64> = 4. ..42.;
+pub(crate) const PANEL_PIN_X: f64 = 388.;
+pub(crate) const PANEL_SETTINGS_X: f64 = 420.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
@@ -43,7 +46,6 @@ pub enum Action {
     Preview,
     CopyPath,
     History,
-    RefreshUsage,
     Launch(usize),
     Hold,
     Shuffle,
@@ -217,11 +219,11 @@ pub struct Tools {
 }
 impl Tools {
     pub fn hit(&self, panel: Panel, x: f64, y: f64) -> Option<Action> {
-        if (4. ..42.).contains(&y) {
-            if (407. ..437.).contains(&x) {
-                return Some(Action::Close);
-            }
+        if PANEL_HEADER_Y.contains(&y) {
             if matches!(panel, Panel::Detail(_)) {
+                if (407. ..437.).contains(&x) {
+                    return Some(Action::Close);
+                }
                 return (76. ..107.)
                     .contains(&x)
                     .then_some(Action::Select(Panel::Usage));
@@ -231,12 +233,7 @@ impl Tools {
                     return Some(action);
                 }
             }
-            if panel == Panel::Usage && (379. ..406.).contains(&x) && self.usage.configured() {
-                return Some(Action::RefreshUsage);
-            }
-            if (350. ..406.).contains(&x) {
-                return Some(Action::Settings);
-            }
+            return ((x - PANEL_SETTINGS_X).abs() <= 16.).then_some(Action::Settings);
         }
         if self.hub.more_cursor.is_some() {
             return self

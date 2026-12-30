@@ -88,7 +88,10 @@ target/release/island --end-demo
 | Hover over the time | Reveal music controls, a pending chat hint, or the system monitor when idle |
 | Click the cover in the top bar | Ask the active player to raise its window, if supported |
 | Click the waveform or middle-click the clock | Toggle playback |
-| Right-click the clock | Toggle the tools panel |
+| Right-click the clock | Toggle the tools panel when the island is on the primary display |
+| Click an idle summary | Open the corresponding panel on the island's current display |
+| Right-click the panel header | Close the panel, including a temporary panel opened by hovering |
+| Click the pin beside the gear | Keep a temporary panel open after moving the pointer away |
 | <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> | Toggle the tools panel even when the island is hidden |
 
 Players must expose MPRIS controls. If several are playing, the most recently started one takes priority. The player stays visible for five seconds after pausing. Seeking requires a duration, a valid track ID and seek support. A disabled control means the player hasn't advertised that action.
@@ -189,7 +192,9 @@ The Claude and Gemini switches edit the user's CLI `settings.json` files, preser
 
 DeepSeek uses the system keyring through `secret-tool` from `libsecret-tools`. Disabling updates keeps the key. Remove it with `secret-tool clear application ripplebar provider deepseek`. Locking the screen or sharing it with privacy enabled pauses Codex and DeepSeek polling. Retry failed requests with the refresh buttons. Online readings expire after one hour or at the reported reset, whichever comes first. CLI hooks record events independently while their service is enabled.
 
-Use **↻** on the overview or **Refresh all** in preferences to query connected Codex and DeepSeek sources. Claude and Gemini refresh on the next CLI event. The dot shows the last sync status and the time shows the age of the sample. Five-hour and weekly limits appear together when both are reported in the same automatic update. Details show time to reset for each window. History and percentage alerts use the primary window.
+Choose **Settings → AI → Sync status → Refresh all** to query connected Codex and DeepSeek sources. Claude and Gemini refresh on the next CLI event. Right-click the panel header or press the panel shortcut again to close the overview.
+
+The dot shows the last sync status and the time shows the age of the sample. Five-hour and weekly limits appear together when both are reported in the same automatic update. Details show time to reset for each window. History and percentage alerts use the primary window.
 
 Turn on **Usage alerts** and set a low-balance amount under **DeepSeek**. CNY and USD use separate thresholds. Zero disables that currency. A successful reading at or below the threshold triggers an alert, which rearms after the balance rises above it.
 

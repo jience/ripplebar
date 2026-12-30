@@ -3,7 +3,7 @@
 use super::{CX, Hit, Mode, Shape, Track};
 use crate::{
     hub::{Hub, Theme},
-    tools::{Action, Panel},
+    tools::{Action, PANEL_HEADER_Y, PANEL_PIN_X, Panel},
 };
 
 pub const MIN_SCALE: f64 = 0.85;
@@ -346,6 +346,12 @@ impl Shape {
             Some((x, y))
         }
     }
+    pub fn panel_header_contains(self, x: f64, y: f64) -> bool {
+        self.contains(x, y)
+            && self
+                .panel_coords(x, y)
+                .is_some_and(|(_, ty)| (0. ..PANEL_HEADER_Y.end).contains(&ty))
+    }
     pub fn spans(self, y: f64) -> [Option<(f64, f64)>; 3] {
         if let Layout::Pair(pair) = self.layout {
             let (sx, sy) = self.transform();
@@ -538,6 +544,12 @@ impl Shape {
 }
 
 impl super::Ui {
+    pub fn right_click_closes_panel(&self, mode: Mode, x: f64, y: f64) -> bool {
+        // A temporary clock-hover panel is visible without being stored in self.panel.
+        self.panel.is_some()
+            || matches!(mode, Mode::Panel(_)) && self.motion.shape.panel_header_contains(x, y)
+    }
+
     pub fn surface_hit(
         &self,
         tools: &crate::tools::Tools,
@@ -584,8 +596,8 @@ impl super::Ui {
             let (tx, ty) = shape.panel_coords(x, y)?;
             if self.panel.is_none()
                 && !matches!(panel, Panel::Detail(_))
-                && (407. ..437.).contains(&tx)
-                && (4. ..42.).contains(&ty)
+                && (tx - PANEL_PIN_X).abs() <= 14.
+                && PANEL_HEADER_Y.contains(&ty)
             {
                 return Some(Hit::Tool(Action::Hold));
             }

@@ -51,13 +51,16 @@ fn tab_geometry_and_visibility() {
     for (i, p) in TABS.into_iter().enumerate() {
         assert_eq!(Panel::parse(p.key()), Some(p));
         if i < 3 {
-            let x = 110. + 64. * i as f64;
+            let x = 112. + 68. * i as f64;
             assert_eq!(tools.hit(Panel::Files, x, 20.), Some(Action::Select(p)));
         }
     }
     assert_eq!(tools.hit(Panel::Files, 307., 20.), Some(Action::More));
     for panel in TABS {
+        assert_eq!(tools.hit(panel, 420., 22.), Some(Action::Settings));
+        assert_eq!(tools.hit(panel, 388., 22.), None);
         tools.hub.toggle_more(panel);
+        assert_eq!(tools.hit(panel, 420., 22.), Some(Action::Settings));
         assert_eq!(tools.hub.menu_items(panel).count(), TABS.len() - 3);
         for ((item, x, y, height), expected) in tools.hub.menu_items(panel).zip(&TABS[3..]) {
             assert_eq!(item, *expected);
@@ -79,7 +82,7 @@ fn tab_geometry_and_visibility() {
     tools.hub.home = "last".into();
     tools.hub.last = Panel::Usage;
     assert_eq!(tools.hub.default_panel(), Panel::Usage);
-    assert_eq!(tools.hit(Panel::Usage, 372., 21.), Some(Action::Settings));
+    assert_eq!(tools.hit(Panel::Usage, 420., 21.), Some(Action::Settings));
 }
 #[test]
 fn short_navigation_and_reranked_tools_are_direct() {
@@ -108,7 +111,7 @@ fn short_navigation_and_reranked_tools_are_direct() {
         Some(Action::Select(Panel::Monitor))
     );
     assert_eq!(t.hit(Panel::Monitor, 310., 88.), None);
-    assert_eq!(t.hit(Panel::Monitor, 415., 21.), Some(Action::Close));
+    assert_eq!(t.hit(Panel::Monitor, 415., 21.), Some(Action::Settings));
 }
 #[test]
 fn open_menu_captures_input_and_single_pages_hide_paging_controls() {

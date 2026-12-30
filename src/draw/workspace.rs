@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     hub::{self, Theme},
-    tools::Action,
+    tools::{Action, PANEL_PIN_X, PANEL_SETTINGS_X},
 };
 
 const AQUA: Rgb = (0.36, 0.87, 0.96);
@@ -209,9 +209,9 @@ impl View<'_> {
             if selected || hot {
                 c.color(
                     if selected { accent } else { foreground },
-                    if selected { 0.17 } else { 0.08 },
+                    if selected { 0.14 } else { 0.08 },
                 );
-                c.pill(left + 2., 8., width - 4., 28.);
+                c.pill(left + 3., 8., width - 6., 28.);
             }
             c.color(
                 if selected { accent } else { foreground },
@@ -240,34 +240,45 @@ impl View<'_> {
                 ]);
             }
         }
-        let refresh = panel == Panel::Usage && self.tools.usage.configured();
-        if refresh {
-            let hot = self.hot == Some(Hit::Tool(Action::RefreshUsage));
-            c.color(foreground, if hot { 1. } else { 0.76 });
-            c.centered("↻", 392., 21., 25., 18., true);
+        if hub.style.hover_panel {
+            self.pin_button(c, PANEL_PIN_X, 22.);
         }
-        for (x, action, label) in [
-            (if refresh { 364. } else { 372. }, Action::Settings, "⚙"),
-            (419., Action::Close, "×"),
-        ] {
-            let hot = self.hot == Some(Hit::Tool(action));
+        self.settings_button(c);
+    }
+
+    fn settings_button(&self, c: &Canvas) {
+        let style = &self.tools.hub.style;
+        let hot = self.hot == Some(Hit::Tool(Action::Settings))
+            && style
+                .light_point
+                .is_some_and(|(x, y)| self.shape.panel_header_contains(x, y));
+        let turn = if hot && self.motion_enabled() {
+            let t = ((self.time - style.hover_at) * style.speed / 0.13).clamp(0., 1.);
+            (1. - (1. - t).powi(3)) * PI / 8.
+        } else {
+            0.
+        };
+        unsafe {
+            let cr = c.0;
+            cairo_save(cr);
+            cairo_translate(cr, PANEL_SETTINGS_X, 22.);
             if hot {
                 c.color(WHITE, 0.12);
-                c.pill(x - 14., 8., 28., 28.);
+                c.pill(-14., -14., 28., 28.);
             }
-            c.color(foreground, if hot { 1. } else { 0.69 });
-            if action == Action::Close && hub.style.hover_panel {
-                self.pin_button(c, x, 21.);
-                continue;
+            c.color(WHITE, if hot { 1. } else { 0.76 });
+            cairo_rotate(cr, turn);
+            cairo_new_path(cr);
+            cairo_set_line_width(cr, 1.4);
+            for tooth in 0..8 {
+                let a = tooth as f64 * PI / 4.;
+                cairo_arc(cr, 0., 0., 7.5, a - 0.13, a + 0.13);
+                cairo_arc(cr, 0., 0., 5.8, a + 0.22, a + PI / 4. - 0.22);
             }
-            c.centered(
-                label,
-                x,
-                21.,
-                28.,
-                18. * self.hover_scale(Hit::Tool(action)),
-                false,
-            );
+            cairo_close_path(cr);
+            cairo_stroke(cr);
+            c.ring(0., 0., 2.45, 1., 1.4);
+            cairo_restore(cr);
         }
     }
     pub(super) fn more_menu(&self, c: &Canvas, current: Panel) {

@@ -116,7 +116,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
         gtk_widget_add_controller(area, middle);
         let click = gtk_gesture_click_new();
         gtk_gesture_single_set_button(click, 3);
-        connect(click, c"pressed", demo_notice as *const (), NIL);
+        connect(click, c"pressed", secondary_click as *const (), NIL);
         gtk_widget_add_controller(area, click);
         if options.standalone {
             ui.allowed = true;

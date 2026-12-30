@@ -876,11 +876,6 @@ impl App {
                 Action::Select(panel) => self.panel(Some(panel)),
                 Action::Close => self.panel(None),
                 Action::Settings => bus::send(self.conn, c"Preferences", 0),
-                Action::RefreshUsage => {
-                    self.refresh_usage(false);
-                    bus::desktop(self.conn, "refresh-usage", "");
-                    self.wake();
-                }
                 _ => {
                     self.tool_action(action);
                     self.wake();

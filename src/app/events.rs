@@ -143,7 +143,7 @@ pub(super) unsafe extern "C" fn middle_click(_: Ptr, clicks: i32, x: f64, y: f64
         }
     });
 }
-pub(super) unsafe extern "C" fn demo_notice(_: Ptr, _: i32, _: f64, _: f64, _: Ptr) {
+pub(super) unsafe extern "C" fn secondary_click(_: Ptr, _: i32, x: f64, y: f64, _: Ptr) {
     with(|a| {
         if let Some(client) = a
             .chat_client()
@@ -158,7 +158,8 @@ pub(super) unsafe extern "C" fn demo_notice(_: Ptr, _: i32, _: f64, _: f64, _: P
             && a.ui.indicator.is_none()
             && (a.ui.demo.is_none() || a.ui.panel.is_some())
         {
-            a.panel(if a.ui.panel.is_some() {
+            let (x, y) = a.coords(x, y);
+            a.panel(if a.ui.right_click_closes_panel(a.mode, x, y) {
                 None
             } else {
                 Some(a.tools.hub.default_panel())

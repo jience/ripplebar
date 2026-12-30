@@ -162,11 +162,8 @@ fn settings_apply_to_geometry_idle_and_hover() {
         t.hit(Panel::Files, 140., 103.),
         Some(Action::Select(Panel::Monitor))
     );
-    assert_eq!(t.hit(Panel::Monitor, CX + 152., 21.), Some(Action::Close));
-    assert_eq!(
-        t.hit(Panel::Monitor, CX + 111., 21.),
-        Some(Action::Settings)
-    );
+    assert_eq!(t.hit(Panel::Monitor, 420., 21.), Some(Action::Settings));
+    assert_eq!(t.hit(Panel::Monitor, 370., 21.), None);
 }
 
 #[test]
@@ -175,7 +172,8 @@ fn usage_tabs_details_and_preemption() {
     assert_eq!(t.hit(Panel::Usage, CX, 186.), Some(Action::Settings));
     t.usage.records[0] = Some(crate::usage::Record::manual(68.));
     t.usage.hide_empty = true;
-    assert_eq!(t.hit(Panel::Usage, 392., 21.), Some(Action::RefreshUsage));
+    assert_eq!(t.hit(Panel::Usage, 392., 21.), None);
+    assert_eq!(t.hit(Panel::Usage, 419., 21.), Some(Action::Settings));
     assert_eq!(t.hit(Panel::Usage, 305., 70.), Some(Action::Settings));
     t.usage.hide_empty = false;
     assert_eq!(t.hit(Panel::Files, 285., 20.), Some(Action::More));
@@ -185,7 +183,7 @@ fn usage_tabs_details_and_preemption() {
         Some(Action::Select(Panel::Usage))
     );
     t.hub.more_cursor = None;
-    assert_eq!(t.hit(Panel::Usage, 369., 20.), Some(Action::Settings));
+    assert_eq!(t.hit(Panel::Usage, 369., 20.), None);
     assert_eq!(
         t.hit(Panel::Usage, 200., 65.),
         Some(Action::Select(Panel::Detail(0)))

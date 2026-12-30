@@ -122,7 +122,7 @@ fn split_files_preserve_shelf_buttons_and_block_drag_through_gap() {
         Some(Hit::Tool(Action::Tile(0)))
     );
     assert_eq!(
-        click(&ui, &t, m, 312., 28.),
+        click(&ui, &t, m, 360., 30.),
         Some(Hit::Tool(Action::Settings))
     );
     assert_eq!(ui.motion.shape.panel_coords(44., 100.), Some((104., 92.)));
@@ -134,6 +134,91 @@ fn split_files_preserve_shelf_buttons_and_block_drag_through_gap() {
         Some(Hit::Companion(Side::Music))
     );
 }
+#[test]
+fn usage_overview_leaves_only_settings_and_the_temporary_hover_pin() {
+    let mut tools = Tools::default();
+    let mut ui = Ui {
+        allowed: true,
+        panel: Some(Panel::Usage),
+        ..Ui::default()
+    };
+    let mode = set(&mut ui, &tools, 0.);
+    assert_eq!(click(&ui, &tools, mode, 392., 22.), None);
+    assert_eq!(
+        click(&ui, &tools, mode, 422., 22.),
+        Some(Hit::Tool(Action::Settings))
+    );
+    tools.usage.records[0] = Some(crate::usage::Record::manual(68.));
+    for split in [false, true] {
+        tools.hub.focus.started = split;
+        let mode = set(&mut ui, &tools, 1.);
+        let (dx, dy) = if split { (-60., 8.) } else { (0., 0.) };
+        let at = |x: f64| click(&ui, &tools, mode, x + dx, 22. + dy);
+        assert_eq!(at(326.), Some(Hit::Tool(Action::More)));
+        for x in [370., 380., 392.5, 402.] {
+            assert_eq!(at(x), None);
+        }
+        for x in [405., 420., 435.] {
+            assert_eq!(at(x), Some(Hit::Tool(Action::Settings)));
+        }
+    }
+    tools.hub.focus.started = false;
+    ui.panel = Some(Panel::Detail(0));
+    let mode = set(&mut ui, &tools, 2.);
+    assert_eq!(click(&ui, &tools, mode, 392., 22.), None);
+    assert_eq!(
+        click(&ui, &tools, mode, 422., 22.),
+        Some(Hit::Tool(Action::Close))
+    );
+
+    ui.panel = None;
+    ui.ai_summary = true;
+    ui.clock_hover(true, 0., 3., false);
+    let mode = set(&mut ui, &tools, 3.);
+    assert_eq!(mode, Mode::Panel(Panel::Usage));
+    assert_eq!(
+        click(&ui, &tools, mode, 388., 22.),
+        Some(Hit::Tool(Action::Hold))
+    );
+    assert_eq!(
+        click(&ui, &tools, mode, 420., 22.),
+        Some(Hit::Tool(Action::Settings))
+    );
+}
+
+#[test]
+fn right_click_closes_hover_headers_and_preserves_explicit_panel_toggle() {
+    let mut ui = Ui {
+        allowed: true,
+        ai_summary: true,
+        ..Ui::default()
+    };
+    let mut tools = Tools::default();
+    let summary = set(&mut ui, &tools, 0.);
+    assert_eq!(summary, Mode::AiSummary);
+    assert_eq!(
+        click(&ui, &tools, summary, CX, 21.),
+        Some(Hit::Tool(Action::Select(Panel::Usage)))
+    );
+    assert!(!ui.right_click_closes_panel(summary, CX, 21.));
+
+    ui.clock_hover(true, 0., 1., false);
+    let hover = set(&mut ui, &tools, 1.);
+    assert_eq!(hover, Mode::Panel(Panel::Usage));
+    assert!(ui.right_click_closes_panel(hover, CX, 22.));
+    assert!(!ui.right_click_closes_panel(hover, CX, 90.));
+    tools.hub.focus.started = true;
+    let split = set(&mut ui, &tools, 2.);
+    assert!(ui.right_click_closes_panel(split, 360., 30.));
+    assert!(!ui.right_click_closes_panel(split, 398., 30.));
+    assert!(!ui.right_click_closes_panel(split, 455., 30.));
+
+    ui.panel = Some(Panel::Usage);
+    let pinned = set(&mut ui, &tools, 3.);
+    assert!(ui.right_click_closes_panel(pinned, 360., 30.));
+    assert!(ui.right_click_closes_panel(pinned, 180., 90.));
+}
+
 #[test]
 fn notification_never_owns_other_cards_and_restores_panel() {
     let mut t = Tools::default();

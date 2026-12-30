@@ -33,7 +33,9 @@
 
 ## 日常怎么用
 
-右键点击时钟或按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> 打开面板。默认前三项是「文件」「专注」「消息」。打开「更多」找其他工具，或用滚轮切换。
+在主屏右键点击时钟，或按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> 打开面板。**右键点击面板顶部即可收起，副屏同样可用。** 左键点击齿轮打开设置。
+
+默认前三项是「文件」「专注」「消息」。打开「更多」找其他工具，或用滚轮切换。
 
 | 把常用工具放到前面 | 从时钟启动应用 |
 | :--- | :--- |
@@ -99,7 +101,7 @@
 | [![AI 用量概览，展示 Claude 上下文、Codex 额度、Gemini 每日轮次和 DeepSeek 余额](docs/assets/daily/ai-auto.png)](docs/assets/daily/ai-auto.png) | [![Codex 详情分别显示五小时和每周额度、重置倒计时以及近七天趋势](docs/assets/daily/ai-windows.png)](docs/assets/daily/ai-windows.png) |
 | 在 **设置 → AI** 为需要的服务开启自动获取，打开 **更多 → AI 用量** 查看。已有的手动数据和导入记录会保留。 | 点开服务卡片。来源提供两种额度时，可以分别查看重置时间。点趋势图切换近 7 天和 30 天记录。 |
 
-各服务显示的指标不同，包括 Claude Code 上下文占用、Codex 额度、Gemini CLI 每日对话轮次和 [DeepSeek API 余额](docs/assets/daily/ai-balance.png)。点 **↻** 刷新已接入的 Codex 和 DeepSeek，也可以为 DeepSeek 设置低余额提醒。[接入用量来源](docs/guide.zh-CN.md#ai-用量)
+各服务显示的指标不同，包括 Claude Code 上下文占用、Codex 额度、Gemini CLI 每日对话轮次和 [DeepSeek API 余额](docs/assets/daily/ai-balance.png)。在 **设置 → AI → 同步状态 → 刷新全部** 可手动更新已接入的 Codex 和 DeepSeek，也可以为 DeepSeek 设置低余额提醒。[接入用量来源](docs/guide.zh-CN.md#ai-用量)
 
 ### 忙完再回消息
 

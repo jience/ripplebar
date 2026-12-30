@@ -33,7 +33,9 @@
 
 ## What you can do
 
-Right-click the clock or press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the panel. Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
+Right-click the clock on the primary display or press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the panel. **Right-click the panel header to close it on any display.** Left-click the gear for settings.
+
+Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
 
 | Put your favorite tools first | Launch apps from the clock |
 | :--- | :--- |
@@ -99,7 +101,7 @@ Choose **Appearance → Idle display → Monitor** to check system-wide transfer
 | [![Claude context, Codex limits, Gemini daily turns and DeepSeek balance](docs/assets/daily/en/ai-auto.png)](docs/assets/daily/en/ai-auto.png) | [![Codex usage details with two reset times and a seven-day trend](docs/assets/daily/en/ai-windows.png)](docs/assets/daily/en/ai-windows.png) |
 | Turn on **Automatic updates** for the services you use in **Settings → AI**. Open **More → AI usage** to see the results. Manual values and imported records stay available. | Click a service to see both reset times when the provider reports them. Click the chart to switch between 7 and 30 days. |
 
-Track Claude Code context usage, Codex limits, daily Gemini CLI turns and your [DeepSeek API balance](docs/assets/daily/en/ai-balance.png). Click **↻** to refresh connected Codex and DeepSeek accounts. You can also set a low-balance alert for DeepSeek. [Connect a service](docs/guide.md#ai-usage)
+Track Claude Code context usage, Codex limits, daily Gemini CLI turns and your [DeepSeek API balance](docs/assets/daily/en/ai-balance.png). Choose **Settings → AI → Sync status → Refresh all** to refresh connected Codex and DeepSeek accounts. You can also set a low-balance alert for DeepSeek. [Connect a service](docs/guide.md#ai-usage)
 
 ### Come back to a message later
 
