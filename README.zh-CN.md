@@ -13,7 +13,7 @@
 
 <p align="center">
   <strong>悬停切歌，点击看日历。</strong><br>
-  GNOME 时钟旁的桌面灵动岛，能控制音乐、暂存文件、查看系统状态。<br>
+  GNOME 时钟旁的桌面灵动岛。听歌时看专注倒计时，忙起来就让消息稍后再提醒。<br>
   <sub>Ubuntu 24.04 LTS · GNOME Shell 46 · Wayland · Rust + GTK 4</sub>
 </p>
 
@@ -27,21 +27,29 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/clock.gif" width="768" alt="鼠标悬停在 GNOME 时钟上，水波展开，露出专辑封面、进度条和播放按钮。移开后播放器收回顶栏。"><br>
-  <sub>灵动岛由 RippleBar 实际绘制，顶栏和指针为模拟场景。可在「设置 → 外观 → 界面语言」选择简体中文、繁體中文、English、日本語或 한국어。</sub>
+  <img src="docs/assets/ripplebar-zh.gif" width="888" alt="音乐频谱与专注计时并排显示。新消息在下方展开，点击 10 分钟后，随后悬停时钟，水波再次展开播放器。"><br>
+  <sub>当前源码版演示 · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
 </p>
 
 ## 日常怎么用
 
-**1.4 新功能** · 在时钟旁固定播放器、跟随活动窗口换屏、延后消息提醒，或直接打开六个常用应用。[查看八项新功能](docs/guide.zh-CN.md#14-新功能)
+右键点击时钟或按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> 打开面板。默认前三项是「文件」「专注」「消息」。打开「更多」找其他工具，或用滚轮切换。
 
-| 液态玻璃与实时频谱 | 快捷启动器 |
-| --- | --- |
-| [![播放器渐变柱状频谱](docs/assets/daily/spectrum-bars.png)](docs/assets/daily/spectrum-bars.png) | [![灵动岛中的六个常用应用](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
+| 把常用工具放到前面 | 从时钟启动应用 |
+| :--- | :--- |
+| [![当前源码版的更多菜单，列出音乐、日程、系统监控、剪贴板、AI 用量、音频设备、传输、快捷启动器和天气](docs/assets/daily/more.png)](docs/assets/daily/more.png) | [![液态玻璃主题下的快捷启动器，显示文件、浏览器等六个应用](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
+| 在 **功能 → 导航顺序** 调整位置，数字越小越靠前，设为 0 就能隐藏。[键盘操作](docs/guide.zh-CN.md#桌面工具) | 打开 **更多 → 快捷启动器**，直接使用 GNOME 收藏夹，或选择最多六个应用。拖动图标可单独调整岛内顺序。 |
 
-> 按 **Super + Shift + I** 打开面板，默认显示「文件」「专注」「消息」，其余工具在「更多」里。滚轮或 Tab 可切换全部已启用的工具。[查看导航设置](docs/guide.zh-CN.md#桌面工具) · [查看「更多」菜单](docs/assets/daily/more.png)
+<sub>点击图片可查看大图。灵动岛由 RippleBar 原生绘制，使用模拟桌面、指针和示例数据。</sub>
 
-<sub>点击效果图可查看大图。灵动岛由 RippleBar 实际绘制，桌面、消息和系统数据为模拟示例。</sub>
+### 出门前看天气，顺手确认下一场会议
+
+| 今天要带伞吗？ | 离下一场会议还有多久？ |
+| :--- | :--- |
+| [![上海天气示例，当前 23°C，明天降水概率为 85%，下方显示体感、湿度和风速](docs/assets/daily/weather.png)](docs/assets/daily/weather.png) | [![日程面板列出设计评审、发送纪要待办和午餐安排，右上角有 15 分钟倒计时](docs/assets/daily/agenda.png)](docs/assets/daily/agenda.png) |
+| 在 **功能 → 天气** 输入城市，按回车并开启在线天气。把 **外观 → 空闲显示** 设为「天气」，空闲时悬停时钟就能看三天预报。 | 在 **功能 → 桌面集成** 开启「读取本地日历」，填入 `.ics` 文件的绝对路径。打开 **更多 → 日程**，点击会议可打开附带的 HTTPS 链接。 |
+
+**天气需要[从 `main` 分支安装](#从源码试用或安装)**，v1.4.0 安装包尚未包含。天气默认关闭，开启后每 30 分钟通过 [Open-Meteo](https://open-meteo.com/) 更新。城市留空时使用 GNOME 天气中保存的首个城市。[天气设置和隐私](docs/guide.zh-CN.md#天气)
 
 ### 跨屏复制 PDF，目标文件夹还没打开怎么办？
 
@@ -57,7 +65,7 @@
 | [![空暂存区显示向下箭头，提示可拖入文件或文件夹](docs/assets/daily/files.png)](docs/assets/daily/files.png) | [![暂存区里并排放着旅行计划、海边照片、清单和压缩包四张卡片](docs/assets/daily/files-full.png)](docs/assets/daily/files-full.png) |
 | 从不同目录拖入文件或文件夹。关掉面板去写邮件，暂存项还在。 | 点选多张卡片，一起拖进附件区。悬停卡片后点 **×** 只移除暂存项，原件仍在。 |
 
-想让灵动岛留在右屏？在 **外观 → 显示器** 中选择对应接口。拔掉外接屏会回到主屏，重新接入后恢复选择。没有 GNOME 时钟的副屏使用双行布局。
+想让灵动岛留在右屏？在 **外观 → 显示位置** 选择显示器。也可以把 **跨屏跟随** 设为跟随鼠标或活动窗口。没有 GNOME 时钟的副屏使用双行布局。
 
 ### 边写文档边听歌
 
@@ -84,17 +92,21 @@
 | [![专注倒计时和今日统计](docs/assets/daily/focus.png)](docs/assets/daily/focus.png) | [![内存剪贴板及收藏按钮](docs/assets/daily/clipboard.png)](docs/assets/daily/clipboard.png) |
 | 可暂停、加时或开始休息。单行模式下，空闲时在系统时钟旁显示倒计时。 | 在设置中主动开启。点击一条记录复制回系统，再到目标窗口粘贴。 |
 
-### 查看 AI 用量
+### 查看 AI 用量和额度重置时间
 
-按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>，选择 **更多 → AI 用量**。在 **设置 → AI** 中选择布局、显示顺序和提醒阈值，点趋势图切换 7 天或 30 天记录。常驻摘要在 **外观 → 空闲显示** 中选择。
+| 四项服务，一眼看完 | 分开查看五小时和每周额度 |
+| :--- | :--- |
+| [![AI 用量概览，展示 Claude 上下文、Codex 额度、Gemini 每日轮次和 DeepSeek 余额](docs/assets/daily/ai-auto.png)](docs/assets/daily/ai-auto.png) | [![Codex 详情分别显示五小时和每周额度、重置倒计时以及近七天趋势](docs/assets/daily/ai-windows.png)](docs/assets/daily/ai-windows.png) |
+| 在 **设置 → AI** 为需要的服务开启自动获取，打开 **更多 → AI 用量** 查看。已有的手动数据和导入记录会保留。 | 点开服务卡片。来源提供两种额度时，可以分别查看重置时间。点趋势图切换近 7 天和 30 天记录。 |
 
-为需要的服务开启 **自动获取**，查看 Claude Code 和 Codex 额度、Gemini CLI 每日对话轮次、DeepSeek API 余额。原有的手动值和导入记录都会保留。[接入用量来源](docs/guide.zh-CN.md#ai-用量)
+各服务显示的指标不同，包括 Claude Code 上下文占用、Codex 额度、Gemini CLI 每日对话轮次和 [DeepSeek API 余额](docs/assets/daily/ai-balance.png)。点 **↻** 刷新已接入的 Codex 和 DeepSeek，也可以为 DeepSeek 设置低余额提醒。[接入用量来源](docs/guide.zh-CN.md#ai-用量)
 
-当来源同时提供两个窗口时，可以[同时查看五小时与每周额度](docs/assets/daily/ai-windows.png)。点击 **↻** 即可刷新已接入的 Codex 和 DeepSeek，也可以在 **设置 → AI** 设置 DeepSeek 低余额提醒。
+### 忙完再回消息
 
-<p align="center">
-  <img src="docs/assets/daily/ai-auto.png" width="560" alt="AI 用量概览，示例展示 Claude 上下文占用、Codex 额度、Gemini 轮次与 DeepSeek 余额">
-</p>
+| 让消息稍后再出现 | 找回刚才错过的通知 |
+| :--- | :--- |
+| [![通知底部有 5、10 和 30 分钟后三个提醒选项](docs/assets/daily/notice-later.png)](docs/assets/daily/notice-later.png) | [![消息页显示合并的最近提醒、下一次提醒倒计时和取消按钮](docs/assets/daily/inbox.png)](docs/assets/daily/inbox.png) |
+| 会议还剩十分钟？在通知底部点 **10 分钟后**。需要提前处理时，可以在「消息」里取消下一次提醒。 | 在 **提醒 → 消息通知** 开启「通知回看」。同一标题的提醒会合并，次数代表收到的提示数。锁屏后清空记录。 |
 
 ### 共享屏幕时隐藏消息详情
 
@@ -102,7 +114,7 @@
 | :--- | :--- |
 | [![普通通知显示林夏发来的消息“今晚一起去看日落吗？”](docs/assets/daily/notification.png)](docs/assets/daily/notification.png) | [![隐藏详情后，灵动岛只显示 Telegram 和“收到一条新通知”](docs/assets/daily/private.png)](docs/assets/daily/private.png) |
 
-共享前开启 **提醒 → 隐藏通知详情**，岛上就只显示应用名和通用提示。GNOME 原生横幅和通知中心仍按系统设置显示。
+**提醒 → 消息通知 → 共享屏幕时隐藏详情** 默认开启。GNOME 报告屏幕共享后，岛上只显示应用名和通用提示。原生横幅和通知中心仍按系统设置显示。
 
 ### 微信和钉钉只有托盘图标在闪？
 
@@ -110,9 +122,14 @@
 | :--- | :--- |
 | [![微信图标旁显示“有未读提醒，点击打开微信”](docs/assets/daily/wechat.png)](docs/assets/daily/wechat.png) | [![钉钉图标旁显示“有未读提醒，点击打开钉钉”](docs/assets/daily/dingtalk.png)](docs/assets/daily/dingtalk.png) |
 
-开启 **提醒 → 微信和钉钉托盘提醒**。检测到图标持续闪烁或未读角标变化时，岛上会提示有未读消息。左键点击打开应用，右键收起。仅凭托盘信号无法区分群聊和私聊，也无法显示正文。[了解托盘提醒的限制](docs/guide.zh-CN.md#微信和钉钉的群消息与私聊提醒)
+开启 **提醒 → 消息通知 → 微信和钉钉托盘提醒**。图标持续闪烁或未读角标变化时，左键点击提示打开应用，右键收起。开启「未读呼吸灯」后，时钟旁的绿灯代表微信，蓝灯代表钉钉。仅凭托盘信号无法区分群聊和私聊，也无法显示正文。[了解托盘提醒的限制](docs/guide.zh-CN.md#微信和钉钉的群消息与私聊提醒)
 
 ### 开会和通勤
+
+| 入会前选好声音输出 | 下载结束了没？ |
+| :--- | :--- |
+| [![音频设备列表显示当前耳机、内置扬声器和蓝牙耳机电量](docs/assets/daily/devices.png)](docs/assets/daily/devices.png) | [![传输面板中两项任务正在进行，一项已完成](docs/assets/daily/transfers.png)](docs/assets/daily/transfers.png) |
+| 打开 **更多 → 音频设备**，点击扬声器或耳机切换输出。在 **功能 → 桌面集成** 开启蓝牙提醒后，支持的设备还会显示电量。 | 在 **功能 → 桌面集成** 开启下载和传输进度。打开 **更多 → 传输** 查看支持的下载和蓝牙任务，点「下载目录」找文件。 |
 
 | 入会前调低音量 | 换到更亮的会议室 |
 | :--- | :--- |
@@ -132,7 +149,7 @@
 sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.4.0_amd64.deb
 ```
 
-安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。
+安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.4 版的八项新功能](docs/guide.zh-CN.md#14-新功能)
 
 <details>
 <summary><strong>想先试用，或只为当前用户安装？展开查看源码方式</strong></summary>
@@ -175,14 +192,19 @@ gnome-extensions prefs island@local
 
 ## 选一种喜欢的展开方式
 
-RippleBar 1.4 默认使用 **自适应** 主题。在 **设置 → 外观 → 主题与外观** 中选择[液态玻璃](docs/assets/daily/liquid-player.png)，即可切换质感和调整模糊半径。实时频谱可在 **交互 → 音乐播放** 中单独开启。
+默认主题是 **自适应**。在 **交互 → 音乐播放** 开启实时频谱，可选渐变柱状、波浪或环形。在 **外观 → 界面语言** 选择简体中文、繁體中文、English、日本語或 한국어。
 
 在 **外观** 里可以[实时预览场景](docs/assets/daily/appearance.png)、从专辑封面取色、切换明暗主题和保存自定义方案。各显示器可以分别设置展开、收起和通知尺寸。
 
-| 一边听歌一边专注 | 想要复古的播放器 |
+| 液态玻璃与渐变频谱 | 自适应双岛与波浪频谱 · 源码版 |
 | :--- | :--- |
-| [![音乐主岛和专注计时侧卡](docs/assets/daily/duet-player.png)](docs/assets/daily/duet-player.png) | [![黑胶播放器、橙色数码管和实体风格按键](docs/assets/daily/vinyl-player.png)](docs/assets/daily/vinyl-player.png) |
-| 点计时卡进入专注页，点侧卡的封面回到播放器。收到消息时，[通知单独显示](docs/assets/daily/duet-three.png)。 | 选择 **黑胶** 主题，播放时唱片随进度转动。专注页的旋钮支持滚轮加减时间。 |
+| [![液态玻璃播放器中的渐变柱状频谱和固定按钮](docs/assets/daily/spectrum-bars.png)](docs/assets/daily/spectrum-bars.png) | [![自适应播放器保留波浪频谱，右侧独立显示专注倒计时](docs/assets/daily/duet-player.png)](docs/assets/daily/duet-player.png) |
+| 在 **外观 → 主题与外观** 选择液态玻璃，调整质感和模糊半径。点图钉让播放器保持展开。 | 开始专注计时再播放音乐，点击计时卡进入专注页。使用 v1.4.0 时，先关闭实时频谱即可看到双岛。 |
+
+| 想让封面更醒目 | 喜欢复古的按键 |
+| :--- | :--- |
+| [![液态玻璃播放界面和专辑封面](docs/assets/daily/liquid-player.png)](docs/assets/daily/liquid-player.png) | [![黑胶播放器、橙色数码管和实体风格按键](docs/assets/daily/vinyl-player.png)](docs/assets/daily/vinyl-player.png) |
+| 关闭频谱后，播放器会把空间留给封面和曲目信息。 | 选择 **黑胶** 主题，播放时唱片随进度转动。专注页的旋钮支持滚轮加减时间。 |
 
 想始终只显示一个面板，可在「外观」关闭 **双岛并行**。示例使用原创日落插画，实际播放时封面来自播放器。
 
@@ -196,7 +218,8 @@ RippleBar 1.4 默认使用 **自适应** 主题。在 **设置 → 外观 → �
 
 - v1.4.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
-- 在线专辑封面可以关闭。音波是装饰动画，不使用麦克风。微信和钉钉只有托盘信号时，只能提示应用有未读消息，无法识别群名或发件人。
+- 在线封面可关闭。时钟旁的音波是装饰动画。可选的实时频谱在播放器展开时分析系统音频输出，不使用麦克风，也不保存音频。
+- 在线天气会向 Open-Meteo 发送手动输入的城市名和查询所需的城市坐标。RippleBar 不请求设备定位。
 - 为兼容已有安装，程序命令仍是 `island`，扩展标识仍是 `island@local`。
 
 [配置示例](config.ini) · [升级](docs/guide.zh-CN.md#从旧版本升级) · [卸载](docs/guide.zh-CN.md#卸载) · [构建与测试](docs/guide.zh-CN.md#构建与检查)

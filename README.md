@@ -13,7 +13,7 @@
 
 <p align="center">
   <strong>Hover for music. Click for your calendar.</strong><br>
-  A Dynamic Island for the GNOME clock. Control music, carry files between windows and check system activity.<br>
+  A Dynamic Island for the GNOME clock. Keep music controls and a focus timer in view. Snooze a message without leaving your work.<br>
   <sub>Ubuntu 24.04 LTS · GNOME Shell 46 · Wayland · Rust + GTK 4</sub>
 </p>
 
@@ -27,21 +27,29 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/clock.gif" width="768" alt="A pointer hovers over the GNOME clock. Blue ripples reveal album art, a seek bar and playback controls. Moving away folds them back into the top bar."><br>
-  <sub>RippleBar’s renderer with a simulated desktop and pointer. Choose English, 简体中文, 繁體中文, 日本語 or 한국어 in Settings → Appearance → Language.</sub>
+  <img src="docs/assets/ripplebar-en.gif" width="888" alt="A music spectrum and focus timer sit side by side. A message arrives below them. The pointer snoozes it for ten minutes, then hovers over the clock to reveal the player again."><br>
+  <sub>Demo from main · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
 </p>
 
 ## What you can do
 
-**New in 1.4** · Pin the player, follow the active display, snooze a message or launch one of six favorite apps from the clock. [Explore all eight features](docs/guide.md#new-in-14)
+Right-click the clock or press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the panel. Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
 
-| Liquid Glass with live spectrum | Quick launcher |
-| --- | --- |
-| [![Player with gradient spectrum bars](docs/assets/daily/spectrum-bars.png)](docs/assets/daily/spectrum-bars.png) | [![Six favorite apps in the island](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
+| Put your favorite tools first | Launch apps from the clock |
+| :--- | :--- |
+| [![The More menu on main shows Playback, Agenda, Monitor, Clipboard, AI usage, Audio devices, Transfers, Quick launcher and Weather](docs/assets/daily/en/more.png)](docs/assets/daily/en/more.png) | [![Six apps in the Liquid Glass launcher, including Files and Web](docs/assets/daily/en/liquid-launcher.png)](docs/assets/daily/en/liquid-launcher.png) |
+| Under **Features → Navigation order**, give a tool a lower number to move it up, or set it to 0 to hide it. [Keyboard controls](docs/guide.md#desktop-tools) | Open **More → Quick launcher** to use GNOME favorites or choose up to six apps. Drag icons to reorder them just in RippleBar. |
 
-> Press **Super + Shift + I** to open the panel. Files, Focus and Inbox appear by default. Find the other tools under **More**, or use the wheel or Tab to cycle through all enabled tools. [Customize navigation](docs/guide.md#desktop-tools) · [Preview the menu](docs/assets/daily/more.png)
+<sub>Click a screenshot to enlarge it. RippleBar renders the island with sample data, a simulated desktop and a simulated pointer.</sub>
 
-<sub>Click a preview to see it full size. RippleBar renders the island on a simulated desktop with sample messages and system data.</sub>
+### Check the forecast and your next meeting
+
+| Do you need an umbrella? | How long until the next call? |
+| :--- | :--- |
+| [![Shanghai at 23°C with a three-day forecast, an 85% chance of rain tomorrow, humidity and wind](docs/assets/daily/en/weather.png)](docs/assets/daily/en/weather.png) | [![Design review, a task to send notes and lunch in Agenda, with a 15-minute countdown](docs/assets/daily/en/agenda.png)](docs/assets/daily/en/agenda.png) |
+| Under **Features → Weather**, enter a city, press Enter and enable online weather. Select **Appearance → Idle display → Weather**, then hover over the clock when idle for a three-day forecast. | Enable **Read a local calendar** under **Features → Desktop integration** and enter the absolute path to your `.ics` file. Open **More → Agenda** and click a meeting to open its HTTPS link. |
+
+**Weather requires a [source build from `main`](#try-or-install-from-source)**. The v1.4.0 DEB predates it. Weather is off by default. Once enabled, it updates every 30 minutes via [Open-Meteo](https://open-meteo.com/). Leave the city blank to use the first saved city in GNOME Weather. [Weather settings and privacy](docs/guide.md#weather)
 
 ### Copy a PDF across screens, even if the target folder is closed
 
@@ -54,25 +62,25 @@ Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the shelf and d
 
 | Open the shelf | Attach files to an email |
 | :--- | :--- |
-| [![An empty shelf with an arrow marking where to drop files and folders](docs/assets/daily/files.png)](docs/assets/daily/files.png) | [![The shelf holds a trip itinerary, a beach photo, a spreadsheet and a ZIP archive](docs/assets/daily/files-full.png)](docs/assets/daily/files-full.png) |
+| [![An empty shelf with an arrow marking where to drop files and folders](docs/assets/daily/en/files.png)](docs/assets/daily/en/files.png) | [![The shelf holds a trip itinerary, a beach photo, a spreadsheet and a ZIP archive](docs/assets/daily/en/files-full.png)](docs/assets/daily/en/files-full.png) |
 | Drop in files or folders from different locations. Close the shelf while you write. Your items stay on the shelf. | Select several cards and drag them into your draft together. Hover over a card and click **×** to remove it. The original file stays in place. |
 
-Want the island on the right display? Choose its connector under **外观 → 显示器** (Appearance → Display). RippleBar falls back to the primary screen when you unplug it and returns when you reconnect it. A display without the GNOME clock uses the stacked layout.
+Want the island on the right display? Pick that monitor under **Appearance → Placement**. You can also set **Display behavior** to follow the pointer or active window. Displays without the GNOME clock use the stacked layout.
 
 ### Keep listening without switching windows
 
 | Inline · Music beside the clock | Stacked · Song title below the clock |
 | :--- | :--- |
-| [![Album art, a mint waveform and a thin progress line around the clock](docs/assets/daily/inline.png)](docs/assets/daily/inline.png) | [![A compact island below the clock shows album art, the track title and a waveform](docs/assets/daily/stacked.png)](docs/assets/daily/stacked.png) |
+| [![Album art, a mint waveform and a thin progress line around the clock](docs/assets/daily/en/inline.png)](docs/assets/daily/en/inline.png) | [![A compact island below the clock shows album art, the track title and a waveform](docs/assets/daily/en/stacked.png)](docs/assets/daily/en/stacked.png) |
 | Click the cover to bring a supported player forward. Click the waveform to pause or resume. | See the track title while music plays. When a call comes in, middle-click the clock to pause. |
 
-Left-click the time to open the GNOME calendar. If the player pops up too soon, increase the hover delay under **交互** (Interaction).
+Left-click the time to open the GNOME calendar. If the player pops up too soon, increase the hover delay under **Interaction**.
 
 ### Hover for playback controls or right-click to check system activity
 
 | Replay a line you missed | Find out why a video call is stuttering |
 | :--- | :--- |
-| [![Expanded player with cover art, a seek bar and previous, pause and next buttons](docs/assets/daily/music.png)](docs/assets/daily/music.png) | [![System Monitor showing a CPU graph, 40% memory usage and live download and upload speeds](docs/assets/daily/monitor.png)](docs/assets/daily/monitor.png) |
+| [![Expanded player with cover art, a seek bar and previous, pause and next buttons](docs/assets/daily/en/music.png)](docs/assets/daily/en/music.png) | [![System Monitor showing a CPU graph, 40% memory usage and live download and upload speeds](docs/assets/daily/en/monitor.png)](docs/assets/daily/en/monitor.png) |
 | Hover over the clock and drag the seek bar back. Move away to collapse the player. Controls depend on your player’s MPRIS support. Unavailable buttons appear dimmed. | Right-click the clock and choose **More → Monitor**. Compare CPU history, memory use and network speeds. A dash may appear until the second network sample arrives. |
 
 Choose **Appearance → Idle display → Monitor** to check system-wide transfer rates. Open Transfers to see supported downloads and Bluetooth jobs.
@@ -81,47 +89,56 @@ Choose **Appearance → Idle display → Monitor** to check system-wide transfer
 
 | Focus timer | Clipboard |
 | :--- | :--- |
-| [![Countdown with today's focus time](docs/assets/daily/focus.png)](docs/assets/daily/focus.png) | [![In-memory clipboard with favorites](docs/assets/daily/clipboard.png)](docs/assets/daily/clipboard.png) |
+| [![Countdown with today's focus time](docs/assets/daily/en/focus.png)](docs/assets/daily/en/focus.png) | [![In-memory clipboard with favorites](docs/assets/daily/en/clipboard.png)](docs/assets/daily/en/clipboard.png) |
 | Pause, extend or take a break. Inline mode puts the countdown beside the clock when idle. | Enable history in Settings. Click an item to copy it back, then paste into your destination. |
 
-### Check AI usage
+### Check AI usage and reset times
 
-Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> and select **More → AI usage**. Set layouts, service order and alerts under **Settings → AI**. Click the chart to switch between 7 and 30 days. Choose an idle summary under **Appearance → Idle display**.
+| Four services at a glance | Five-hour and weekly limits |
+| :--- | :--- |
+| [![Claude context, Codex limits, Gemini daily turns and DeepSeek balance](docs/assets/daily/en/ai-auto.png)](docs/assets/daily/en/ai-auto.png) | [![Codex usage details with two reset times and a seven-day trend](docs/assets/daily/en/ai-windows.png)](docs/assets/daily/en/ai-windows.png) |
+| Turn on **Automatic updates** for the services you use in **Settings → AI**. Open **More → AI usage** to see the results. Manual values and imported records stay available. | Click a service to see both reset times when the provider reports them. Click the chart to switch between 7 and 30 days. |
 
-Turn on **Automatic updates** for the services you use. Track Claude Code and Codex limits, daily Gemini CLI turns and your DeepSeek API balance. Manual values and imported records stay available. [Connect a service](docs/guide.md#ai-usage)
+Track Claude Code context usage, Codex limits, daily Gemini CLI turns and your [DeepSeek API balance](docs/assets/daily/en/ai-balance.png). Click **↻** to refresh connected Codex and DeepSeek accounts. You can also set a low-balance alert for DeepSeek. [Connect a service](docs/guide.md#ai-usage)
 
-When both windows are available, [see five-hour and weekly limits together](docs/assets/daily/ai-windows.png). Click **↻** to refresh connected Codex and DeepSeek accounts. Set a DeepSeek low-balance alert in **Settings → AI**.
+### Come back to a message later
 
-<p align="center">
-  <img src="docs/assets/daily/ai-auto.png" width="560" alt="AI usage overview with sample Claude context, Codex limits, Gemini turns and DeepSeek balance">
-</p>
+| Snooze a notification | Catch up on missed alerts |
+| :--- | :--- |
+| [![A notification offers reminders in 5, 10 or 30 minutes](docs/assets/daily/en/notice-later.png)](docs/assets/daily/en/notice-later.png) | [![Inbox groups recent alerts and shows a countdown and a button to cancel the next reminder](docs/assets/daily/en/inbox.png)](docs/assets/daily/en/inbox.png) |
+| Ten minutes left in a meeting? Click **10 min later** on the notification. If you reply early, cancel the next reminder in Inbox. | Enable **Recent notification history** under **Alerts → Notifications**. RippleBar groups alerts with the same title and counts the notifications received. Locking clears the history. |
 
 ### Hide message details while sharing your screen
 
 | Details visible | Details hidden |
 | :--- | :--- |
-| [![A Telegram notification shows the sender’s name and an invitation to watch the sunset](docs/assets/daily/notification.png)](docs/assets/daily/notification.png) | [![The same notification shows only Telegram and a generic new message alert](docs/assets/daily/private.png)](docs/assets/daily/private.png) |
+| [![A Telegram notification shows the sender’s name and an invitation to watch the sunset](docs/assets/daily/en/notification.png)](docs/assets/daily/en/notification.png) | [![The same notification shows only Telegram and a generic new message alert](docs/assets/daily/en/private.png)](docs/assets/daily/en/private.png) |
 
-Before sharing, enable **提醒 → 隐藏通知详情** (Hide notification details). The island shows only the app name and a generic alert. GNOME’s own banners and notification history keep their settings.
+**Alerts → Notifications → Hide details while sharing** is on by default. When GNOME reports screen sharing, the island shows just the app name and a generic alert. GNOME’s own banners and notification history keep their settings.
 
 ### When WeChat or DingTalk only flashes its tray icon
 
 | WeChat unread alert | DingTalk unread alert |
 | :--- | :--- |
-| [![A WeChat alert invites you to click to open WeChat](docs/assets/daily/wechat.png)](docs/assets/daily/wechat.png) | [![A DingTalk alert invites you to click to open DingTalk](docs/assets/daily/dingtalk.png)](docs/assets/daily/dingtalk.png) |
+| [![A WeChat alert invites you to click to open WeChat](docs/assets/daily/en/wechat.png)](docs/assets/daily/en/wechat.png) | [![A DingTalk alert invites you to click to open DingTalk](docs/assets/daily/en/dingtalk.png)](docs/assets/daily/en/dingtalk.png) |
 
-Enable **提醒 → 微信和钉钉托盘提醒** (WeChat and DingTalk tray alerts). When RippleBar detects sustained flashing or an unread badge update, click the alert to open the app or right-click to dismiss it. Tray signals alone reveal neither the message text nor whether it came from a group or a direct chat. [How tray alerts work](docs/guide.md#notifications-and-devices)
+Enable **Alerts → Notifications → WeChat and DingTalk tray alerts**. When a tray icon flashes or its badge changes, click the alert to open the app or right-click to dismiss it. The optional unread light beside the clock glows green for WeChat and blue for DingTalk. Tray signals alone reveal neither the message text nor whether it came from a group or a direct chat. [How tray alerts work](docs/guide.md#notifications-and-devices)
 
 ### In a meeting or on the move
 
+| Choose an audio output before a call | See which downloads have finished |
+| :--- | :--- |
+| [![Audio devices showing the selected headphones, built-in speakers and Bluetooth earbud battery level](docs/assets/daily/en/devices.png)](docs/assets/daily/en/devices.png) | [![Two transfers in progress and one completed download](docs/assets/daily/en/transfers.png)](docs/assets/daily/en/transfers.png) |
+| Go to **More → Audio devices** and click the speakers or headphones. Enable Bluetooth alerts under **Features → Desktop integration** for battery levels on supported devices. | Turn on transfer progress under **Features → Desktop integration**. Open **More → Transfers** to check supported downloads and Bluetooth jobs. Click **Downloads** to open the folder. |
+
 | Turn down the volume before a call | Adjust to a brighter room |
 | :--- | :--- |
-| [![A blue volume bar reads 42%](docs/assets/daily/volume.png)](docs/assets/daily/volume.png) | [![A yellow screen brightness bar reads 68%](docs/assets/daily/brightness.png)](docs/assets/daily/brightness.png) |
+| [![A blue volume bar reads 42%](docs/assets/daily/en/volume.png)](docs/assets/daily/en/volume.png) | [![A yellow screen brightness bar reads 68%](docs/assets/daily/en/brightness.png)](docs/assets/daily/en/brightness.png) |
 | Press a volume key to see the level. Repeated presses update the same indicator. | Press a brightness key to see the percentage. Physical monitor buttons that bypass GNOME won’t trigger it. |
 
 | Check your audio output | Plug in your laptop |
 | :--- | :--- |
-| [![The output device has switched to Studio Headphones](docs/assets/daily/headphones.png)](docs/assets/daily/headphones.png) | [![A green battery indicator shows the laptop charging at 82%](docs/assets/daily/charging.png)](docs/assets/daily/charging.png) |
+| [![The output device has switched to Studio Headphones](docs/assets/daily/en/headphones.png)](docs/assets/daily/en/headphones.png) | [![A green battery indicator shows the laptop charging at 82%](docs/assets/daily/en/charging.png)](docs/assets/daily/en/charging.png) |
 | Switch the default audio output to your headphones and confirm the device name in the island. | See the battery level when charging starts. A brief alert also appears when you unplug or the battery fills up. |
 
 ## Quick start
@@ -132,7 +149,7 @@ Enable **提醒 → 微信和钉钉托盘提醒** (WeChat and DingTalk tray aler
 sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.4.0_amd64.deb
 ```
 
-Log out and back into Wayland, then [enable the extension](#enable-ripplebar).
+Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [Explore the eight features added in 1.4](docs/guide.md#new-in-14)
 
 <details>
 <summary><strong>Prefer a standalone demo or a per-user install? Build from source</strong></summary>
@@ -175,18 +192,23 @@ To try the ripple effect with a sample track after a DEB install, run `island --
 
 ## Make the clock yours
 
-RippleBar 1.4 defaults to **Adaptive**. To try [Liquid Glass](docs/assets/daily/liquid-player.png), open **Settings → Appearance → Theme and appearance**. Choose a finish and adjust the background blur. The live spectrum is optional under **Interaction → Playback**.
+**Adaptive** is the default theme. Turn on the live spectrum under **Interaction → Playback** and choose gradient bars, a wave or a ring. Choose English, 简体中文, 繁體中文, 日本語 or 한국어 under **Appearance → Language**.
 
 In **Appearance**, [preview a scene](docs/assets/daily/appearance.png), pick colors from the cover, choose separate light and dark themes and save your own presets. Set a different size on each display. [Configure appearance and sizing](docs/guide.md#preferences)
 
-| Listen during a focus session | Put a record on |
+| Liquid Glass with gradient bars | Adaptive with a wave and focus timer · main |
 | :--- | :--- |
-| [![Player beside a focus timer](docs/assets/daily/duet-player.png)](docs/assets/daily/duet-player.png) | [![Vinyl player with a turntable, orange digits and tactile buttons](docs/assets/daily/vinyl-player.png)](docs/assets/daily/vinyl-player.png) |
-| Click the timer to bring it forward and the cover to return to the player. [Notifications appear separately](docs/assets/daily/duet-three.png). | Choose **Vinyl** for a rotating record and tactile buttons. Scroll over the focus dial to adjust the time. |
+| [![Liquid Glass with a colorful spectrum and pin button](docs/assets/daily/en/spectrum-bars.png)](docs/assets/daily/en/spectrum-bars.png) | [![Adaptive player with a wave spectrum and a focus countdown on the right](docs/assets/daily/en/duet-player.png)](docs/assets/daily/en/duet-player.png) |
+| Choose **Liquid Glass** under **Appearance → Theme and appearance** to change the finish and blur. Click the pin to keep the player open. | Start a focus session and play music, then click the timer to bring it forward. On v1.4.0, turn off the live spectrum to see both cards. |
+
+| Give the cover more room | Put a record on |
+| :--- | :--- |
+| [![Liquid Glass showing the album cover and track details](docs/assets/daily/en/liquid-player.png)](docs/assets/daily/en/liquid-player.png) | [![Vinyl player with a turntable, orange digits and tactile buttons](docs/assets/daily/en/vinyl-player.png)](docs/assets/daily/en/vinyl-player.png) |
+| Turn off the spectrum to give the album cover and track details more space. | Choose **Vinyl** for a rotating record and tactile buttons. Scroll over the focus dial to adjust the time. |
 
 Turn off **Dual islands** in Appearance to keep one panel. The sunset illustration is used for the demo. Live playback uses your player's own artwork.
 
-Choose [**Inline**](docs/assets/clock.gif) to keep the cover and waveform beside the time, or [**Stacked**](docs/assets/stacked.gif) to keep the song title visible below it. Switch layouts under **外观 → 时钟与灵动岛** in preferences.
+Choose [**Inline**](docs/assets/clock.gif) to keep the cover and waveform beside the time, or [**Stacked**](docs/assets/stacked.gif) to keep the song title visible below it. Switch layouts under **Appearance → Clock and island**.
 
 **Preview a hover effect** &nbsp; [Ripple](docs/assets/clock.gif) · [Aurora](docs/assets/aurora.gif) · [Sparks](docs/assets/sparks.gif) · [Jelly](docs/assets/jelly.gif)
 
@@ -196,7 +218,8 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 - RippleBar v1.4.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
-- Online cover art is optional. The waveform is decorative and uses no microphone input. WeChat and DingTalk tray hints can indicate unread activity, but they can’t identify a sender or group.
+- Online cover art is optional. The clock waveform is decorative. The optional live spectrum analyzes system audio output while the player is expanded. It uses no microphone input and saves no audio.
+- Online weather sends a manually entered city name and the coordinates needed for a forecast to Open-Meteo. RippleBar never requests device location.
 - The executable is named `island` and the extension ID is `island@local` for compatibility with existing installs.
 
 [Configuration](config.ini) · [Update or remove](docs/guide.md#update-or-remove) · [Build and test](docs/guide.md#build-and-test)
