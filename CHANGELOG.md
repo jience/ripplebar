@@ -2,7 +2,14 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.6.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.7.0...main)
+
+## [1.7.0](https://github.com/jience/ripplebar/releases/tag/v1.7.0) · 2026-12-30
+
+- **Dashboard · 智能首页** — Open `island --dashboard` to see up to seven cards. Meetings starting within 15 minutes, countdowns, active focus sessions and transfers move up automatically. 新增七种首页卡片，优先显示 15 分钟内的日程、倒计时、进行中的专注和传输。
+- **Clock · 综合摘要** — Show two values beside the clock or three below it. Choose the default panel, turn off smart ordering or hide individual cards in preferences. 时钟两侧可显示两项摘要，下方悬浮时最多显示三项。可设为默认面板、关闭智能排序或单独隐藏组件。
+- **Forecast · 天气预报** — Switch between five saved cities, browse the next 24 hours and see local sunrise and sunset. Weather animation respects reduced motion. 支持在最多五座已保存城市间切换，查看未来 24 小时预报与当地日出日落。天气背景动效遵循轻量动画设置。
+- **Optional weather data · 可选天气数据** — Enable US AQI or a rain alert for the next hour separately. Both are off by default. 空气质量和未来一小时降雨提醒默认关闭，可分别开启。提醒遵循通知设置和系统免打扰。
 
 ## [1.6.0](https://github.com/jience/ripplebar/releases/tag/v1.6.0) · 2026-12-30
 

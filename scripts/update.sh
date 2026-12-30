@@ -21,6 +21,16 @@ for file in strings.tsv i18n.js weather.js cities.js desktop.js clock.js config.
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            metadata.json:e2d0aab6d50112f58131a59e418384f546f5b19147f463dd54afebb3ce0ceb48|\
+            appearance.js:c7261668a7b0afdd32ceefb320cd24c9c28187c49210abfaf1431b1104cbd2d0|\
+            cities.js:902df690e942d5b8e86ddc2101990248e0961e1eec8aaa3fa079dab3a816e5c3|\
+            clock.js:b7e88e263dc09ea5966bd8e6ad8ee64183acf110459ea520621002513207c0ef|\
+            config.js:f3a5f222c892bbdd64da85e21931254233430db3b9b7b8c2de5c64b070bd9bf1|\
+            desktop.js:4eb93aea96ce20e30af8f715d840b4c1187120a44647c45f3ce5f3d41f6bda3f|\
+            extension.js:455c29aa7cb44c574f43bcc38a00a22fb3b44a6a0d267da33931ecdd747fe2ec|\
+            prefs.js:54d6d4b4ea6d63644c98a6cf1fb2627ff6be267b1ebebce08faf79995f41a9a1|\
+            strings.tsv:b659e7fc4f83267e2915d9f3b9065dc24242aa2dbb1e01177875b30b78a7c810|\
+            weather.js:82237bdde79b0bc24acec3793bba686004a6ce2fe9e76887a738451cff3dbafb|\
             metadata.json:7f0c5b807f2488d497aa7e62440bcc6aa605399f892417c594ebd3a073091870|\
             appearance.js:9e8c80b0ee81f644cb65b491691cd229209e2d89c00e0e5553fcbc2cfe94f4a4|\
             config.js:d3d422b797b51c300785e38abf2ef57afd12698e40b9fa921974694c1a6aa8f1|\
@@ -112,6 +122,7 @@ if [[ -L "$dest/island-usage" || ( -e "$dest/island-usage" && ! -f "$dest/island
 fi
 if [[ -f "$dest/island-usage" ]] && ! cmp -s scripts/island-usage "$dest/island-usage"; then
     case "$(sha256sum < "$dest/island-usage" | cut -d' ' -f1)" in
+        6b3ad7a08676338ad88d7173db9e75863db644ea3ca2a41ff7f3453286ac8c92|\
         8835f6045f686944a6a9e9e924b0f4d95df9557e373cd73c1d2d4aff590dff4f|\
         522447f71fe324bc656aa8ea63af9c158237918f8187500c75d28f543950eba1|\
         0379dd87506ea5b33eafa3519dc5e7a612ba567bf44a21dd259a4b3c2919b4c2|\
