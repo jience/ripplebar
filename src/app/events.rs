@@ -9,11 +9,12 @@ pub(super) unsafe extern "C" fn motion(_: Ptr, x: f64, y: f64, _: Ptr) {
             bus::desktop(a.conn, "hover", if held { "off" } else { "on" });
         }
         let over_timer = a.mode == Mode::Compact
-            && a.ui
-                .motion
-                .shape
-                .card_at(x, y)
-                .is_some_and(|c| c.part == Part::Focus);
+            && ((a.tools.hub.compact_timer() && x > CX + 31.)
+                || a.ui
+                    .motion
+                    .shape
+                    .card_at(x, y)
+                    .is_some_and(|c| c.part == Part::Focus));
         a.ui.pointer(!over_timer, now());
         let cursor = if a.hit(x, y).is_some() {
             c"pointer"

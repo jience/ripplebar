@@ -3,6 +3,7 @@ use crate::chat::Client;
 use crate::i18n::tr;
 use crate::model::*;
 use crate::tools::{Panel, Tools};
+mod album;
 mod dashboard;
 mod duet;
 mod effects;
@@ -10,6 +11,7 @@ mod inbox;
 mod launcher;
 mod liquid;
 mod lyrics;
+mod material;
 mod notifications;
 mod panels;
 mod player;
@@ -46,10 +48,17 @@ pub struct View<'a> {
     pub hot: Option<Hit>,
 }
 
-struct Canvas(Ptr);
+// The second field maps the common dark-surface drawing tokens to light ink.
+// Artwork and surfaces with an explicit palette always use the raw canvas.
+struct Canvas(Ptr, bool);
 
 impl Canvas {
     fn color(&self, c: Rgb, a: f64) {
+        let (c, a) = if self.1 {
+            material::light_ink(c, a)
+        } else {
+            (c, a)
+        };
         unsafe { cairo_set_source_rgba(self.0, c.0, c.1, c.2, a.clamp(0., 1.)) }
     }
     fn round(&self, x: f64, y: f64, w: f64, h: f64, r: f64) {
@@ -419,6 +428,9 @@ impl View<'_> {
         )
     }
     pub(super) fn panel_ink(&self, accent: Rgb) -> (Rgb, Rgb, Rgb) {
+        if self.mist() {
+            return (material::INK, material::SLATE, material::PURPLE);
+        }
         let color = if self.shape.layout == Layout::Vinyl {
             AMBER
         } else {
@@ -441,7 +453,7 @@ impl View<'_> {
         if s.h < 0.5 || s.opacity < 0.001 {
             return;
         }
-        let c = Canvas(ctx);
+        let c = Canvas(ctx, false);
         if let Layout::Pair(pair) = s.layout {
             self.duet(&c, pair);
             return;
@@ -485,7 +497,11 @@ impl View<'_> {
             } else {
                 1.
             };
-            c.color(base, s.opacity * self.opacity * density);
+            if self.mist() {
+                self.frost_surface(&c);
+            } else {
+                c.color(base, s.opacity * self.opacity * density);
+            }
             cairo_fill_preserve(ctx);
             cairo_clip(ctx);
             if glass || liquid {
@@ -497,18 +513,6 @@ impl View<'_> {
             self.material(&c);
             if s.layout == Layout::Vinyl {
                 self.deck(&c);
-            }
-            if s.layout == Layout::Panorama
-                || (self.mode == Mode::Compact
-                    && self.tools.hub.style.theme == crate::hub::Theme::Adaptive
-                    && s.detail > 0.001
-                    && self.motion_enabled())
-            {
-                self.panorama_backdrop(&c);
-                if self.motion_enabled() && s.detail < 1. {
-                    c.color((0., 0., 0.), (1. - s.detail).clamp(0., 1.));
-                    cairo_paint_with_alpha(ctx, 1.);
-                }
             }
             if let Some(pulse) = self.pulse {
                 effects::paint(&c, pulse, self.time, s);
@@ -525,6 +529,7 @@ impl View<'_> {
                     cairo_translate(ctx, offset, 0.);
                 }
             }
+            let c = Canvas(ctx, self.mist());
             if let Some(n) = self.notice {
                 if s.layout == Layout::Vinyl {
                     self.vinyl_notice(&c, n);
@@ -560,18 +565,20 @@ impl View<'_> {
                     (Mode::Expanded, Layout::Vinyl) => self.vinyl(&c, t),
                     (Mode::Compact, Layout::Vinyl) => self.mini_deck(&c, t),
                     (Mode::Compact, _)
-                        if self.tools.hub.style.theme == crate::hub::Theme::Adaptive =>
+                        if self.tools.hub.style.theme == crate::hub::Theme::Adaptive
+                            || self.mist() =>
                     {
                         self.adaptive_music(&c, t)
                     }
                     _ => self.music(&c, t),
                 }
-                if self.mode == Mode::Expanded && s.detail > 0.85 {
+                if self.mode == Mode::Expanded && s.detail > 0.85 && s.layout != Layout::Panorama {
                     let (x, y) = s.pin_center();
                     self.pin_button(&c, x, y);
                 }
             }
             if self.tools.shelf.dragging && self.notice.is_none() && self.indicator.is_none() {
+                let c = Canvas(ctx, false);
                 c.color((0.13, 0.54, 0.88), 0.94);
                 cairo_paint_with_alpha(ctx, 0.94);
                 c.color(WHITE, 1.);
@@ -704,9 +711,9 @@ pub fn thumbnail(art: Option<&Art>, demo: bool) -> String {
         let surface = cairo_image_surface_create(0, 36, 36);
         let ctx = cairo_create(surface);
         if let Some(pic) = art.filter(|_| demo) {
-            Canvas(ctx).cover(pic, (0., 0., 36., 36.), 7., 0.81);
+            Canvas(ctx, false).cover(pic, (0., 0., 36., 36.), 7., 0.81);
         } else {
-            Canvas(ctx).picture(art, 0., 0., 36., Picture::Sunset);
+            Canvas(ctx, false).picture(art, 0., 0., 36., Picture::Sunset);
         }
         let buf = gdk_pixbuf_get_from_surface(surface, 0, 0, 36, 36);
         cairo_destroy(ctx);
@@ -857,6 +864,10 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("dashboard", Mode::Panel(Panel::Dashboard)),
         ("dashboard-next", Mode::Panel(Panel::Dashboard)),
         ("dashboard-summary", Mode::Live(Panel::Dashboard)),
+        ("duet-dashboard", Mode::Panel(Panel::Dashboard)),
+        ("mist-dashboard", Mode::Panel(Panel::Dashboard)),
+        ("mist-files", Mode::Panel(Panel::Files)),
+        ("mist-player", Mode::Expanded),
         ("music-sources", Mode::Panel(Panel::Music)),
         ("music-lyrics", Mode::Expanded),
         ("spectrum-particles", Mode::Expanded),
@@ -946,17 +957,27 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
                 .map(Into::into)
                 .to_vec();
         }
-        tools.hub.style.theme = if name.starts_with("vinyl-") {
+        tools.hub.style.theme = if name.starts_with("mist-") {
+            crate::hub::Theme::Mist
+        } else if name.starts_with("vinyl-") {
             crate::hub::Theme::Vinyl
         } else {
             crate::hub::Theme::Adaptive
         };
         tools.hub.focus.started = name.starts_with("duet-");
+        tools.hub.style.duet = name.starts_with("duet-");
+        if matches!(name, "files-selected" | "duet-files" | "mist-files") {
+            preview::files_demo(&mut tools);
+        }
         tools.hub.reminders = Default::default();
         if name.starts_with("inbox") {
             inbox::demo(&mut tools.hub, name);
         }
-        if name.starts_with("dashboard") {
+        if matches!(
+            mode,
+            Mode::Panel(Panel::Dashboard) | Mode::Live(Panel::Dashboard)
+        ) && !name.starts_with("more")
+        {
             dashboard::demo(&mut tools);
             tools.hub.dashboard.page = usize::from(name == "dashboard-next");
         }
@@ -970,6 +991,7 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         }
         let media = matches!(mode, Mode::Compact | Mode::Expanded)
             || matches!(name, "duet-focus" | "duet-three");
+        tools.sync_dashboard_sources(media);
         let shape = Shape::presented(mode, tools.hub.layout(mode, media));
         let event = Indicator::new(1, name, 68, "Studio Headphones".into());
         let path = dir.join(format!("{name}.png"));

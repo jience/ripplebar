@@ -319,7 +319,10 @@ impl App {
     fn send_progress(&self) {
         if !matches!(
             self.tools.hub.style.theme,
-            crate::hub::Theme::Adaptive | crate::hub::Theme::Vinyl | crate::hub::Theme::Liquid
+            crate::hub::Theme::Adaptive
+                | crate::hub::Theme::Mist
+                | crate::hub::Theme::Vinyl
+                | crate::hub::Theme::Liquid
         ) || !self
             .header
             .as_ref()
@@ -884,6 +887,10 @@ impl App {
         self.ui.track(now())
     }
     fn act(&mut self, p: Press, action: Hit) {
+        if action == Hit::Tool(Action::ToggleFocus) {
+            self.toggle_running_focus();
+            return;
+        }
         if let Hit::Tool(Action::Later(serial, minutes)) = action {
             if self.mode == Mode::Notice {
                 self.defer_notice(serial, minutes);
@@ -914,6 +921,13 @@ impl App {
             return;
         }
         if let Hit::Tool(action) = action {
+            if action == Action::Select(Panel::Focus)
+                && self.mode == Mode::Compact
+                && self.tools.hub.compact_timer()
+            {
+                self.panel(Some(Panel::Focus));
+                return;
+            }
             if (matches!(action, Action::Repeat | Action::Shuffle | Action::Source(_))
                 || self.mode == Mode::Panel(Panel::Music)
                     && matches!(action, Action::Row(_) | Action::Star(_) | Action::Button(_)))
@@ -941,6 +955,23 @@ impl App {
                 }
             }
             match action {
+                Action::ShowPlayer if self.ui.track(now()).is_some_and(|t| p.matches(t)) => {
+                    self.panel(None);
+                    self.ui.toggle_pin(now());
+                    self.wake();
+                }
+                Action::More if self.mode == Mode::Expanded => {
+                    let tab = if self.tools.hub.tabs.contains(&Panel::Music) {
+                        Panel::Music
+                    } else {
+                        self.tools.hub.default_panel()
+                    };
+                    self.panel(Some(tab));
+                    self.tools.hub.toggle_more(tab);
+                }
+                Action::Settings if self.mode == Mode::Expanded => {
+                    bus::send(self.conn, c"Preferences", 0)
+                }
                 Action::Hold if self.mode == Mode::Expanded => {
                     if self.ui.track(now()).is_some_and(|t| p.matches(t)) {
                         self.ui.toggle_pin(now());

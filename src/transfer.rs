@@ -3,7 +3,7 @@ use crate::{
     app::{self, connect},
     model::Mode,
     native::*,
-    tools::Panel,
+    tools::{Action, Panel, Tools},
 };
 use std::{
     ffi::{CStr, CString, OsStr},
@@ -115,6 +115,19 @@ unsafe extern "C" fn leave(_: Ptr, _: Ptr) {
         a.wake();
     });
 }
+fn drag_items(tools: &Tools, x: f64, y: f64) -> Option<(usize, &[PathBuf])> {
+    let Action::Tile(i) = tools.hit(Panel::Files, x, y)? else {
+        return None;
+    };
+    let shelf = &tools.shelf;
+    let paths = if shelf.selected.contains(&shelf.paths[i]) {
+        &shelf.selected[..]
+    } else {
+        &shelf.paths[i..=i]
+    };
+    Some((i, paths))
+}
+
 unsafe extern "C" fn prepare(source: Ptr, x: f64, y: f64, _: Ptr) -> Ptr {
     let mut provider = NIL;
     app::with(|a| {
@@ -130,17 +143,8 @@ unsafe extern "C" fn prepare(source: Ptr, x: f64, y: f64, _: Ptr) -> Ptr {
         let Some((x, y)) = a.ui.motion.shape.panel_coords(x, y) else {
             return;
         };
-        let shelf = &mut a.tools.shelf;
-        if shelf.remove_hit(x, y).is_some() {
+        let Some((i, paths)) = drag_items(&a.tools, x, y) else {
             return;
-        }
-        let Some(i) = shelf.tile(x, y) else {
-            return;
-        };
-        let paths = if shelf.selected.contains(&shelf.paths[i]) {
-            &shelf.selected[..]
-        } else {
-            &shelf.paths[i..=i]
         };
         let Some(data) = paths
             .iter()
@@ -148,7 +152,7 @@ unsafe extern "C" fn prepare(source: Ptr, x: f64, y: f64, _: Ptr) -> Ptr {
             .collect::<Option<Vec<_>>>()
             .map(|v| v.concat())
         else {
-            shelf.feedback = crate::i18n::tr("文件已移动或不可用").into();
+            a.tools.shelf.feedback = crate::i18n::tr("文件已移动或不可用").into();
             a.wake();
             return;
         };
@@ -157,7 +161,8 @@ unsafe extern "C" fn prepare(source: Ptr, x: f64, y: f64, _: Ptr) -> Ptr {
             provider = gdk_content_provider_new_for_bytes(c"text/uri-list".as_ptr(), bytes);
             g_bytes_unref(bytes);
             let theme = gtk_icon_theme_get_for_display(gtk_widget_get_display(a.area));
-            let icon = if shelf.paths[i].is_dir() {
+            let shelf = &a.tools.shelf;
+            let icon = if shelf.sizes.get(&shelf.paths[i]) == Some(&None) {
                 c"folder"
             } else {
                 c"text-x-generic"
@@ -182,6 +187,39 @@ pub fn install(area: Ptr) {
         gtk_drag_source_set_actions(source, COPY);
         connect(source, c"prepare", prepare as *const (), NIL);
         gtk_widget_add_controller(area, source);
+    }
+}
+
+#[test]
+fn drag_uses_visible_item_and_cross_page_selection_only() {
+    use crate::hub::Theme;
+    let mut tools = Tools::default();
+    tools.shelf.paths = (0..6).map(|i| format!("/sample/{i}").into()).collect();
+    tools.shelf.change(Action::Tile(0));
+    tools.shelf.change(Action::Tile(4));
+    tools.shelf.change(Action::Next);
+    for theme in [Theme::Adaptive, Theme::Mist, Theme::Black] {
+        tools.hub.style.theme = theme;
+        let layout = tools.file_layout();
+        let (x, y, w, h) = layout.bounds(0);
+        let (cx, cy) = (x + w / 2., y + h / 2.);
+        assert_eq!(
+            drag_items(&tools, cx, cy),
+            Some((4, tools.shelf.selected.as_slice()))
+        );
+        let (x, y, w, h) = layout.bounds(1);
+        assert_eq!(
+            drag_items(&tools, x + w / 2., y + h / 2.),
+            Some((5, &tools.shelf.paths[5..]))
+        );
+        let (rx, ry) = layout.remove_center(0);
+        assert!(drag_items(&tools, rx, ry).is_none());
+        tools.shelf.preview = Some(4);
+        assert!(drag_items(&tools, cx, cy).is_none());
+        tools.shelf.preview = None;
+        tools.hub.toggle_more(Panel::Files);
+        assert!(drag_items(&tools, cx, cy).is_none());
+        tools.hub.toggle_more(Panel::Files);
     }
 }
 

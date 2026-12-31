@@ -6,6 +6,7 @@ import GObject from 'gi://GObject';
 import Cairo from 'cairo';
 import {choices, dashboardWidgets, defaults, loadConfig, providers, modules, saveConfig, sizeKeys} from '../extension/config.js';
 import {translator} from '../extension/i18n.js';
+import {previewOptions} from '../extension/appearance.js';
 import {mountCityChoices} from '../extension/cities.js';
 import {mountDisplays, displayLayout} from '../extension/displays.js';
 import {mountSearch} from '../extension/search.js';
@@ -14,6 +15,28 @@ function check(ok, message) {
     if (!ok)
         throw new Error(message);
 }
+
+const previewSettings = {...defaults, language: 'en', followSystem: true, lightTheme: 'mist',
+    compactScale: 0.9, weatherUnit: 'f', dashboardSmart: false, dashboardWeather: 0};
+for (const [index, dual, single] of [
+    [1, 'duet', 'player'], [17, 'duet-files', 'files'], [18, 'duet-dashboard', 'dashboard'],
+    [19, 'compact-duet', 'inline'],
+]) {
+    const dark = previewOptions(index, previewSettings, 'prefer-dark');
+    const light = previewOptions(index, previewSettings, 'default');
+    const off = previewOptions(index, {...previewSettings, duet:false}, 'prefer-dark');
+    check(!dark.fallback && dark.args[0] === dual && dark.args[1] === 'adaptive' &&
+        light.fallback && light.args[0] === single && light.args[1] === 'mist' &&
+        off.fallback && off.args[0] === single, 'preview respects actual theme and dual island switch ' + dual);
+    check([dark, light, off].every(p => p.args[2] === (index === 19 ? '0.9' : '1.25')),
+        'preserve scene scale after fallback ' + dual);
+    if (index === 18)
+        check([dark, light, off].every(p => p.args.slice(11,14).join() === 'f,off,0'),
+            'dashboard preview preserves temperature unit and card preferences');
+}
+check(previewOptions(16, previewSettings, 'default').args[0] === 'files' &&
+    previewOptions(19, {...previewSettings, layout:'stacked'}, 'default').args[0] === 'compact',
+    'separate files scene and stacked compact fallback');
 
 class Widget {
     children = [];
@@ -144,11 +167,13 @@ try {
     check(loadConfig(path).launcherApps==='B.desktop,A.desktop','launcher selection swaps duplicates');
     slots[6].signals.get('clicked')();
     check(loadConfig(path).launcherApps==='', 'restore shell favorites');
-    check(order.length === 13 && order.every((r,i) => r.title === Object.values(modules)[i] && r.max === 13),
+    check(order.length === 13 && order.every((r,i) => r.title === Object.values(modules)[i] &&
+        r.max === 13 && r.value === i+1),
         'all navigation rows including weather and dashboard');
-    order[7].value = 0;
+    const ranks = Object.fromEntries(Object.keys(modules).map((key, i) => [key, order[i]]));
+    ranks.ai.value = 0;
     check(loadConfig(path).aiRank === 0, 'AI navigation visibility saved');
-    order[7].value = 8;
+    ranks.ai.value = defaults.aiRank;
     const groups = page => page.children.filter(group => group.name !== 'ripplebar-search');
     const fold = (page, i) => groups(page)[i].children[0].children;
     const [displayRow, followMode, map, displayStatus, actions] = fold(appearance, 2);
@@ -215,6 +240,8 @@ try {
     window.visible_page = appearance;
     check(search('测试唤出').some(row=>row.title==='测试唤出'), 'display commands are searchable');
     check(search('液态玻璃').some(row=>row.title==='主题'), 'static choices are searchable');
+    check(search('晨雾').some(row=>row.title==='主题') && search('墨影').some(row=>row.title==='主题') &&
+        search('双栖').some(row=>row.title==='双岛并行'), 'search for light and adaptive theme names');
     check(search('天气')[0].subtitle === '功能 → 天气', 'weather group takes precedence over a combo choice');
     check(search('智能首页')[0].subtitle === '功能 → 智能首页', 'dashboard controls before navigation choices');
     search('');
@@ -225,7 +252,7 @@ try {
         'seven dashboard widgets with deterministic order');
     smart.active = false;
     widgets[1].value = 0;
-    order[12].value = 8;
+    ranks.dashboard.value = 8;
     check(!loadConfig(path).dashboardSmart && !loadConfig(path).dashboardFocus &&
         loadConfig(path).dashboardRank === 8, 'independent dashboard and widget placement');
     const weather = window.children[4].children.map(g => g.children[0]).find(row => row.title === '天气');
@@ -253,9 +280,9 @@ try {
     motion.active = false;
     check(threshold.sensitive && loadConfig(path).weatherAir && loadConfig(path).weatherRain &&
         loadConfig(path).weatherRainThreshold === 80 && !loadConfig(path).weatherMotion, 'weather enhancements persist');
-    order[11].value = 0;
+    ranks.weather.value = 0;
     check(!rain.sensitive && !air.sensitive && !motion.sensitive && !threshold.sensitive, 'hidden weather inhibits updates');
-    order[11].value = 12;
+    ranks.weather.value = defaults.weatherRank;
     const idle = fold(appearance, 1).find(row => row.title === '空闲显示');
     const home = fold(controls, 0).find(row => row.title === '默认面板');
     idle.selected = idle.model.indexOf('智能首页');
@@ -309,12 +336,17 @@ try {
     check(fold(appearance,1)[0].model[1] === 'B · Stacked', 'translated choices');
     const theme=fold(appearance,4).find(row=>row.title==='Theme');
     const duet=fold(appearance,1).find(row=>row.title==='Dual islands');
-    check(theme.model.includes('Adaptive')&&theme.model.includes('Vinyl')&&duet.active,'new theme controls');
+    check(theme.model.includes('Adaptive') && theme.model.includes('Vinyl') &&
+        theme.model[6] === 'Morning Mist' && duet.active && duet.subtitle.includes('Ink') &&
+        duet.subtitle.includes('Twin Islands'), 'new theme controls');
     const finish=fold(appearance,4).find(row=>row.title==='Glass finish');
     theme.selected=theme.model.indexOf('Liquid Glass');
     check(finish.visible && loadConfig(path).theme==='liquid','glass controls visible');
     finish.selected=0;
     check(loadConfig(path).liquidTone==='airy','save liquid tone');
+    theme.selected = theme.model.indexOf('Morning Mist');
+    check(!finish.visible && loadConfig(path).theme === 'mist' && loadConfig(path).liquidTone === 'airy',
+        'Morning Mist is independent of liquid glass finishes');
     const spectrum=fold(controls,1).find(row=>row.title==='Live music spectrum');
     check(!spectrum.active,'spectrum requires opt-in');
     spectrum.active=true;
@@ -326,6 +358,15 @@ try {
     check(loadConfig(path).layout === 'stacked' && loadConfig(path).connector === 'HDMI-2', 'retain configuration');
     applied({theme:'adaptive', duet:true, followSystem:true, lightTheme:'vinyl',colorMode:'custom',accentColor:'#aabbee'});
     check(loadConfig(path).followSystem && theme.selected===0 && duet.active && previews>0, 'apply appearance');
+    const light = fold(appearance,4).find(row => row.title === 'Light mode theme');
+    applied({theme:'liquid', duet:true, followSystem:true, lightTheme:'mist', liquidTone:'mist'});
+    check(light.visible && light.selected === 6 && finish.visible && finish.selected === 1 &&
+        loadConfig(path).lightTheme === 'mist' && loadConfig(path).theme === 'liquid',
+        'presets restore a light Morning Mist theme and a dark liquid glass finish');
+    theme.selected = 0;
+    check(!finish.visible && search('morning mist').some(row=>row.title==='Light mode theme'),
+        'light and dark theme controls remain searchable');
+    search('');
     const display = fold(appearance,2)[0];
     const [scope, preset, expanded, compact, notice, inherit, fit] = fold(appearance,3);
     check(scope.selected===2 && preset.selected===1 && expanded.value===125 &&
@@ -429,7 +470,8 @@ try {
     check(!online.active && city.text === '' && unit.selected === 0 && !loadConfig(path).weatherEnabled,
         'restore disables weather requests and clears the city');
     check(!air.active && !rain.active && !threshold.sensitive && motion.active && threshold.value===70 &&
-        !loadConfig(path).weatherCities && smart.active && widgets[1].value===2 && order[12].value===13,
+        !loadConfig(path).weatherCities && smart.active && widgets[1].value===2 &&
+        ranks.dashboard.value===1 && ranks.music.value===2 && ranks.files.value===3 && ranks.weather.value===13,
         'restore removes recent cities and resets weather and dashboard preferences');
     check(preset.selected===1 && expanded.value===125 && compact.value===100 && scope.selected===0 &&
         !Object.keys(loadConfig(path).displayScales).length,'restore default sizes and clear overrides');

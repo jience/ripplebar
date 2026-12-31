@@ -6,13 +6,19 @@ import {selectedCity} from './weather.js';
 export const providers = ['Claude', 'ChatGPT', 'Gemini', 'DeepSeek'];
 export const sizeKeys = ['scale', 'compactScale', 'noticeScale'];
 const scaleGroup = /^Scale ([A-Za-z0-9_.:-]+)$/;
-const themes = {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光', liquid: '液态玻璃'};
+const themes = {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光',
+    liquid: '液态玻璃', mist: '晨雾'};
 export const lookKeys = ['theme', 'lightTheme', 'followSystem', 'colorMode', 'accentColor', 'duet',
     'layout', 'effect', 'opacity', 'radius', 'glow', 'animate', 'motionSpeed', 'lightMotion', 'spinCover',
     'magnet', 'liquidTone', 'liquidBlur', 'spectrumStyle'];
-export const modules = {files: '文件暂存', focus: '专注计时', inbox: '消息中心', music: '音乐播放',
+export const modules = {dashboard: '智能首页', music: '音乐播放', files: '文件暂存', focus: '专注计时', inbox: '消息中心',
     agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输',
-    launcher: '快捷启动器', weather: '天气', dashboard: '智能首页'};
+    launcher: '快捷启动器', weather: '天气'};
+const ranks = names => Object.fromEntries(names.map((name, i) => [name + 'Rank', i + 1]));
+const navigation = ranks(Object.keys(modules));
+const legacyNavigation = ranks(['files', 'focus', 'inbox', 'music', 'agenda', 'monitor', 'clipboard',
+    'ai', 'devices', 'transfers', 'launcher', 'weather', 'dashboard']);
+const hasRanks = keys => keys.some(key => Object.hasOwn(navigation, key));
 export const dashboardWidgets = {
     dashboardWeather: modules.weather, dashboardFocus: modules.focus, dashboardAgenda: modules.agenda,
     dashboardTransfers: modules.transfers, dashboardAi: modules.ai, dashboardFiles: modules.files,
@@ -31,7 +37,7 @@ export const defaults = Object.freeze({
     ...Object.fromEntries(Object.keys(dashboardWidgets).map((name, i) => [name, i + 1])),
     sharePrivacy: true, eventMinutes: 5, progress: false, bluetooth: false, lyrics: false,
     shortcutKey: '<Super><Shift>i', aiHideEmpty: true, aiRemaining: false, noticeSeconds: 10,
-    ...Object.fromEntries(Object.keys(modules).map((name, i) => [name + 'Rank', i + 1])),
+    ...navigation,
     language: 'system', aiLayout: 'rings', aiSummary: false, aiAlerts: false, aiThreshold: 80,
     GeminiTarget: 50,
     DeepSeekLowCny: 0, DeepSeekLowUsd: 0,
@@ -176,6 +182,10 @@ export function loadConfig(path = configPath) {
     if (!file.has_group('Island'))
         return settings;
     const storedKeys = file.get_keys('Island')[0];
+    // Through 1.9 only edited ranks were stored. Preserve the rest of that
+    // order for these profiles, including any gaps left by hidden tools.
+    if (hasRanks(storedKeys))
+        Object.assign(settings, legacyNavigation);
     for (const key of storedKeys) {
         if (!Object.hasOwn(defaults, key) || key === 'displayScales')
             continue;
@@ -201,6 +211,10 @@ export function loadConfig(path = configPath) {
 
 export function saveConfig(changes, path = configPath) {
     const file = read(path);
+    // Record the full order on first edit so it cannot look like a 1.9 profile.
+    if (hasRanks(Object.keys(changes)) &&
+        (!file.has_group('Island') || !hasRanks(file.get_keys('Island')[0])))
+        changes = {...navigation, ...changes};
     for (const [key, value] of Object.entries(changes)) {
         if (!Object.hasOwn(defaults, key))
             continue;

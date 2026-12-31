@@ -2,6 +2,13 @@ use super::*;
 use crate::inbox::{Command, Screen};
 
 impl App {
+    pub(crate) fn toggle_running_focus(&mut self) {
+        if self.tools.hub.focus.started && self.ui.allowed && !self.tools.hub.sharing {
+            self.tools.hub.focus.action(0, usage::now());
+            self.focus_changed();
+            self.wake();
+        }
+    }
     pub(crate) fn switch_source(&mut self, delta: isize) {
         if self.ui.demo.is_some() || !self.ui.allowed || self.ui.dragging() {
             return;
@@ -322,7 +329,14 @@ impl App {
         let i = h.cursor;
         let index = self.tools.shelf.page * 4 + i;
         let count = match p {
-            Panel::Files | Panel::Focus => 4,
+            Panel::Files => self
+                .tools
+                .shelf
+                .paths
+                .len()
+                .saturating_sub(self.tools.shelf.page * 4)
+                .clamp(1, 4),
+            Panel::Focus => 4,
             Panel::Weather => h.action_count(p),
             Panel::Music => h
                 .media
@@ -389,6 +403,11 @@ impl App {
                     Some(index)
                 };
                 self.tools.shelf.show_preview(selected);
+            }
+            0x20 if p == Panel::Dashboard
+                && board.as_ref().is_some_and(|v| v.focus_button(i).is_some()) =>
+            {
+                self.toggle_running_focus()
             }
             0x20 if p == Panel::Music => self.clock_action("toggle"),
             0x6e | 0x70 | 0x6a | 0x6c if p == Panel::Music && !self.ui.dragging() => {

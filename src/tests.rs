@@ -159,7 +159,7 @@ fn settings_apply_to_geometry_idle_and_hover() {
     assert_eq!(t.hit(Panel::Files, 302., 20.), Some(Action::More));
     t.hub.toggle_more(Panel::Files);
     assert_eq!(
-        t.hit(Panel::Files, 140., 103.),
+        t.hit(Panel::Files, 310., 103.),
         Some(Action::Select(Panel::Monitor))
     );
     assert_eq!(t.hit(Panel::Monitor, 420., 21.), Some(Action::Settings));
@@ -230,7 +230,7 @@ fn usage_tabs_details_and_preemption() {
     assert_eq!(t.hit(Panel::Files, 285., 20.), Some(Action::More));
     t.hub.toggle_more(Panel::Files);
     assert_eq!(
-        t.hit(Panel::Files, 100., 126.),
+        t.hit(Panel::Files, 300., 126.),
         Some(Action::Select(Panel::Usage))
     );
     t.hub.more_cursor = None;
@@ -627,8 +627,12 @@ fn scaled_cairo_output_matches_clickable_cards_and_gaps() {
                 let pixel = *pixels.add((py * surface.width + px) as usize);
                 let alpha = pixel >> 24;
                 assert_eq!(alpha, if opaque { 255 } else { 0 });
-                // The outer edges of both cards keep Adaptive's dark base.
-                if opaque {
+                // The focus card has its own lavender surface. It must not
+                // tint the dark main card or fill the transparent gutter.
+                if opaque && x > 404. {
+                    assert!([0, 8, 16].iter().all(|shift| (pixel >> shift) & 255 > 138));
+                    assert!((pixel & 255) > ((pixel >> 8) & 255));
+                } else if opaque {
                     assert!([0, 8, 16].iter().all(|shift| (pixel >> shift) & 255 < 100));
                 }
                 let (x, y) = projection.coords(px as f64 + 0.5, py as f64 + 0.5);

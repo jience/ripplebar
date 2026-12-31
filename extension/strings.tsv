@@ -27,7 +27,7 @@ B · 双行融合	B · Stacked	B · 雙行	B · 2 行	B · 두 줄
 空闲时显示系统摘要	Show system summary when idle	閒置時顯示系統摘要	待機時にシステム概要を表示	대기 시 시스템 요약 표시
 关闭后，空闲时完全隐藏。点击摘要打开系统监控。	Click the summary to open System Monitor. Turn off both summaries to hide the idle island.	點擊摘要開啟系統監控。關閉兩種摘要後閒置時隱藏。	クリックでモニターを開きます。両方の概要をオフにすると待機時は非表示になります。	요약을 클릭해 모니터를 엽니다. 두 요약을 끄면 대기 중 숨겨집니다.
 灵动岛外观	Island appearance	動態島外觀	アイランドの外観	아일랜드 모양
-调整后自动保存，可打开灵动岛面板查看效果。	Changes are saved automatically. Open the panel to preview them.	變更會自動儲存，可開啟面板查看效果。	変更は自動保存されます。パネルで確認できます。	변경 사항은 자동 저장되며 패널에서 확인할 수 있습니다.
+自适应随任务切换布局。晨雾使用浅色半透明卡片。	Adaptive changes layout with your tasks. Morning Mist uses light, translucent cards.	自適應會隨工作切換佈局。晨霧使用淺色半透明卡片。	自動切替ではタスクに合わせて配置が変わります。朝霧では明るい半透明のカードを使います。	자동 전환은 작업에 따라 배치를 바꿉니다. 아침 안개는 밝은 반투명 카드를 사용합니다.
 界面尺寸	Interface size	介面尺寸	表示サイズ	화면 크기
 选择全局默认或单独调整一块屏幕。顶栏时钟保持系统尺寸。	Choose the default size or adjust one display. The top bar clock keeps its system size.	選擇全域預設或單獨調整一部螢幕。頂列時鐘維持系統尺寸。	全体または画面ごとに設定できます。トップバーの時計の大きさは変わりません。	기본 크기를 설정하거나 디스플레이별로 조절하세요. 상단 시계 크기는 유지됩니다.
 尺寸应用于	Apply sizes to	尺寸套用至	サイズの適用先	크기 적용 대상
@@ -338,7 +338,7 @@ GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	G
 自适应	Adaptive	自適應	自動切替	자동 전환
 黑胶	Vinyl	黑膠	レコード	레코드
 双岛并行	Dual islands	雙島並行	デュアル表示	두 개의 아일랜드
-自适应主题下并排显示音乐与专注，通知单独显示。	In Adaptive, show music and focus side by side. Alerts appear separately.	自適應主題下並排顯示音樂與專注，通知獨立顯示。	自動切替では音楽と集中タイマーを並べ、通知は別に表示します。	자동 전환에서 음악과 집중 타이머를 나란히 표시하고 알림은 따로 표시합니다.
+自适应主题下，单任务使用墨影，双任务用双栖并排显示。	Adaptive uses Ink for one task and Twin Islands for two tasks side by side.	自適應主題下，單一工作使用墨影，兩項工作以雙棲並排顯示。	自動切替では、タスクが1つなら墨影、2つならツインで並べて表示します。	자동 전환에서는 작업이 하나면 먹빛으로, 둘이면 듀얼 아일랜드로 나란히 표시합니다.
 专注中	Focusing	專注中	集中中	집중 중
 已暂停	Paused	已暫停	一時停止	일시 정지
 动画速度（%）	Animation speed (%)	動畫速度（%）	アニメ速度（%）	애니메이션 속도 (%)
@@ -525,5 +525,24 @@ GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	G
 远处的灯	Distant lights	遠處的燈	遠くの灯り	멀리 보이는 불빛
 沿着海岸线	Along the coast	沿著海岸線	海岸線に沿って	해안선을 따라
 海风掠过窗台	Sea breeze drifts in	海風吹過窗臺	窓辺を吹き抜ける海風	창가를 스치는 바닷바람
+墨影	Ink	墨影	墨影	먹빛
+晨雾	Morning Mist	晨霧	朝霧	아침 안개
+双栖	Twin Islands	雙棲	ツイン	듀얼 아일랜드
+选择自适应主题并开启双岛并行，即可预览双栖。	Choose Adaptive and enable Dual islands to preview Twin Islands.	選擇自適應主題並開啟雙島並行，即可預覽雙棲。	自動切替を選び、デュアル表示をオンにするとツインをプレビューできます。	자동 전환을 선택하고 두 개의 아일랜드를 켜면 듀얼 아일랜드를 미리 볼 수 있습니다.
+双岛暂存	Dual islands · Files	雙島暫存	デュアル表示・ファイル	두 개의 아일랜드 · 파일
+双岛首页	Dual islands · Dashboard	雙島首頁	デュアル表示・ダッシュボード	두 개의 아일랜드 · 대시보드
+双任务收起	Compact dual islands	雙任務收合	デュアル表示・コンパクト	두 작업 접기
+概览	Overview	概覽	概要	개요
+项目简报	Project brief	專案簡報	プロジェクト概要	프로젝트 개요
+暮色	Dusk	暮色	夕暮れ	황혼
+预算	Budget	預算	予算	예산
+素材包	Assets	素材包	素材集	소재 모음
+已选	Selected	已選	選択中	선택됨
+PDF 文档	PDF document	PDF 文件	PDF 文書	PDF 문서
+电子表格	Spreadsheet	試算表	表計算シート	스프레드시트
+压缩包	Archive	壓縮檔	圧縮ファイル	압축 파일
+文档	Document	文件	文書	문서
+文件夹	Folder	資料夾	フォルダー	폴더
+视频	Video	影片	動画	동영상
 落日航线	Sunset Route	落日航線	夕暮れの航路	노을 항로
 南岸	South Shore	南岸	南の岸辺	남쪽 해안

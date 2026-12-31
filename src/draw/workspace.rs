@@ -146,10 +146,38 @@ impl View<'_> {
             Mode::Expanded | Mode::Compact => self.cover.map_or(AMBER, |a| a.color),
             _ => return,
         };
+        if h.style.theme == Theme::Mist {
+            c.glow(
+                CX - self.shape.w * 0.4,
+                self.shape.h,
+                self.shape.w * 0.69,
+                (0.55, 0.79, 1.),
+                0.27 * self.opacity * self.shape.opacity,
+            );
+            c.glow(
+                CX + self.shape.w * 0.35,
+                16.,
+                self.shape.w * 0.5,
+                WHITE,
+                0.29 * self.opacity * self.shape.opacity,
+            );
+            return;
+        }
         if h.style.theme == Theme::Black {
             return;
         }
-        c.glow(CX - 132., 14., 141., self.accent(color), self.glow * 0.22);
+        c.glow(
+            CX - 132.,
+            14.,
+            141.,
+            self.accent(color),
+            self.glow
+                * if h.style.theme == Theme::Adaptive {
+                    0.085
+                } else {
+                    0.22
+                },
+        );
         if h.style.theme == Theme::Glass {
             c.glow(CX + 93., 0., 244., LILAC, 0.14);
         }
@@ -183,6 +211,10 @@ impl View<'_> {
         }
     }
     pub(super) fn navigation(&self, c: &Canvas, panel: Panel) {
+        if self.mist() || self.tools.hub.style.theme == Theme::Adaptive {
+            self.island_navigation(c, panel);
+            return;
+        }
         let hub = &self.tools.hub;
         let foreground = WHITE;
         let open = hub.more_cursor.is_some();
@@ -244,7 +276,7 @@ impl View<'_> {
         self.settings_button(c);
     }
 
-    fn settings_button(&self, c: &Canvas) {
+    pub(super) fn settings_button(&self, c: &Canvas) {
         let style = &self.tools.hub.style;
         let hot = self.hot == Some(Hit::Tool(Action::Settings))
             && style
@@ -301,6 +333,7 @@ impl View<'_> {
         }
     }
     pub(super) fn actions(&self, c: &Canvas, p: Panel) {
+        let c = &Canvas(c.0, self.mist());
         let h = &self.tools.hub;
         let s = &self.tools.shelf;
         if p == Panel::Files && s.selected.is_empty() {
@@ -317,7 +350,7 @@ impl View<'_> {
                     },
                 );
                 c.pill(CX - 60., 179., 120., 30.);
-                c.color(AQUA, 1.);
+                c.color(self.panel_ink(AQUA).2, 1.);
                 c.centered(tr("撤销"), CX, 193.5, 114., 12., true);
             }
             return;
@@ -409,15 +442,18 @@ impl View<'_> {
                     }
                 }
             }
-            let primary = if p == Panel::Music {
-                self.track.is_some_and(|t| match i {
-                    0 => t.shuffle == Some(true),
-                    1 => matches!(t.repeat.as_str(), "Playlist" | "Track"),
-                    _ => false,
-                })
-            } else {
-                i == 0 && enabled
-            };
+            let primary =
+                if p == Panel::Files && matches!(h.style.theme, Theme::Mist | Theme::Adaptive) {
+                    enabled && i == 2
+                } else if p == Panel::Music {
+                    self.track.is_some_and(|t| match i {
+                        0 => t.shuffle == Some(true),
+                        1 => matches!(t.repeat.as_str(), "Playlist" | "Track"),
+                        _ => false,
+                    })
+                } else {
+                    i == 0 && enabled
+                };
             let foreground = WHITE;
             let accent = if self.shape.layout == Layout::Vinyl {
                 AMBER
@@ -426,7 +462,49 @@ impl View<'_> {
             } else {
                 tint(p)
             };
-            let accent = self.accent(accent);
+            let accent = if p == Panel::Files && h.style.theme == Theme::Adaptive {
+                if matches!(self.shape.layout, Layout::Pair(_)) {
+                    material::LAVENDER
+                } else {
+                    player::JADE
+                }
+            } else {
+                self.accent(accent)
+            };
+            if p == Panel::Files && matches!(h.style.theme, Theme::Adaptive | Theme::Mist) {
+                let raw = Canvas(c.0, false);
+                let bg = if self.mist() {
+                    material::PURPLE
+                } else {
+                    accent
+                };
+                raw.color(
+                    if primary { bg } else { WHITE },
+                    if primary {
+                        if active { 0.85 } else { 1. }
+                    } else if self.mist() {
+                        if active { 1. } else { 0.69 }
+                    } else if active {
+                        0.20
+                    } else {
+                        0.095
+                    },
+                );
+                raw.pill(x + 3., 179., width - 6., 30.);
+                raw.color(
+                    match (self.mist(), primary) {
+                        (true, true) | (false, false) => WHITE,
+                        (false, true) => material::INK,
+                        (true, false) => material::PURPLE,
+                    },
+                    if enabled { 1. } else { 0.42 },
+                );
+                raw.centered(label, center, 193.5, width - 10., 11.5, true);
+                unsafe {
+                    cairo_restore(c.0);
+                }
+                continue;
+            }
             c.color(
                 if primary { accent } else { foreground },
                 if active {
@@ -688,7 +766,7 @@ impl View<'_> {
         let h = &self.tools.hub;
         let is_toast = matches!(self.mode, Mode::Toast(_));
         if p == Panel::Dashboard && !is_toast {
-            self.dashboard_compact(c);
+            self.dashboard_compact(&Canvas(c.0, false));
             return;
         }
         if p == Panel::Weather && !is_toast {

@@ -39,7 +39,7 @@ Right-click the clock on the primary display or press <kbd>Super</kbd> + <kbd>Sh
 
 **Can’t find the island?** RippleBar highlights the entry point on first launch. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> in preferences and search for **Locate island** to see the [display map](docs/assets/daily/en/display-map.png) and test activation. If the shortcut is taken, pick another under **Interaction → Panel and shortcut**. [Preferences and introduction](docs/guide.md#preferences)
 
-Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
+In v1.9.0, Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
 
 | Put your favorite tools first | Launch apps from the clock |
 | :--- | :--- |
@@ -48,14 +48,25 @@ Files, Focus and Inbox come first by default. Open **More** for the other tools,
 
 <sub>Click a screenshot to enlarge it. RippleBar renders the island with sample data, a simulated desktop and a simulated pointer.</sub>
 
+### Preview the 2.0 design
+
+**[Current source build](#try-or-install-from-source) only.** Choose **Adaptive** under **Appearance → Theme and appearance** to switch between Ink and Twin Islands as tasks change. Choose **Morning Mist** for light, translucent cards.
+
+| Ink · Focus timer | Morning Mist · Weather and agenda | Twin Islands · Two tasks side by side |
+| :--- | :--- | :--- |
+| [![Ink dashboard with a large circular focus timer](docs/assets/daily/en/ink-dashboard.png)](docs/assets/daily/en/ink-dashboard.png) | [![Morning Mist dashboard with a weather card and agenda](docs/assets/daily/en/mist-dashboard.png)](docs/assets/daily/en/mist-dashboard.png) | [![Twin Islands with the dashboard and a separate focus timer](docs/assets/daily/en/twin-dashboard.png)](docs/assets/daily/en/twin-dashboard.png) |
+| Pause or resume focus from the dial. | See the temperature and your next meeting together. | Check the next event without covering the countdown. |
+
+The new defaults put **Overview**, **Music** and **Files** first. Saved navigation orders stay in place. The shortcut still opens Files by default. [Try the layouts and adjust the controls](docs/guide.md#try-the-20-design)
+
 ### See what’s happening while you focus
 
-Open **More → Dashboard** or run `island --dashboard`. In this example, your focus timer has 18 minutes left, your download is at 76% and design review starts in 22 minutes. With **Smart ordering** on, the meeting moves to the front 15 minutes before it starts.
+Open **More → Dashboard** in v1.9.0 or run `island --dashboard`. In this example, your focus timer has 18 minutes left, your download is at 76% and design review starts in 22 minutes. With **Smart ordering** on, meetings get priority 15 minutes before they start.
 
 | Glance at your progress | Check your next meeting |
 | :--- | :--- |
 | [![Focus timer, download progress and temperature below the clock](docs/assets/daily/en/dashboard-summary.png)](docs/assets/daily/en/dashboard-summary.png) | [![Dashboard with a focus countdown, transfer progress, weather and the next meeting](docs/assets/daily/en/dashboard.png)](docs/assets/daily/en/dashboard.png) |
-| Choose **Appearance → Idle display → Dashboard**. Stacked mode shows up to three values. Inline mode shows one on each side of the clock. | Hover over the clock to expand the dashboard. Click any card to open its panel. With more than four cards, click **Next group**. |
+| Choose **Appearance → Idle display → Dashboard**. Stacked mode shows up to three values. Inline mode shows one on each side of the clock. | Hover over the clock to expand the dashboard. Click a card to open its panel. Click **Next group** to see more cards. |
 
 Choose and reorder cards under **Features → Dashboard**. Set **Interaction → Panel and shortcut → Default panel** to **Dashboard** to open it with <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>. [Customize the dashboard](docs/guide.md#dashboard)
 
@@ -116,7 +127,7 @@ Drag the seek bar to preview a line or switch which player the island controls. 
 | Find the line you missed | Music player and browser open together? |
 | :--- | :--- |
 | [![Synced local lyrics with a timed phrase highlighted](docs/assets/daily/en/music-lyrics.png)](docs/assets/daily/en/music-lyrics.png) | [![Music sources and volume controls](docs/assets/daily/en/music-sources.png)](docs/assets/daily/en/music-sources.png) |
-| Enable **Show local LRC lyrics** under **Interaction → Playback**. RippleBar highlights timed words in enhanced LRC files and estimates progress between lines in plain LRC files. [Add your own file](docs/guide.md#local-lyrics) | Open **More → Playback** and choose a player. Switching changes which app you control without starting playback. Click the selected player again to return to automatic selection. [Music shortcuts](docs/guide.md#music-controls) |
+| Enable **Show local LRC lyrics** under **Interaction → Playback**. RippleBar highlights timed words in enhanced LRC files and estimates progress between lines in plain LRC files. [Add your own file](docs/guide.md#local-lyrics) | Open **More → Playback** in v1.9.0 or click the album cover in the 2.0 album view. Pick a player without starting playback. Click it again to return to automatic selection. [Music shortcuts](docs/guide.md#music-controls) |
 
 Turn on **Live music spectrum** under **Interaction → Playback**. Choose **Particles** or **Liquid waves** under **Spectrum style** to see the display react to system audio.
 

@@ -14,7 +14,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const TABS: [Panel; 13] = [
+// Keep the previous tie-breaker for saved orders with duplicate ranks.
+pub const RANK_ORDER: [Panel; 13] = [
     Panel::Files,
     Panel::Focus,
     Panel::Inbox,
@@ -28,6 +29,21 @@ pub const TABS: [Panel; 13] = [
     Panel::Launcher,
     Panel::Weather,
     Panel::Dashboard,
+];
+pub const TABS: [Panel; 13] = [
+    Panel::Dashboard,
+    Panel::Music,
+    Panel::Files,
+    Panel::Focus,
+    Panel::Inbox,
+    Panel::Agenda,
+    Panel::Monitor,
+    Panel::Clipboard,
+    Panel::Usage,
+    Panel::Devices,
+    Panel::Transfers,
+    Panel::Launcher,
+    Panel::Weather,
 ];
 impl Panel {
     pub fn tab_label(self) -> &'static str {
@@ -44,7 +60,7 @@ impl Panel {
             Self::Transfers => "传输",
             Self::Launcher => "启动",
             Self::Weather => "天气",
-            Self::Dashboard => "首页",
+            Self::Dashboard => "概览",
         })
     }
     pub fn key(self) -> &'static str {
@@ -265,6 +281,7 @@ impl Feed {
 }
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
+    Mist,
     Black,
     Glass,
     Liquid,
@@ -277,6 +294,7 @@ pub enum Theme {
 impl Theme {
     pub fn parse(name: &str) -> Self {
         match name {
+            "mist" => Self::Mist,
             "black" => Self::Black,
             "glass" => Self::Glass,
             "liquid" => Self::Liquid,

@@ -1,6 +1,5 @@
 //! Adaptive companions keep the same material and foreground as the main view.
 //! The outer transform and clip are shared with the Wayland input region.
-use super::player::JADE;
 use super::*;
 use crate::hub::clock;
 
@@ -33,11 +32,27 @@ impl View<'_> {
                 cairo_translate(cr, self.shape.card_shift(i), 0.);
                 c.round(x, y, w, h, r);
                 cairo_clip(cr);
-                // Paint exactly the same dark base as the single adaptive island.
-                c.color(
-                    (0., 0., 0.),
-                    self.opacity * self.shape.opacity.clamp(0., 1.),
-                );
+                let opacity = self.opacity * self.shape.opacity.clamp(0., 1.);
+                if part == Part::Focus {
+                    c.gradient(
+                        (x, y),
+                        (x + w, y + h),
+                        &[
+                            (0., (0.935, 0.904, 1.), opacity),
+                            (0.55, (0.845, 0.766, 1.), opacity),
+                            (1., (0.758, 0.648, 0.988), opacity),
+                        ],
+                    );
+                } else {
+                    c.gradient(
+                        (x, y),
+                        (x + w, y + h),
+                        &[
+                            (0., (0.050, 0.050, 0.078), opacity),
+                            (1., (0.129, 0.104, 0.183), opacity),
+                        ],
+                    );
+                }
                 cairo_paint_with_alpha(cr, 1.);
                 if matches!(part, Part::Panel | Part::Player | Part::Notice) {
                     cairo_save(cr);
@@ -75,8 +90,10 @@ impl View<'_> {
                             } else {
                                 self.panorama(c, track)
                             }
-                            let (px, py) = self.shape.pin_center();
-                            self.pin_button(c, px, py);
+                            if self.shape.layout.has_spectrum() {
+                                let (px, py) = self.shape.pin_center();
+                                self.pin_button(c, px, py);
+                            }
                         }
                     }
                     Part::Focus => self.timer_card(c, card),
@@ -124,52 +141,57 @@ impl View<'_> {
         } else {
             "专注中"
         };
-        let accent = self.focus_accent();
-        c.glow(x + 12., y + 6., w, accent, self.glow * 0.22);
+        let accent = material::PLUM;
+        c.glow(x + 6., y + h, w, (0.99, 0.77, 0.96), self.glow * 0.60);
         if h < 55. {
-            c.color(WHITE, 0.16);
+            c.color(accent, 0.18);
             c.ring(x + 21., y + 22., 8., 1., 3.);
             c.color(accent, 1.);
             c.ring(x + 21., y + 22., 8., progress, 3.);
-            c.color(WHITE, 1.);
+            c.color(accent, 1.);
             c.centered(&time, x + 64., y + 21., 67., 16., true);
         } else if h < 100. {
             c.color(accent, 1.);
             c.centered(tr(label), mid, y + 22., w - 8., 12., true);
-            c.color(WHITE, 1.);
+            c.color(accent, 1.);
             c.centered(&time, mid, y + 51., w - 10., 25., true);
         } else {
-            let cy = y + h / 2.;
-            let radius = (w * 0.31).min(47.);
             c.color(accent, 1.);
-            c.centered(tr(label), mid, y + h * 0.13, w - 6., 12., true);
-            c.color(WHITE, 0.16);
-            c.ring(mid, cy, radius, 1., 5.4);
-            c.color(accent, 1.);
-            c.ring(mid, cy, radius, progress, 5.4);
-            c.color(WHITE, 1.);
-            c.centered(
-                &time,
-                mid,
-                cy,
-                radius * 1.95,
-                if w > 135. { 23. } else { 16. },
-                true,
-            );
-            c.color(DIM, 1.);
-            c.centered(
-                &format!("{} min", f.total / 60),
-                mid,
-                y + h * 0.87,
-                w - 6.,
-                12.,
-                true,
-            );
+            c.symbol(Panel::Focus, mid, y + h * 0.115);
+            c.centered(tr(label), mid, y + h * 0.24, w - 8., 12., true);
+            let size = if time.len() > 5 { w * 0.169 } else { w * 0.237 };
+            c.centered(&time, mid, y + h * 0.413, w - 8., size, true);
+            let length = w * 0.72;
+            for i in 0..25 {
+                let tall = if i % 6 == 0 { 17. } else { 11. };
+                c.color(
+                    accent,
+                    if (i as f64) < progress * 25. {
+                        0.97
+                    } else {
+                        0.24
+                    },
+                );
+                c.pill(
+                    mid - length / 2. + i as f64 * length / 24. - 1.,
+                    y + h * 0.593 - tall / 2.,
+                    2.,
+                    tall,
+                );
+            }
+            if let Some((px, py, r)) = card.timer_control() {
+                let hot = self.hot == Some(Hit::Tool(crate::tools::Action::ToggleFocus));
+                let r = if hot { r + 1.5 } else { r };
+                c.color(accent, 1.);
+                c.pill(px - r, py - r, 2. * r, 2. * r);
+                c.color(WHITE, 1.);
+                c.transport(Hit::Toggle, px, py, f.running, 0.84);
+            }
         }
     }
     fn music_card(&self, c: &Canvas, card: Card, t: &Track) {
         let Card { x, y, w, h, .. } = card;
-        let accent = self.accent(JADE);
+        let accent = self.accent(material::LAVENDER);
         c.glow(x + 20., y + 12., w, accent, self.glow * 0.22);
         if h < 55. {
             self.art_tile(c, t, x + 7., y + 6., 32.);

@@ -173,6 +173,7 @@ impl Scene {
             time: self.time,
             animate: true,
             drag: None,
+            volume_drag: None,
             glow: 0.60,
             hot: self.hot,
             pulse: self.ui.clock.pulse,
@@ -571,7 +572,7 @@ pub fn film() -> io::Result<()> {
                 continue;
             }
             let cr = cairo_create(surface);
-            paint_frame(&Canvas(cr), n, svg, icon.as_ref());
+            paint_frame(&Canvas(cr, false), n, svg, icon.as_ref());
             cairo_destroy(cr);
             cairo_surface_flush(surface);
             assert_eq!(cairo_surface_status(surface), 0);

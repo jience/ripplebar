@@ -158,6 +158,7 @@ impl View<'_> {
         );
         self.subtitle(c, t, (tx, if visual { 47. } else { 74. }, width), 13., DIM);
         if visual {
+            let c = &Canvas(c.0, false);
             let has_data = self.tools.hub.style.spectrum.is_some();
             let status = if !t.playing {
                 "暂停采集"
@@ -168,7 +169,7 @@ impl View<'_> {
             } else {
                 "等待系统音频"
             };
-            c.color((0.015, 0.022, 0.06), 0.46);
+            c.color((0.015, 0.022, 0.06), if self.mist() { 0.86 } else { 0.46 });
             c.fill_box(ctl.center - 177., 66., 354., 78., 14.);
             if has_data {
                 self.spectrum(c, (ctl.center - 166., 71., 332., 68.));
@@ -182,12 +183,25 @@ impl View<'_> {
         unsafe {
             cairo_restore(c.0);
         }
-        self.timeline(c, t, ctl, accent, WHITE);
+        if self.mist() {
+            self.timeline(&Canvas(c.0, false), t, ctl, material::PURPLE, material::INK);
+        } else {
+            self.timeline(c, t, ctl, accent, WHITE);
+        }
         let (a, b) = self.times(t);
         c.color(WHITE, 0.9);
         c.text(&a, ctl.center - 175., ctl.seek_y, 43., 11., true);
         c.label(&b, (ctl.center + 132., ctl.seek_y, 43.), 11., true, 2);
-        self.player_buttons(c, t, ctl, (WHITE, WHITE, (0.09, 0.08, 0.16)));
+        if self.mist() {
+            self.player_buttons(
+                &Canvas(c.0, false),
+                t,
+                ctl,
+                (material::INK, material::PURPLE, WHITE),
+            );
+        } else {
+            self.player_buttons(c, t, ctl, (WHITE, WHITE, (0.09, 0.08, 0.16)));
+        }
         self.transport_modes(c, t);
     }
 }

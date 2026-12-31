@@ -36,7 +36,8 @@ if (!smart?.active || widgets.length !== 7 || widgets[0].title !== 'Weather' || 
     throw new Error('Missing dashboard controls');
 widgets[0].value = 0;
 smart.active = false;
-if (loadConfig().dashboardWeather !== 0 || loadConfig().dashboardSmart || loadConfig().weatherRank !== 12)
+if (loadConfig().dashboardWeather !== 0 || loadConfig().dashboardSmart || loadConfig().weatherRank !== 13 ||
+    loadConfig().dashboardRank !== 1 || loadConfig().musicRank !== 2 || loadConfig().filesRank !== 3)
     throw new Error('Dashboard visibility changed navigation order');
 const edge = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Open at the top edge');
 const delay = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Hover delay (ms)');
@@ -64,9 +65,19 @@ if (apps.length !== 6 || !apps.every(w => w.enable_search))
     throw new Error('Launcher selectors missing');
 const theme = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Theme');
 const finish = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Glass finish');
-theme.selected = theme.model.get_n_items()-1;
+const scene = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Preview scene');
+if (theme.model.get_string(5) !== 'Liquid Glass' || theme.model.get_string(6) !== 'Morning Mist' ||
+    scene?.model.get_n_items() !== 20 || scene.model.get_string(15) !== 'Music sources' ||
+    scene.model.get_string(16) !== 'Files' || scene.model.get_string(17) !== 'Dual islands · Files' ||
+    scene.model.get_string(18) !== 'Dual islands · Dashboard' || scene.model.get_string(19) !== 'Compact dual islands')
+    throw new Error('Expected the new theme and preview scenes after the existing choices');
+theme.selected = 5;
 if (!finish.visible || loadConfig().theme !== 'liquid')
     throw new Error('Liquid theme controls did not appear');
+theme.selected = 6;
+scene.selected = 17;
+if (finish.visible || loadConfig().theme !== 'mist' || loadConfig().liquidTone !== 'mist')
+    throw new Error('Morning Mist should leave liquid glass settings intact');
 if (!picture || !rows.some(w => w instanceof Adw.ExpanderRow))
     throw new Error('Preview or expandable groups missing');
 const preset = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Expanded preset');
@@ -83,7 +94,8 @@ for (const [key, lang] of [[1, 'zh-CN'], [3, 'zh-TW'], [4, 'ja'], [5, 'ko'], [2,
     language.selected = key;
     const saved = loadConfig();
     if (saved.language !== lang || saved.connector !== 'HDMI-2' || saved.home !== 'last' ||
-        expanded.value !== 160 || saved.displayScales['HDMI-2']?.scale !== 1.6)
+        expanded.value !== 160 || saved.displayScales['HDMI-2']?.scale !== 1.6 ||
+        saved.theme !== 'mist' || theme.selected !== 6 || scene.selected !== 17)
         throw new Error('Language change lost settings');
 }
 if (!(window instanceof Gtk.Window))
@@ -99,6 +111,8 @@ if (!picture.paintable)
     loop.run();
 if (picture.paintable?.get_intrinsic_width() !== 832)
     throw new Error('Preferences did not display the native preview');
+if (!scene.subtitle?.includes('Twin Islands'))
+    throw new Error('Unavailable dual-island previews should explain the single-island fallback');
 GLib.source_remove(guard);
 search.text = 'interaction spectrum';
 search.emit('search-changed');

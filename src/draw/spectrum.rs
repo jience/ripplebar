@@ -264,7 +264,7 @@ mod tests {
         unsafe {
             let surface = cairo_image_surface_create(0, 332, 68);
             let cr = cairo_create(surface);
-            view.spectrum(&Canvas(cr), (0., 0., 332., 68.));
+            view.spectrum(&Canvas(cr, false), (0., 0., 332., 68.));
             cairo_surface_flush(surface);
             let pixels =
                 std::slice::from_raw_parts(cairo_image_surface_get_data(surface), 332 * 68)

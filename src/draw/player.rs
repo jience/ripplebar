@@ -171,10 +171,18 @@ impl View<'_> {
         };
         let (x, y, w) = (bar.x, bar.y, bar.width);
         let hot = self.volume_drag.is_some() || matches!(self.hot, Some(Hit::Volume(_)));
-        let accent = self.accent(JADE);
+        let accent = if self.mist() {
+            material::PURPLE
+        } else {
+            self.accent(JADE)
+        };
         let speaker = x - 19.;
         if !panel {
-            c.color(NIGHT, if hot { 0.72 } else { 0.51 });
+            if self.mist() {
+                Canvas(c.0, false).color(WHITE, if hot { 0.83 } else { 0.44 });
+            } else {
+                c.color(NIGHT, if hot { 0.72 } else { 0.51 });
+            }
             c.pill(x - 36., y - 14., w + 47., 28.);
         }
         c.color(WHITE, 0.9);
@@ -205,7 +213,7 @@ impl View<'_> {
             cairo_restore(c.0);
         }
         let width = w * level.clamp(0., 1.);
-        c.color(WHITE, 0.23);
+        c.color(if self.mist() { material::SLATE } else { WHITE }, 0.23);
         c.pill(x, y - 2., w, 4.);
         c.color(accent, 1.);
         if width > 0. {
@@ -222,7 +230,7 @@ impl View<'_> {
         } else if hot {
             c.color(NIGHT, 0.85);
             c.pill(x + w / 2. - 25., y - 39., 50., 21.);
-            c.color(WHITE, 1.);
+            Canvas(c.0, false).color(WHITE, 1.);
             c.centered(&percent, x + w / 2., y - 28., 47., 11., true);
         }
     }
@@ -502,9 +510,46 @@ impl View<'_> {
     }
 
     fn quiet(&self, c: &Canvas, t: &Track) {
+        if self.tools.hub.compact_timer() {
+            let x = CX - 138.;
+            let raw = Canvas(c.0, false);
+            let accent = if self.mist() { material::PURPLE } else { JADE };
+            self.art_tile(&raw, t, x + 11., 8., 30.);
+            raw.color(if self.mist() { material::INK } else { WHITE }, 1.);
+            self.song_line(&raw, self.title(t), (x + 49., 22., 81.), 13.5, false);
+            raw.color(accent, 1.);
+            raw.waveform(
+                x + 135.,
+                23.,
+                if self.motion_enabled() { self.time } else { 0. },
+                t.playing,
+            );
+            raw.color(WHITE, if self.mist() { 0.72 } else { 0.086 });
+            raw.pill(x + 169., 8., 98., 30.);
+            raw.color(accent, 1.);
+            raw.symbol(Panel::Focus, x + 187., 23.);
+            raw.centered(
+                &clock(self.tools.hub.focus.seconds),
+                x + 229.,
+                23.,
+                62.,
+                14.,
+                true,
+            );
+            return;
+        }
         let x = CX - 110.;
-        let accent = self.accent(JADE);
+        let accent = if self.mist() {
+            material::PURPLE
+        } else {
+            self.accent(JADE)
+        };
         let (a, b) = self.album_palette();
+        if self.mist() {
+            let raw = Canvas(c.0, false);
+            raw.color(WHITE, 0.51);
+            raw.pill(x + 166., 6., 43., 28.);
+        }
         c.glow(x + 28., 20., 88., a, self.glow * 0.44);
         c.glow(x + 200., 28., 74., b, self.glow * 0.30);
         self.art_tile(c, t, x + 13., 6., 28.);
@@ -529,7 +574,7 @@ impl View<'_> {
         if t.length > 0. {
             c.color(WHITE, 0.10);
             c.pill(x + 50., 34., 112., 1.8);
-            c.color(self.accent(JADE), 0.95);
+            c.color(accent, 0.95);
             c.pill(x + 50., 34., 112. * self.fraction(t), 1.8);
         }
     }
@@ -604,7 +649,7 @@ impl View<'_> {
             (x, y),
             (x, y + h),
             &[
-                (0., NIGHT, 0.46),
+                (0., NIGHT, 0.79),
                 (0.19, NIGHT, 0.),
                 (0.53, NIGHT, 0.08),
                 (1., NIGHT, 0.91),
@@ -623,65 +668,35 @@ impl View<'_> {
     pub(super) fn panorama(&self, c: &Canvas, t: &Track) {
         let (x, y, w, _) = self.shape.layout.player_bounds();
         let ctl = PlayerControls::new(self.shape.layout).unwrap();
-        let narrow = w < 350.;
-        let inset = if narrow { 20. } else { 28. };
-        let wave_x = x + w - if narrow { 53. } else { 60. };
-        let (left, cy, width) = self.shape.source_switch().unwrap();
-        let h = &self.tools.hub;
-        if h.source_count > 1 && !h.source_name.is_empty() {
-            let active = self.hot == Some(Hit::Tool(Action::Source(1)));
-            if active {
-                c.color(WHITE, 0.13);
-                c.pill(left - 6., cy - 12., width + 6., 24.);
-            }
-            c.color(self.accent(CREAM), 1.);
-            c.text(&format!("⇄  {}", h.source_name), left, cy, width, 12., true);
-        } else {
-            c.color(CREAM, 0.9);
-            c.text(
-                tr(if t.playing {
-                    "正在播放"
-                } else {
-                    "已暂停"
-                }),
-                left,
-                cy,
-                width,
-                12.,
-                true,
-            );
+        self.player_navigation(c);
+        if self.shape.layout == Layout::Panorama {
+            self.album_player(c, t, ctl);
+            return;
         }
+        let inset = 20.;
+        self.source_name(c, t, CREAM);
         c.color(CREAM, 1.);
         self.song_line(
             c,
             self.title(t),
             (
-                x + inset - 3.,
-                y + if narrow { 50. } else { 62. },
-                216_f64.min(w * 0.60),
+                x + inset,
+                y + 56.,
+                if self.tools.hub.source_count > 1 {
+                    172.
+                } else {
+                    w - 2. * inset
+                },
             ),
-            if narrow { 24. } else { 30. },
-            true,
+            22.,
+            false,
         );
         self.subtitle(
             c,
             t,
-            (
-                x + inset,
-                y + if narrow { 76. } else { 97. },
-                w - 2. * inset,
-            ),
-            if narrow { 13. } else { 16. },
+            (x + inset, y + 80., w - 2. * inset),
+            12.8,
             (0.88, 0.87, 0.91),
-        );
-        c.color(NIGHT, 0.56);
-        c.pill(wave_x, y + if narrow { 10. } else { 12. }, 41., 28.);
-        c.color(CREAM, 1.);
-        c.waveform(
-            wave_x + 9.,
-            y + if narrow { 24. } else { 26. },
-            if self.motion_enabled() { self.time } else { 0. },
-            t.playing,
         );
         self.player_buttons(c, t, ctl, (WHITE, self.accent(CREAM), NIGHT));
         self.transport_modes(c, t);
@@ -691,7 +706,7 @@ impl View<'_> {
         self.timeline(c, t, ctl, self.accent((1., 0.82, 0.58)), WHITE);
         let (start, end) = self.times(t);
         c.color(WHITE, 1.);
-        let pad = if narrow { 16. } else { 24. };
+        let pad = 16.;
         let space = ctl.seek_x - x - pad - 4.;
         c.text(&start, x + pad, ctl.seek_y - 0.5, space, 12., true);
         c.label(

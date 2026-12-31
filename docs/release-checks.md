@@ -29,6 +29,9 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 
 ## Live GNOME session / 真机测试
 
+- [ ] Compare a fresh installation with an older profile that only customized some tab positions. Verify hidden tools, keyboard order and saved looks after restart. 对比新安装与只修改过部分导航顺序的旧配置，重启后确认隐藏项、键盘顺序和已存外观方案。
+- [ ] In Adaptive, start a timer and open Files, Music and Dashboard. Pause via the side button, open Focus from the rest of the card and verify clicks pass through the gap. 在自适应主题下开始专注并切换文件、音乐和概览，检查侧岛按钮暂停、卡片跳转和中间间隙穿透。
+- [ ] Switch from Liquid Glass to Morning Mist and back while a panel is open. Test the file grid and list with four items, a folder, multiple pages and an external drop target. 打开面板时在液态玻璃和晨雾间切换，检查旧模糊层回收。用四个文件、文件夹、多页及跨窗口拖放对比网格和列表。
 - [ ] With two players, choose a paused source, return to automatic selection and quit the chosen app. Switch tracks during a drag. Verify the new track keeps its position and volume. 在两个播放器间切换，选择暂停的来源、恢复自动选择、退出指定播放器。拖动中途切歌，核对新曲目的进度和音量。
 - [ ] Use your own line-timed and word-timed LRC files. Check offset, artist-specific filenames, seeks, pause, screen sharing and reduced motion. 用自己的逐行、逐词 LRC 文件核对偏移、同名歌曲、拖动、暂停、共享及轻量动画。
 - [ ] Compare Particles and Liquid waves in single and paired layouts. Verify changing styles leaves audio capture disabled until explicitly enabled. 检查粒子及液态波浪在单岛与双岛中的效果，确认切换样式不会自动开启采集。
@@ -51,7 +54,7 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 - [ ] In both glass themes, switch windows and workspaces and enter and exit Overview. Check text and buttons stay clear even when the island size is unchanged. 分别在流光玻璃和液态玻璃下切换窗口及工作区，进入再退出概览，确认静止时文字和按钮也不会被模糊层遮住。
 - [ ] Switch between fixed display, pointer and focused window. Test a brief crossing, negative monitor coordinates, mixed scales and unplugging the active display. 验证三种位置策略、短暂跨屏、负坐标、分数缩放和热插拔。
 - [ ] Confirm the magnetic halo never intercepts calendar clicks. Check tone, blur, highlight and pinning while playing, pausing and receiving an alert. 检查磁吸光晕、日历点击、玻璃质感、模糊、高光及播放暂停和通知期间的固定状态。
-- [ ] Test all three spectrum styles on a known output. Check the PipeWire graph on sink change, pause, collapse, lock, sharing and exit. Verify there is no microphone link. 验证三种频谱，在切换输出、暂停、收起、锁屏、共享和退出时检查音频连接，确认没有连接麦克风。
+- [ ] Test all five spectrum styles on a known output. Check the PipeWire graph on sink change, pause, collapse, lock, sharing and exit. Verify there is no microphone link. 验证五种频谱，在切换输出、暂停、收起、锁屏、共享和退出时检查音频连接，确认没有连接麦克风。
 - [ ] Snooze a sample notification, cancel another and check post-lock redaction. Clear local indicators and check that no chat action was invoked. 验证延后、取消和锁屏脱敏，确认清除本地呼吸灯不会触发聊天操作。
 - [ ] Launch an installed application from the island. Reorder six icons, restart the extension and confirm GNOME favorites are unchanged. 检查应用启动、拖动排序和重启后的顺序，确认 GNOME 收藏夹不变。
 

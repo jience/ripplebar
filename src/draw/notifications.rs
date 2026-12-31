@@ -17,7 +17,7 @@ impl View<'_> {
         } else {
             Picture::Message
         };
-        c.picture(self.icon, left, 13., 40., picture);
+        Canvas(c.0, false).picture(self.icon, left, 13., 40., picture);
         c.color(WHITE, 1.);
         c.text(&n.title, left + 53., 21., width - 154., 15., true);
         c.color(WHITE, 0.93);

@@ -81,7 +81,7 @@ impl App {
         h.home = opt("home");
         h.idle = opt("idle");
         h.dashboard.configure(flag("dashboardSmart"), &num);
-        let mut tabs: Vec<_> = hub::TABS
+        let mut tabs: Vec<_> = hub::RANK_ORDER
             .into_iter()
             .filter(|p| num(&format!("{}Rank", p.key()), 1.) > 0.)
             .collect();
@@ -442,6 +442,8 @@ impl App {
         }
     }
     pub(super) fn prepare_desktop(&mut self, at: f64) {
+        self.tools
+            .sync_dashboard_sources(self.ui.track(at).is_some());
         let h = &mut self.tools.hub;
         self.ui.live = None;
         if h.toast.as_ref().is_some_and(|v| v.3 <= at) {

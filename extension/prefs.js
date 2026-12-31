@@ -94,7 +94,7 @@ export default class IslandPreferences extends ExtensionPreferences {
                 window.add_toast(new Adw.Toast({title: t('保存失败，请检查配置文件权限')}));
             }
         };
-        const toggle = (g, key, title, subtitle = '') => {
+        const toggle = (g, key, title, subtitle = '', aliases = []) => {
             const row = new Adw.SwitchRow({active: initial[key]});
             applyRows.set(key, v => { row.active = v; });
             localize(() => {
@@ -103,7 +103,7 @@ export default class IslandPreferences extends ExtensionPreferences {
             });
             row.connect('notify::active', () => commit(key, row.active));
             bindings.push(() => { row.active = defaults[key]; });
-            g.add(row);
+            g.add(row, aliases);
             return row;
         };
         const spin = (g, key, title, min, max, step, factor = 1) => {
@@ -137,7 +137,7 @@ export default class IslandPreferences extends ExtensionPreferences {
             g.add(row);
             return row;
         };
-        const choose = (g, key, title) => {
+        const choose = (g, key, title, aliases = []) => {
             const keys = Object.keys(choices[key]);
             const row = new Adw.ComboRow();
             applyRows.set(key, v => { row.selected = keys.indexOf(v); });
@@ -149,7 +149,7 @@ export default class IslandPreferences extends ExtensionPreferences {
             });
             row.connect('notify::selected', () => commit(key, keys[row.selected]));
             bindings.push(() => { row.selected = keys.indexOf(defaults[key]); });
-            g.add(row, Object.values(choices[key]));
+            g.add(row, [...Object.values(choices[key]), ...aliases]);
             return row;
         };
         const live = group(style, '实时预览', '示例内容，按所选屏幕的配置等比显示。');
@@ -159,7 +159,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         choose(fusion, 'layout', '收起布局');
         toggle(fusion, 'clockHover', '悬停时间唤出', '有音乐时展开播放器，空闲时打开系统监控。左键仍打开日历。');
         choose(fusion, 'effect', '唤出动效');
-        toggle(fusion, 'duet', '双岛并行', '自适应主题下并排显示音乐与专注，通知单独显示。');
+        toggle(fusion, 'duet', '双岛并行', '自适应主题下，单任务使用墨影，双任务用双栖并排显示。', ['双栖']);
         choose(fusion, 'idle', '空闲显示');
         const placement = fold(style, '显示位置', '边框表示所选屏幕，顶部短线表示灵动岛位置。点击屏幕可固定位置。');
         const monitors = Gdk.Display.get_default().get_monitors();
@@ -297,10 +297,10 @@ export default class IslandPreferences extends ExtensionPreferences {
 
         preview = mountPreview(live, window, () => ({...initial, ...profile()}), key => t(key));
         localize(preview.localize);
-        const visual = fold(style, '主题与外观', '调整后自动保存，可打开灵动岛面板查看效果。', true);
-        const base = choose(visual, 'theme', '主题');
+        const visual = fold(style, '主题与外观', '自适应随任务切换布局。晨雾使用浅色半透明卡片。', true);
+        const base = choose(visual, 'theme', '主题', ['墨影', '双栖']);
         const follow = toggle(visual, 'followSystem', '跟随系统明暗模式');
-        const light = choose(visual, 'lightTheme', '浅色模式主题');
+        const light = choose(visual, 'lightTheme', '浅色模式主题', ['墨影', '双栖']);
         const tone = choose(visual, 'liquidTone', '玻璃质感');
         const blur = spin(visual, 'liquidBlur', '玻璃模糊半径（像素）', 0, 48, 1);
         const mode = choose(visual, 'colorMode', '强调色来源');

@@ -1,9 +1,12 @@
-use crate::hub::Hub;
+use crate::hub::{Hub, Theme};
 use crate::i18n::tr;
 use crate::model::CX;
 use crate::monitor::Monitor;
 use crate::usage::OverviewItem;
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
+
+#[cfg(test)]
+mod files_tests;
 
 pub const PAGE: usize = 4;
 const CAP: usize = 40;
@@ -52,6 +55,8 @@ pub enum Action {
     Hold,
     Shuffle,
     Repeat,
+    ToggleFocus,
+    ShowPlayer,
     Source(isize),
     Later(u32, u8),
     Inbox(crate::inbox::Command),
@@ -59,6 +64,8 @@ pub enum Action {
 #[derive(Default)]
 pub struct Shelf {
     pub paths: Vec<PathBuf>,
+    // Metadata captured during admission. A directory has no single file size.
+    pub sizes: BTreeMap<PathBuf, Option<u64>>,
     pub page: usize,
     pub feedback: String,
     pub dragging: bool,
@@ -67,6 +74,69 @@ pub struct Shelf {
     pub undo: Vec<PathBuf>,
     pub preview: Option<usize>,
     pub preview_lines: Vec<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FileLayout {
+    Classic,
+    Grid,
+    List,
+}
+
+impl FileLayout {
+    // Drawing, hit testing and the drag source all use logical panel coordinates.
+    pub fn bounds(self, slot: usize) -> (f64, f64, f64, f64) {
+        let i = slot as f64;
+        match self {
+            Self::Classic => (CX - 167. + i * 86., 54., 76., 77.),
+            Self::Grid => (82. + i * 89., 47., 81., 97.),
+            Self::List => (82., 46. + i * 26., 348., 24.),
+        }
+    }
+
+    pub fn remove_center(self, slot: usize) -> (f64, f64) {
+        let (x, y, w, _) = self.bounds(slot);
+        // Keep the grid check at the top right a selection target.
+        (
+            if self == Self::Grid {
+                x + 11.5
+            } else {
+                x + w - 11.5
+            },
+            y + 12.,
+        )
+    }
+
+    pub fn footer(self) -> f64 {
+        if self == Self::Classic { 151. } else { 161. }
+    }
+
+    pub fn clear_center(self, shelf: &Shelf) -> f64 {
+        if self != Self::Classic && shelf.pages() > 1 {
+            277.
+        } else {
+            shelf.clear_center()
+        }
+    }
+
+    fn item(self, shelf: &Shelf, x: f64, y: f64) -> Option<Action> {
+        for slot in 0..PAGE {
+            let (left, top, w, h) = self.bounds(slot);
+            if (left..left + w).contains(&x) && (top..top + h).contains(&y) {
+                let index = shelf.page * PAGE + slot;
+                shelf.paths.get(index)?;
+                let (cx, cy) = self.remove_center(slot);
+                return Some(
+                    if (x - cx).abs() <= 11.5 && (cy - 12. ..cy + 12.).contains(&y) {
+                        Action::Remove(index)
+                    } else {
+                        Action::Tile(index)
+                    },
+                );
+            }
+        }
+        None
+    }
 }
 
 impl Shelf {
@@ -111,18 +181,30 @@ impl Shelf {
     pub fn pages(&self) -> usize {
         self.paths.len().div_ceil(PAGE).max(1)
     }
+    pub fn total_bytes(&self) -> Option<u64> {
+        let paths = if self.selected.is_empty() {
+            &self.paths
+        } else {
+            &self.selected
+        };
+        paths.iter().try_fold(0u64, |sum, path| {
+            sum.checked_add(self.sizes.get(path).copied().flatten()?)
+        })
+    }
     pub fn add(&mut self, paths: Vec<PathBuf>) -> bool {
         let before = self.paths.len();
         let mut ignored = 0;
         for path in paths {
-            if self.paths.len() >= CAP
-                || !path.is_absolute()
-                || self.paths.contains(&path)
-                || !path.metadata().is_ok_and(|m| m.is_file() || m.is_dir())
-            {
+            if self.paths.len() >= CAP || !path.is_absolute() || self.paths.contains(&path) {
                 ignored += 1;
                 continue;
             }
+            let Some(meta) = path.metadata().ok().filter(|m| m.is_file() || m.is_dir()) else {
+                ignored += 1;
+                continue;
+            };
+            self.sizes
+                .insert(path.clone(), meta.is_file().then_some(meta.len()));
             self.paths.push(path);
         }
         let added = self.paths.len() - before;
@@ -157,7 +239,7 @@ impl Shelf {
                     .collect();
                 self.paths.retain(|p| self.pinned.contains(p));
             }
-            Action::Undo => {
+            Action::Undo if !self.undo.is_empty() => {
                 let paths = std::mem::take(&mut self.undo);
                 self.add(paths);
             }
@@ -192,22 +274,9 @@ impl Shelf {
         }
         self.page = self.page.min(self.pages() - 1);
         self.selected.retain(|p| self.paths.contains(p));
-    }
-    pub fn tile(&self, x: f64, y: f64) -> Option<usize> {
-        if !(54. ..131.).contains(&y) || x < CX - 167. {
-            return None;
+        if self.sizes.len() != self.paths.len() {
+            self.sizes.retain(|path, _| self.paths.contains(path));
         }
-        let dx = x - (CX - 167.);
-        let col = (dx / 86.) as usize;
-        if col >= PAGE || dx % 86. >= 76. {
-            return None;
-        }
-        let index = self.page * PAGE + col;
-        (index < self.paths.len()).then_some(index)
-    }
-    pub fn remove_hit(&self, x: f64, y: f64) -> Option<usize> {
-        self.tile(x, y)
-            .filter(|_| (x - (CX - 167.)) % 86. >= 53. && y < 78.)
     }
 }
 
@@ -228,9 +297,23 @@ impl OverviewItem {
     }
 }
 impl Tools {
+    pub(crate) fn file_layout(&self) -> FileLayout {
+        match self.hub.style.theme {
+            Theme::Adaptive => FileLayout::Grid,
+            Theme::Mist => FileLayout::List,
+            _ => FileLayout::Classic,
+        }
+    }
+
     pub fn normalize_panel(&mut self, p: Panel) {
         let count = match p {
             Panel::Inbox => return self.hub.normalize_inbox(),
+            Panel::Files => self
+                .shelf
+                .paths
+                .len()
+                .saturating_sub(self.shelf.page * PAGE)
+                .clamp(1, PAGE),
             Panel::Music => {
                 self.hub.page(p, 0);
                 self.hub
@@ -310,24 +393,26 @@ impl Tools {
         if self.shelf.preview.is_some() {
             return Some(Action::Button(9));
         }
-        if let Some(i) = self.shelf.remove_hit(x, y) {
-            return Some(Action::Remove(i));
-        }
-        if let Some(i) = self.shelf.tile(x, y) {
-            return Some(Action::Tile(i));
+        let layout = self.file_layout();
+        if let Some(action) = layout.item(&self.shelf, x, y) {
+            return Some(action);
         }
         if (174. ..214.).contains(&y) && (82. ..430.).contains(&x) {
             if self.shelf.selected.is_empty() {
                 return (!self.shelf.undo.is_empty() && (CX - 60. ..CX + 60.).contains(&x))
                     .then_some(Action::Undo);
             }
-            return Some(
-                [Action::Pin, Action::Preview, Action::CopyPath, Action::Undo]
-                    [((x - 82.) / 87.) as usize],
-            );
+            let action = [Action::Pin, Action::Preview, Action::CopyPath, Action::Undo]
+                [((x - 82.) / 87.) as usize];
+            return (action != Action::Undo || !self.shelf.undo.is_empty()).then_some(action);
         }
-        if (137. ..168.).contains(&y) {
-            if (x - self.shelf.clear_center()).abs() < 31. && !self.shelf.paths.is_empty() {
+        let footer = if layout == FileLayout::Classic {
+            137. ..168.
+        } else {
+            148. ..174.
+        };
+        if footer.contains(&y) {
+            if (x - layout.clear_center(&self.shelf)).abs() < 31. && !self.shelf.paths.is_empty() {
                 return Some(Action::Clear);
             }
             if (CX + 64. ..CX + 94.).contains(&x) && self.shelf.page > 0 {
@@ -364,9 +449,10 @@ mod tests {
         assert_eq!(s.paths.len(), 1);
         s.add(paths.clone());
         assert_eq!((s.pages(), s.page, s.paths.len()), (10, 9, 40));
-        assert_eq!(s.tile(CX - 135., 90.), Some(36));
-        assert_eq!(s.remove_hit(CX - 102., 65.), Some(36));
-        assert_eq!(s.tile(CX - 88., 90.), None);
+        let layout = FileLayout::Classic;
+        assert_eq!(layout.item(&s, CX - 135., 90.), Some(Action::Tile(36)));
+        assert_eq!(layout.item(&s, CX - 102., 65.), Some(Action::Remove(36)));
+        assert_eq!(layout.item(&s, CX - 88., 90.), None);
         s.change(Action::Remove(36));
         s.change(Action::Clear);
         assert!(s.paths.is_empty() && s.page == 0);

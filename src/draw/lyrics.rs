@@ -143,7 +143,7 @@ mod tests {
             let surface = cairo_image_surface_create(0, 128, 40);
             let cr = cairo_create(surface);
             view.lyric_line(
-                &Canvas(cr),
+                &Canvas(cr, false),
                 &track,
                 (16., 10., 96., 20.),
                 13.,

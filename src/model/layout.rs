@@ -126,6 +126,13 @@ pub struct Card {
     pub r: f64,
 }
 impl Card {
+    pub fn timer_control(self) -> Option<(f64, f64, f64)> {
+        (self.part == Part::Focus && self.h > 100.).then_some((
+            self.x + self.w / 2.,
+            self.y + self.h * 0.80,
+            (self.w * 0.18).min(21.),
+        ))
+    }
     fn new(part: Part, x: f64, y: f64, w: f64, h: f64, radius: f64) -> Self {
         Self {
             part,
@@ -209,6 +216,21 @@ impl Pair {
 }
 
 impl Hub {
+    pub fn compact_timer(&self) -> bool {
+        !self.sharing
+            && self.focus.started
+            && self.tabs.contains(&Panel::Focus)
+            && (self.style.theme == Theme::Mist
+                || self.style.theme == Theme::Adaptive && !self.style.duet)
+    }
+    pub fn presented_shape(&self, mode: Mode, layout: Layout) -> Shape {
+        let mut s = Shape::presented(mode, layout);
+        if mode == Mode::Compact && self.compact_timer() {
+            (s.w, s.h) = (276., 46.);
+        }
+        s
+    }
+
     pub fn layout(&self, mode: Mode, music: bool) -> Layout {
         let duet = self.style.theme == Theme::Adaptive && self.style.duet && !self.sharing;
         if mode == Mode::Expanded && self.style.spectrum_enabled && !self.sharing {
@@ -219,6 +241,7 @@ impl Hub {
             };
         }
         match self.style.theme {
+            Theme::Mist if mode == Mode::Expanded => return Layout::Panorama,
             Theme::Vinyl => return Layout::Vinyl,
             Theme::Liquid if mode == Mode::Expanded => return Layout::Liquid,
             Theme::Adaptive => (),
@@ -232,8 +255,8 @@ impl Hub {
         if !duet {
             return solo;
         }
-        // The dashboard controls its own timer visibility, even when hidden by the user.
-        let focus = self.focus.started && mode != Mode::Panel(Panel::Dashboard);
+        let focus = self.focus.started
+            && (mode != Mode::Panel(Panel::Dashboard) || self.dashboard_companion());
         match mode {
             Mode::Compact if focus && music => Layout::Pair(Pair::Mini),
             Mode::Expanded if focus && music => Layout::Pair(Pair::Player),
@@ -348,6 +371,12 @@ impl Shape {
         }
     }
     pub fn panel_header_contains(self, x: f64, y: f64) -> bool {
+        if let Some((left, top, scale)) = self.player_header() {
+            let (lx, ly) = self.logical(x, y);
+            return self.contains(x, y)
+                && (60. ..452.).contains(&((lx - left) / scale))
+                && (0. ..PANEL_HEADER_Y.end).contains(&((ly - top) / scale));
+        }
         self.contains(x, y)
             && self
                 .panel_coords(x, y)
@@ -395,11 +424,18 @@ impl VolumeBar {
             return None;
         }
         let (x, _, w, _) = layout.player_bounds();
-        let ctl = PlayerControls::new(layout)?;
-        Some(Self {
-            x: x + w - if narrow { 90. } else { 130. },
-            y: ctl.y,
-            width: if narrow { 66. } else { 96. },
+        Some(if narrow {
+            Self {
+                x: x + w - 90.,
+                y: PlayerControls::new(layout)?.y,
+                width: 66.,
+            }
+        } else {
+            Self {
+                x: x + 57.,
+                y: 189.,
+                width: 104.,
+            }
         })
     }
     fn fraction(self, x: f64) -> f64 {
@@ -439,15 +475,24 @@ impl PlayerControls {
             }
             Layout::Panorama | Layout::Pair(Pair::Player) => {
                 let (x, y, w, h) = layout.player_bounds();
-                let narrow = w < 350.;
-                let inset = if narrow { 58. } else { 72. };
-                Self {
-                    center: x + if narrow { 77. } else { 91. },
-                    gap: if narrow { 44. } else { 52. },
-                    y: y + h - if narrow { 62. } else { 68. },
-                    seek_x: x + inset,
-                    seek_y: y + h - if narrow { 22. } else { 25.5 },
-                    seek_w: w - 2. * inset,
+                if w < 350. {
+                    Self {
+                        center: x + 77.,
+                        gap: 44.,
+                        y: y + h - 62.,
+                        seek_x: x + 58.,
+                        seek_y: y + h - 22.,
+                        seek_w: w - 116.,
+                    }
+                } else {
+                    Self {
+                        center: x + 300.,
+                        gap: 48.,
+                        y: y + 177.,
+                        seek_x: x + 188.,
+                        seek_y: y + 124.,
+                        seek_w: 224.,
+                    }
                 }
             }
             Layout::Vinyl => Self {
@@ -487,6 +532,16 @@ impl PlayerControls {
     }
 }
 impl Shape {
+    // The compact player card and the full-width island share the tool
+    // header's local coordinates. Use the same transform for paint and input.
+    pub fn player_header(self) -> Option<(f64, f64, f64)> {
+        if !matches!(self.layout, Layout::Panorama | Layout::Pair(Pair::Player)) {
+            return None;
+        }
+        let (x, y, w, _) = self.layout.player_bounds();
+        let scale = w / 392.;
+        Some((x - 60. * scale, y, scale))
+    }
     pub fn volume_fraction(self, mode: Mode, x: f64) -> Option<f64> {
         let (x, _) = self.logical(x, 0.);
         match mode {
@@ -508,17 +563,13 @@ impl Shape {
             return None;
         }
         let (x, y, w, _) = self.layout.player_bounds();
-        Some(if w < 350. {
-            (x + 20., y + 22., 147.)
-        } else {
-            (x + 28., y + 25., 218.)
-        })
+        Some((x + w - 94., y + if w < 350. { 56. } else { 67. }, 71.))
     }
     pub fn transport_options(self) -> Option<(f64, f64, f64)> {
         match self.layout {
             Layout::Panorama => {
                 let (x, _, _, _) = self.layout.player_bounds();
-                Some((x + 204., x + 246., PlayerControls::new(self.layout)?.y))
+                Some((x + 207., x + 393., PlayerControls::new(self.layout)?.y))
             }
             Layout::Standard => Some((CX - 142., CX + 142., super::BUTTON_Y)),
             Layout::Liquid | Layout::Spectrum | Layout::Pair(Pair::Spectrum) => {
@@ -566,12 +617,10 @@ impl Shape {
         Some(Hit::Open(n.serial))
     }
     pub fn pin_center(self) -> (f64, f64) {
+        if let Some((x, y, scale)) = self.player_header() {
+            return (x + PANEL_PIN_X * scale, y + 22. * scale);
+        }
         match self.layout {
-            Layout::Panorama => (CX + 127., 26.),
-            Layout::Pair(Pair::Player) => {
-                let (x, y, w, _) = self.layout.player_bounds();
-                (x + w - 78., y + 24.)
-            }
             Layout::Vinyl => (CX + 108., 25.),
             Layout::Liquid | Layout::Spectrum | Layout::Pair(Pair::Spectrum) => {
                 let (x, y, w, _) = self.layout.player_bounds();
@@ -613,9 +662,14 @@ impl Shape {
                 }
                 return p.hit(t, x, y);
             }
-            if y < 86. && x > CX + 108.
-                || self.layout == Layout::Pair(Pair::Player) && x > 262. && y < 95.
-            {
+            if self.layout == Layout::Panorama {
+                let (left, _, _, _) = self.layout.player_bounds();
+                if (left + 18. ..left + 175.).contains(&x) && (47. ..174.).contains(&y)
+                    || (x - (CX + 176.)).abs() <= 20. && (y - 66.).abs() <= 14.
+                {
+                    return Some(Hit::Tool(Action::Select(Panel::Music)));
+                }
+            } else if self.layout == Layout::Vinyl && y < 86. && x > CX + 108. {
                 return Some(Hit::Tool(Action::Select(Panel::Music)));
             }
             return p.hit(t, x, y);
@@ -640,6 +694,9 @@ impl super::Ui {
         // A temporary clock-hover panel is visible without being stored in self.panel.
         self.panel.is_some()
             || self.edge_panel_at(mode, x, y)
+            || mode == Mode::Expanded
+                && self.motion.shape.player_header().is_some()
+                && self.motion.shape.panel_header_contains(x, y)
             || matches!(mode, Mode::Panel(_)) && self.motion.shape.panel_header_contains(x, y)
     }
 
@@ -661,10 +718,20 @@ impl super::Ui {
             return None;
         }
         let shape = self.motion.shape;
+        if mode == Mode::Compact && tools.hub.compact_timer() && x > CX + 31. {
+            return Some(Hit::Tool(Action::Select(Panel::Focus)));
+        }
         if let Some(c) = shape.card_at(x, y) {
             let (lx, ly) = shape.logical(x, y);
             match c.part {
-                Part::Focus => return Some(Hit::Companion(Side::Focus)),
+                Part::Focus => {
+                    if c.timer_control()
+                        .is_some_and(|(cx, cy, r)| (lx - cx).hypot(ly - cy) <= r + 3.)
+                    {
+                        return Some(Hit::Tool(Action::ToggleFocus));
+                    }
+                    return Some(Hit::Companion(Side::Focus));
+                }
                 Part::Music => {
                     let t = self.track(now)?;
                     if c.h > 100. && (ly - (c.y + c.h - 28.)).abs() < 18. {
@@ -720,7 +787,15 @@ impl super::Ui {
             {
                 return Some(Hit::Tool(Action::Button(1)));
             }
-            return tools.hit(panel, tx, ty).map(Hit::Tool);
+            let action = tools.hit(panel, tx, ty)?;
+            if action == Action::Select(Panel::Music)
+                && PANEL_HEADER_Y.contains(&ty)
+                && self.track(now).is_some()
+                && matches!(tools.hub.style.theme, Theme::Adaptive | Theme::Mist)
+            {
+                return Some(Hit::Tool(Action::ShowPlayer));
+            }
+            return Some(Hit::Tool(action));
         }
         if mode == Mode::Summary {
             return Some(Hit::Tool(Action::Select(Panel::Monitor)));
@@ -735,9 +810,18 @@ impl super::Ui {
             return Some(Hit::Tool(Action::Select(p)));
         }
         if mode == Mode::Expanded {
-            if tools.hub.source_count > 1 {
+            let (lx, ly) = shape.logical(x, y);
+            if let Some((left, top, scale)) = shape.player_header() {
+                let (tx, ty) = ((lx - left) / scale, (ly - top) / scale);
+                if PANEL_HEADER_Y.contains(&ty) {
+                    if (tx - PANEL_PIN_X).abs() <= 14. {
+                        return Some(Hit::Tool(Action::Hold));
+                    }
+                    return tools.hit(Panel::Music, tx, ty).map(Hit::Tool);
+                }
+            }
+            if tools.hub.source_count > 1 && !tools.hub.source_name.is_empty() {
                 if let Some((left, cy, width)) = shape.source_switch() {
-                    let (lx, ly) = shape.logical(x, y);
                     if (left - 6. ..left + width).contains(&lx) && (ly - cy).abs() <= 12. {
                         return Some(Hit::Tool(Action::Source(1)));
                     }

@@ -122,19 +122,19 @@ fn open_menu_captures_input_and_single_pages_hide_paging_controls() {
     t.hub.toggle_more(Panel::Files);
     assert_eq!(
         t.hit(Panel::Files, 108., 93.),
-        Some(Action::Select(Panel::Monitor))
+        Some(Action::Select(Panel::Agenda))
     );
     assert_eq!(
         t.hit(Panel::Files, 360., 158.),
-        Some(Action::Select(Panel::Launcher))
+        Some(Action::Select(Panel::Transfers))
     );
     assert_eq!(
         t.hit(Panel::Files, 112., 193.),
-        Some(Action::Select(Panel::Weather))
+        Some(Action::Select(Panel::Launcher))
     );
     assert_eq!(
         t.hit(Panel::Files, 360., 193.),
-        Some(Action::Select(Panel::Dashboard))
+        Some(Action::Select(Panel::Weather))
     );
     assert_eq!(t.hit(Panel::Files, 256., 193.), None);
     assert_eq!(t.hit(Panel::Files, 310., 20.), Some(Action::More));

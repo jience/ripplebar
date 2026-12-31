@@ -21,6 +21,129 @@ fn click(ui: &Ui, t: &Tools, m: Mode, x: f64, y: f64) -> Option<Hit> {
 }
 
 #[test]
+fn both_album_sizes_map_the_real_header_and_transport_controls() {
+    for (theme, timer) in [
+        (Theme::Adaptive, false),
+        (Theme::Adaptive, true),
+        (Theme::Mist, false),
+        (Theme::Mist, true),
+    ] {
+        let mut tools = Tools::default();
+        tools.hub.style.theme = theme;
+        tools.hub.focus.started = timer;
+        let mut ui = player();
+        ui.clock_hover(true, 0., 0., false);
+        for scale in [MIN_SCALE, 1.25, MAX_SCALE] {
+            ui.prefs.scale = scale;
+            ui.prefs.available = Surface {
+                width: 550,
+                height: 255,
+            };
+            let mode = set(&mut ui, &tools, 1.);
+            let shape = ui.motion.shape;
+            let pr = ui.prefs.surface().project(shape);
+            let (origin, top, k) = shape.player_header().unwrap();
+            assert!(ui.right_click_closes_panel(mode, origin + 248. * k, top + 22. * k));
+            assert!(!ui.right_click_closes_panel(mode, origin + 248. * k, top + 96. * k));
+            let target = |x, y| {
+                let (x, y) = pr.coords(pr.x(x), y * pr.scale);
+                click(&ui, &tools, mode, x, y)
+            };
+            for (tx, expected) in [
+                (112., Action::Select(Panel::Dashboard)),
+                (180., Action::Select(Panel::Music)),
+                (248., Action::Select(Panel::Files)),
+                (325., Action::More),
+                (388., Action::Hold),
+                (420., Action::Settings),
+            ] {
+                assert_eq!(
+                    target(origin + tx * k, top + 22. * k),
+                    Some(Hit::Tool(expected))
+                );
+            }
+            let control = PlayerControls::new(shape.layout).unwrap();
+            assert_eq!(target(control.center, control.y), Some(Hit::Toggle));
+            let bar = VolumeBar::player(shape.layout).unwrap();
+            assert!(
+                matches!(target(bar.x+bar.width/2.,bar.y),Some(Hit::Volume(v)) if (v-0.5).abs()<1e-9)
+            );
+            if shape.layout == Layout::Panorama {
+                assert_eq!(
+                    target(130., 95.),
+                    Some(Hit::Tool(Action::Select(Panel::Music)))
+                );
+            }
+            if timer && theme == Theme::Adaptive {
+                let card = Pair::Player.cards(shape.radius)[1].unwrap();
+                let (x, y, _) = card.timer_control().unwrap();
+                assert_eq!(target(x, y), Some(Hit::Tool(Action::ToggleFocus)));
+                assert_eq!(
+                    target(x, card.y + card.h * 0.4),
+                    Some(Hit::Companion(Side::Focus))
+                );
+                assert_eq!(target(card.x - 5., y), None);
+            }
+        }
+    }
+}
+
+#[test]
+fn new_music_tab_switches_only_when_a_player_is_available() {
+    let mut tools = Tools::default();
+    let mut ui = player();
+    ui.panel = Some(Panel::Files);
+    for (theme, duet) in [
+        (Theme::Adaptive, true),
+        (Theme::Adaptive, false),
+        (Theme::Mist, false),
+    ] {
+        tools.hub.style.theme = theme;
+        tools.hub.style.duet = duet;
+        let mode = set(&mut ui, &tools, 1.);
+        let (dx, dy) = if duet { (-60., 8.) } else { (0., 0.) };
+        assert_eq!(
+            click(&ui, &tools, mode, 180. + dx, 22. + dy),
+            Some(Hit::Tool(Action::ShowPlayer))
+        );
+    }
+    ui.preview(false, 1.);
+    let mode = set(&mut ui, &tools, 2.);
+    assert_eq!(
+        click(&ui, &tools, mode, 180., 22.),
+        Some(Hit::Tool(Action::Select(Panel::Music)))
+    );
+}
+
+#[test]
+fn compact_timer_stays_in_one_island_and_respects_sharing_and_inline_mode() {
+    let mut ui = player();
+    let mut tools = Tools::default();
+    tools.hub.focus.action(0, 100);
+    tools.hub.style.duet = false;
+    ui.prefs.inline = false;
+    for theme in [Theme::Mist, Theme::Adaptive] {
+        tools.hub.style.theme = theme;
+        let mode = set(&mut ui, &tools, 1.);
+        assert_eq!(mode, Mode::Compact);
+        assert_eq!(ui.motion.shape.w, 276.);
+        assert_eq!(
+            click(&ui, &tools, mode, CX + 75., 23.),
+            Some(Hit::Tool(Action::Select(Panel::Focus)))
+        );
+        tools.hub.sharing = true;
+        set(&mut ui, &tools, 1.2);
+        assert_eq!(ui.motion.shape.w, 220.);
+        assert_eq!(click(&ui, &tools, mode, CX + 75., 23.), None);
+        tools.hub.sharing = false;
+        ui.prefs.inline = true;
+        set(&mut ui, &tools, 1.4);
+        assert_eq!(ui.motion.shape.h, 0.);
+        ui.prefs.inline = false;
+    }
+}
+
+#[test]
 fn quiet_clock_expands_and_returns_to_native_clock() {
     let mut ui = player();
     let t = Tools::default();
@@ -61,7 +184,7 @@ fn idle_edge_uses_home_and_hands_off_to_gtk_without_keyboard_focus() {
         Some(Hit::Tool(Action::Hold))
     );
     assert_eq!(
-        click(&ui, &t, mode, 112., 22.),
+        click(&ui, &t, mode, 248., 22.),
         Some(Hit::Tool(Action::Select(Panel::Files)))
     );
     ui.clock_hover(false, 0., 1.1, false);
@@ -404,7 +527,10 @@ fn volume_drag_and_source_selection_follow_the_adaptive_card() {
             Some(Hit::Tool(Action::Source(1)))
         );
         tools.hub.source_count = 1;
-        assert_eq!(click(&ui, &tools, mode, x + w / 2., y), None);
+        assert_eq!(
+            click(&ui, &tools, mode, x + w / 2., y),
+            (!pair).then_some(Hit::Tool(Action::Select(Panel::Music)))
+        );
         ui.demo.as_mut().unwrap().volume = None;
         assert_eq!(click(&ui, &tools, mode, bar.x, bar.y), None);
         ui.volume_drag = Some(0.5);

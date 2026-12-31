@@ -9,6 +9,28 @@ const FRAMES: usize = 90;
 const SCALE: f64 = 1.5;
 const SPEED: f64 = 25.;
 
+pub(super) fn files_demo(tools: &mut Tools) {
+    let s = &mut tools.shelf;
+    s.paths = [
+        ("项目简报", "pdf"),
+        ("暮色", "png"),
+        ("预算", "xlsx"),
+        ("素材包", "zip"),
+    ]
+    .map(|(name, ext)| format!("{}.{ext}", tr(name)).into())
+    .to_vec();
+    s.selected = s.paths[..2].to_vec();
+    s.sizes = s
+        .paths
+        .iter()
+        .cloned()
+        .zip([1_200_000, 3_600_000, 250_000, 54_000_000].map(Some))
+        .collect();
+    if let Some(art) = Art::decode(include_bytes!("demo/coast.svg")) {
+        tools.hub.thumb.insert(s.paths[1].clone(), art);
+    }
+}
+
 // All sample views are silent. The lyric timestamps only exercise the text renderer.
 pub(super) fn music_demo(h: &mut crate::hub::Hub, scene: &str, t: &Track) {
     use crate::hub::{Entry, parse_lrc};
@@ -93,7 +115,7 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
             }
         }
     }
-    tools.hub.focus.started = scene == "duet";
+    tools.hub.focus.started = matches!(scene.as_str(), "duet" | "duet-files" | "compact-duet");
     tools.hub.focus.running = tools.hub.focus.started;
     tools.hub.focus.seconds = 1094;
     tools.hub.focus.total = 4320;
@@ -105,6 +127,10 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
         music_demo(&mut tools.hub, scene, &track);
     }
     let mode = match scene.as_str() {
+        "files" | "duet-files" => {
+            files_demo(&mut tools);
+            Mode::Panel(Panel::Files)
+        }
         "music-lyrics" => Mode::Expanded,
         "music-sources" => Mode::Panel(Panel::Music),
         "duet" | "player" | "spectrum" => Mode::Expanded,
@@ -117,8 +143,9 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
             tools.hub.toggle_more(Panel::Dashboard);
             Mode::Panel(Panel::Dashboard)
         }
-        "dashboard" | "dashboard-next" | "dashboard-summary" => {
+        "dashboard" | "duet-dashboard" | "dashboard-next" | "dashboard-summary" => {
             dashboard::demo(&mut tools);
+            tools.hub.style.duet = scene == "duet-dashboard";
             tools.hub.weather.fahrenheit = extra.get(3).is_some_and(|v| v == "f");
             if let Some(smart) = extra.get(4) {
                 tools.hub.dashboard.configure(smart == "on", |_, default| {
@@ -147,11 +174,12 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
             Mode::Panel(Panel::Weather)
         }
         "notice" => Mode::Notice,
-        "compact" | "inline" => Mode::Compact,
+        "compact" | "inline" | "compact-duet" => Mode::Compact,
         "focus" => Mode::Panel(Panel::Focus),
         _ => return Err("Invalid preview scene".into()),
     };
-    let mut shape = Shape::presented(
+    tools.sync_dashboard_sources(matches!(mode, Mode::Expanded | Mode::Compact));
+    let mut shape = tools.hub.presented_shape(
         mode,
         tools
             .hub
@@ -189,7 +217,7 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
     unsafe {
         let surface = cairo_image_surface_create(0, W, H);
         let cr = cairo_create(surface);
-        let c = Canvas(cr);
+        let c = Canvas(cr, false);
         c.gradient(
             (0., 0.),
             (832., 448.),
@@ -441,7 +469,7 @@ pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
                 );
                 let ctx = cairo_create(surface);
                 cairo_scale(ctx, SCALE, SCALE);
-                let c = Canvas(ctx);
+                let c = Canvas(ctx, false);
                 chrome(&c, &ui, mode, t, label);
                 cairo_save(ctx);
                 cairo_translate(ctx, 0., BAR);

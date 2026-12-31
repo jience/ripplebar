@@ -894,6 +894,8 @@ impl Ui {
         let inline = self.inline_mode(mode) && !matches!(layout, Layout::Pair(_));
         let mut goal = if inline {
             Shape::for_mode(Mode::Hidden)
+        } else if let Some(h) = hub {
+            h.presented_shape(mode, layout)
         } else {
             Shape::presented(mode, layout)
         };

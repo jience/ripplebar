@@ -6,6 +6,37 @@ import Gio from 'gi://Gio';
 import {accent, dashboardWidgets, effectiveTheme, savedLooks, saveLook} from './config.js';
 import {resolveLanguage} from './i18n.js';
 
+// The third field is the matching single-island scene. Keep the older indices
+// stable for language changes and the size controls below.
+const scenes = [
+    ['player', '音乐播放'], ['duet', '双岛并行', 'player'], ['focus', '专注计时'], ['notice', '消息通知'],
+    ['compact', '收起'], ['spectrum', '示例频谱'], ['launcher', '快捷启动器'], ['weather', '天气'],
+    ['dashboard', '智能首页'], ['weather-hourly', '逐小时预报'], ['weather-details', '天气详情'],
+    ['inbox', '消息中心'], ['inbox-later', '稍后列表'], ['inbox-edit', '调整提醒'],
+    ['music-lyrics', '动态歌词'], ['music-sources', '音乐来源'], ['files', '文件暂存'],
+    ['duet-files', '双岛暂存', 'files'], ['duet-dashboard', '双岛首页', 'dashboard'],
+    ['compact-duet', '双任务收起', 'compact'],
+];
+
+export function previewOptions(index, s, scheme) {
+    const theme = effectiveTheme(s, scheme);
+    const [scene, , single] = scenes[index];
+    const fallback = !!single && (theme !== 'adaptive' || !s.duet);
+    let name = fallback ? single : scene;
+    const compact = name === 'compact' || name === 'compact-duet';
+    const scale = name === 'notice' ? s.noticeScale : compact ? s.compactScale : s.scale;
+    if (name === 'compact' && s.layout === 'inline')
+        name = 'inline';
+    const args = [name, theme, scale, s.radius, s.opacity, s.glow, accent(s), resolveLanguage(s.language),
+        s.liquidTone, s.spectrumStyle, s.spectrum ? 'on' : 'off'].map(String);
+    const dashboard = name === 'dashboard' || name === 'duet-dashboard';
+    if (name.startsWith('weather') || dashboard)
+        args.push(s.weatherUnit);
+    if (dashboard)
+        args.push(s.dashboardSmart ? 'on' : 'off', ...Object.keys(dashboardWidgets).map(k => String(s[k])));
+    return {args, fallback};
+}
+
 // Generate the same Cairo pixels as the running app without starting a second GTK window.
 export function mountPreview(group, window, settings, translate) {
     const picture = new Gtk.Picture({name: 'island-preview', can_shrink: true, content_fit: Gtk.ContentFit.CONTAIN});
@@ -14,33 +45,16 @@ export function mountPreview(group, window, settings, translate) {
     frame.add_css_class('card');
     group.add(frame);
     const scene = new Adw.ComboRow();
-    group.add(scene);
+    group.add(scene, scenes.map(([, title]) => title));
     const scheme = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
     const local = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('island');
     const exe = local.query_exists(null) ? local.get_path() : '/usr/bin/island';
-    const scenes = ['player', 'duet', 'focus', 'notice', 'compact', 'spectrum', 'launcher', 'weather',
-        'dashboard', 'weather-hourly', 'weather-details', 'inbox', 'inbox-later', 'inbox-edit',
-        'music-lyrics', 'music-sources'];
     let timer = 0, child = null, closed = false, last = '';
     function refresh() {
         if (closed || scene.selected >= scenes.length)
             return;
-        const s = settings();
-        const theme = effectiveTheme(s, scheme.get_string('color-scheme'));
-        let name = scenes[scene.selected];
-        if (name === 'duet' && !s.duet)
-            name = 'player';
-        const scale = name === 'notice' ? s.noticeScale : name === 'compact' ? s.compactScale : s.scale;
-        if (name === 'compact' && s.layout === 'inline')
-            name = 'inline';
-        const args = [exe, '--appearance-preview', name, theme, scale, s.radius, s.opacity, s.glow,
-            accent(s), resolveLanguage(s.language), s.liquidTone, s.spectrumStyle,
-            s.spectrum ? 'on' : 'off'].map(String);
-        if (name.startsWith('weather') || name === 'dashboard')
-            args.push(s.weatherUnit);
-        if (name === 'dashboard')
-            args.push(s.dashboardSmart ? 'on' : 'off', ...Object.keys(dashboardWidgets).map(k => String(s[k])));
-        const key = JSON.stringify(args);
+        const {args, fallback} = previewOptions(scene.selected, settings(), scheme.get_string('color-scheme'));
+        const key = JSON.stringify([args, fallback]);
         if (last === key)
             return;
         last = key;
@@ -50,7 +64,8 @@ export function mountPreview(group, window, settings, translate) {
             timer = 0;
             child?.force_exit();
             try {
-                child = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+                child = Gio.Subprocess.new([exe, '--appearance-preview', ...args],
+                    Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
                 child.communicate_async(null, null, (proc, result) => {
                     try {
                         const [, bytes] = proc.communicate_finish(result);
@@ -58,7 +73,7 @@ export function mountPreview(group, window, settings, translate) {
                             if (!proc.get_successful())
                                 throw new Error('Preview failed');
                             picture.set_paintable(Gdk.Texture.new_from_bytes(bytes));
-                            scene.subtitle = '';
+                            scene.subtitle = fallback ? translate('选择自适应主题并开启双岛并行，即可预览双栖。') : '';
                         }
                     } catch {
                         if (!closed && child === proc)
@@ -77,9 +92,7 @@ export function mountPreview(group, window, settings, translate) {
     function localize() {
         const index = scene.model ? scene.selected : 0;
         scene.title = translate('预览场景');
-        scene.model = Gtk.StringList.new(['音乐播放','双岛并行','专注计时','消息通知','收起','示例频谱','快捷启动器',
-            '天气','智能首页','逐小时预报','天气详情','消息中心','稍后列表','调整提醒',
-            '动态歌词','音乐来源'].map(translate));
+        scene.model = Gtk.StringList.new(scenes.map(([, title]) => translate(title)));
         scene.selected = index;
         refresh();
     }
@@ -96,7 +109,8 @@ export function mountPreview(group, window, settings, translate) {
     });
     return {refresh, localize, show(key) {
         const index = {compactScale: 4, noticeScale: 3, scale: 0}[key];
-        if (index !== undefined && !(key === 'scale' && [0,1,2].includes(scene.selected)))
+        if (index !== undefined && !(key === 'scale' && [0,1,2,16,17,18].includes(scene.selected)) &&
+            !(key === 'compactScale' && scene.selected === 19))
             scene.selected = index;
         refresh();
     }};

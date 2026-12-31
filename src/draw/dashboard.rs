@@ -1,7 +1,8 @@
-//! A leading card and up to three supporting rows. A second group is available
-//! when five or more sources have data. All bounds come from the input model.
+//! All dashboard bounds, including the focus control, come from the input model.
 use super::*;
-use crate::hub::Entry;
+use crate::hub::{Entry, Theme};
+mod home;
+mod landscape;
 
 fn color(panel: Panel) -> Rgb {
     match panel {
@@ -18,7 +19,16 @@ fn color(panel: Panel) -> Rgb {
 impl View<'_> {
     pub(super) fn dashboard_panel(&self, c: &Canvas) {
         let h = &self.tools.hub;
-        let board = self.tools.dashboard();
+        let companion = matches!(
+            self.shape.layout,
+            Layout::Pair(Pair::Tools(Panel::Dashboard, Side::Focus))
+        );
+        let board = self.tools.dashboard_for(companion);
+        let (text, muted, tint) = if h.style.theme == Theme::Mist {
+            (home::INK, home::MUTED, home::VIOLET)
+        } else {
+            (WHITE, DIM, player::JADE)
+        };
         let hot = |slot| {
             let target = board.action(slot).map(Hit::Tool);
             (target == self.hot
@@ -29,19 +39,55 @@ impl View<'_> {
                 || h.keyboard && h.cursor == slot
         };
         if board.panels.is_empty() {
-            c.color(player::JADE, 0.9);
+            c.color(tint, 0.9);
             c.symbol(Panel::Dashboard, CX, 74.);
-            c.color(WHITE, 1.);
+            c.color(text, 1.);
             c.centered(tr("暂无可用组件"), CX, 103., 327., 15., true);
-            c.color(DIM, 1.);
+            c.color(muted, 1.);
             c.centered(tr("在功能设置中选择首页组件"), CX, 126., 337., 12., false);
             let (x, y, w, height) = board.rect(0);
-            c.color(player::JADE, if hot(0) { 0.28 } else { 0.13 });
+            c.color(tint, if hot(0) { 0.28 } else { 0.13 });
             c.pill(x, y, w, height);
-            c.color(WHITE, 1.);
+            c.color(text, 1.);
             c.centered(tr("设置"), CX, y + height / 2., w, 13., true);
             return;
         }
+        if matches!(h.style.theme, Theme::Adaptive | Theme::Mist) {
+            self.home_cards(c, &board, companion, hot);
+        } else {
+            self.classic_cards(c, &board, hot);
+        }
+        if board.paged() {
+            let (x, y, w, height) = board.rect(board.visible().len());
+            let active = hot(board.visible().len());
+            if active {
+                c.color(text, 0.09);
+                c.pill(x, y, w, height);
+            }
+            for n in 0..2 {
+                c.color(
+                    if n == board.page { tint } else { muted },
+                    if n == board.page { 1. } else { 0.55 },
+                );
+                c.pill(
+                    x + 19. + n as f64 * 13.,
+                    y + 13.,
+                    if n == board.page { 10. } else { 5. },
+                    5.,
+                );
+            }
+            c.color(text, if active { 1. } else { 0.73 });
+            c.centered(tr("切换分组"), x + 80., y + 15., 78., 11., false);
+        }
+    }
+
+    fn classic_cards(
+        &self,
+        c: &Canvas,
+        board: &crate::dashboard::Board,
+        hot: impl Fn(usize) -> bool,
+    ) {
+        let h = &self.tools.hub;
         for (i, &panel) in board.visible().iter().enumerate() {
             let (x, y, w, height) = board.rect(i);
             let m = self.tools.metric(panel);
@@ -136,46 +182,26 @@ impl View<'_> {
                 c.text(&m.note, x + 36., cy + 8., w - 46., 10.5, false);
             }
         }
-        if board.paged() {
-            let (x, y, w, height) = board.rect(board.visible().len());
-            let active = hot(board.visible().len());
-            if active {
-                c.color(WHITE, 0.09);
-                c.pill(x, y, w, height);
-            }
-            for n in 0..2 {
-                c.color(
-                    if n == board.page { player::JADE } else { DIM },
-                    if n == board.page { 1. } else { 0.55 },
-                );
-                c.pill(
-                    x + 19. + n as f64 * 13.,
-                    y + 13.,
-                    if n == board.page { 10. } else { 5. },
-                    5.,
-                );
-            }
-            c.color(WHITE, if active { 1. } else { 0.73 });
-            c.centered(tr("切换分组"), x + 80., y + 15., 78., 11., false);
-        }
     }
 
     pub(super) fn dashboard_compact(&self, c: &Canvas) {
-        let board = self.tools.dashboard();
-        let count = board.panels.len().min(3);
+        let panels = self.tools.dashboard_sources();
+        let mist = self.tools.hub.style.theme == Theme::Mist;
+        let text = if mist { home::INK } else { WHITE };
+        let count = panels.len().min(3);
         let width = 240. / count.max(1) as f64;
-        for (i, &panel) in board.panels.iter().take(3).enumerate() {
+        for (i, &panel) in panels.iter().take(3).enumerate() {
             let value = self.tools.metric(panel).value;
             let x = CX - 120. + width * i as f64;
-            let accent = color(panel);
+            let accent = if mist { home::VIOLET } else { color(panel) };
             if i != 0 {
-                c.color(WHITE, 0.14);
+                c.color(text, 0.14);
                 c.pill(x, 13., 1., 15.);
             }
             let shift = if count == 1 { 45. } else { 0. };
             c.color(accent, 1.);
             c.symbol(panel, x + 15. + shift, 21.);
-            c.color(WHITE, 1.);
+            c.color(text, 1.);
             c.centered(&value, x + width / 2. + 10., 21., width - 27., 12., true);
         }
     }
@@ -185,7 +211,12 @@ pub(super) fn demo(tools: &mut Tools) {
     let h = &mut tools.hub;
     h.at = 40_080;
     h.calendar = true;
-    h.agenda.entries = vec![Entry::new("sample", tr("设计评审"), "", h.at + 22 * 60)];
+    h.agenda.entries = vec![Entry::new(
+        "sample",
+        &format!("11:30  {}", tr("设计评审")),
+        "",
+        h.at + 22 * 60,
+    )];
     h.focus.started = true;
     h.focus.running = true;
     h.focus.seconds = 1094;
@@ -203,4 +234,49 @@ pub(super) fn demo(tools: &mut Tools) {
         memory: Some((6.4, 16.)),
         rates: None,
     });
+}
+
+#[test]
+fn home_card_actions_match_the_preview_in_all_three_layouts() {
+    use Panel::*;
+    let mut tools = Tools::default();
+    demo(&mut tools);
+    for (theme, duet, first) in [
+        (
+            Theme::Adaptive,
+            false,
+            &[Focus, Weather, Agenda, Transfers][..],
+        ),
+        (Theme::Mist, true, &[Weather, Focus, Agenda, Transfers]),
+        (Theme::Adaptive, true, &[Agenda, Weather, Transfers]),
+    ] {
+        tools.hub.style.theme = theme;
+        tools.hub.style.duet = duet;
+        tools.sync_dashboard_sources(false);
+        let mut seen = Vec::new();
+        for page in 0..=1 {
+            tools.hub.dashboard.page = page;
+            let board = tools.dashboard();
+            if page == 0 {
+                assert_eq!(board.visible(), first);
+            }
+            for (i, panel) in board.visible().iter().enumerate() {
+                assert!(!seen.contains(panel));
+                seen.push(*panel);
+                let (x, y, w, h) = board.rect(i);
+                assert_eq!(
+                    tools.hit(Dashboard, x + w * 0.5, y + h * 0.5),
+                    board.action(i)
+                );
+            }
+        }
+        assert_eq!(
+            seen.len(),
+            if tools.hub.dashboard_companion() {
+                6
+            } else {
+                7
+            }
+        );
+    }
 }

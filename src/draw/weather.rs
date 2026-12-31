@@ -8,6 +8,10 @@ const MOON: Rgb = (0.82, 0.83, 1.);
 
 impl Canvas {
     pub(super) fn sky_icon(&self, code: u8, day: bool, (x, y): (f64, f64), size: f64) {
+        if self.1 {
+            Canvas(self.0, false).sky_icon(code, day, (x, y), size);
+            return;
+        }
         let cr = self.0;
         unsafe {
             cairo_save(cr);

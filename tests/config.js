@@ -1,6 +1,6 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import {loadConfig, saveConfig, packet, watchConfig, selectMonitor, displaySettings, defaults} from '../extension/config.js';
+import {loadConfig, saveConfig, packet, watchConfig, selectMonitor, displaySettings, defaults, choices} from '../extension/config.js';
 import {translator, resolveLanguage} from '../extension/i18n.js';
 import {accent, effectiveTheme, nextWeatherCity, saveLook, savedLooks, weatherPlaces} from '../extension/config.js';
 
@@ -25,6 +25,13 @@ try {
         'appearance presets exclude personal data and display settings');
     saveLook('日落 · Sunset',null,path);
     check(!savedLooks(path).size,'preset removal');
+    const dayNight = {...defaults, theme:'liquid', liquidTone:'mist', lightTheme:'mist', followSystem:true};
+    saveLook('Morning', dayNight, path);
+    const paired = savedLooks(path).get('Morning');
+    check(effectiveTheme(paired, 'prefer-dark') === 'liquid' &&
+        effectiveTheme(paired, 'prefer-light') === 'mist' && effectiveTheme(paired, 'default') === 'mist' &&
+        paired.liquidTone === 'mist' && paired.duet, 'light theme and liquid finish coexist in a preset');
+    saveLook('Morning', null, path);
     check(fallback.scale === 1.25 && fallback.noticeScale === 1.15 &&
         fallback.compactScale === 1 && fallback.autoFit, 'expanded, notice and compact defaults');
     check(!fallback.ChatGPTAuto && !fallback.ClaudeAuto && !fallback.GeminiAuto &&
@@ -33,23 +40,43 @@ try {
     const ai = packet(loadConfig(path)).deepUnpack()[0];
     check(ai.GeminiAuto.unpack() && ai.GeminiTarget.unpack()===10000, 'automatic source and daily target');
     check(fallback.theme==='adaptive' && fallback.duet, 'adaptive appearance defaults');
-    for (const theme of ['adaptive','vinyl','black','glass','aura','liquid']) {
+    const themes = ['adaptive','vinyl','black','glass','aura','liquid','mist'];
+    check([choices.theme, choices.lightTheme].every(group => Object.keys(group).join() === themes.join()),
+        'Morning Mist appended to both selectors without reordering older themes');
+    for (const theme of themes) {
         saveConfig({theme,duet:false},path);
         const values=packet(loadConfig(path)).deepUnpack()[0];
         check(values.theme.unpack()===theme&&!values.duet.unpack(),'live layout and opt-out '+theme);
     }
     check(fallback.followMode==='fixed' && fallback.magnet==='normal' && fallback.unreadLight &&
         !fallback.spectrum && fallback.spectrumStyle==='bars' && fallback.liquidBlur===22 &&
-        fallback.liquidTone==='mist' && fallback.launcherRank===11,'interactive feature defaults');
-    check(fallback.home === 'files' && fallback.idle === 'auto' && fallback.filesRank === 1 &&
-        fallback.focusRank === 2 && fallback.inboxRank === 3 && fallback.dashboardRank === 13 &&
-        fallback.dashboardSmart, 'dashboard appended without changing the default view or pinned tools');
+        fallback.liquidTone==='mist' && fallback.launcherRank===12,'interactive feature defaults');
+    check(fallback.home === 'files' && fallback.idle === 'auto' && fallback.dashboardSmart,
+        'navigation reordering leaves the default panel and idle display unchanged');
+    const navigation = ['dashboard','music','files','focus','inbox','agenda','monitor','clipboard',
+        'ai','devices','transfers','launcher','weather'];
+    const unranked = loadConfig(path);
+    check(navigation.every((key, i) => fallback[key+'Rank'] === i+1 && unranked[key+'Rank'] === i+1),
+        'new and existing configurations without navigation overrides use the same order');
+    const oldPath = dir + '/v19.ini';
+    GLib.file_set_contents(oldPath, '[Island]\nfilesRank=0\naiRank=2\nweatherRank=5\ntheme=liquid\nliquidTone=mist\n');
+    const legacy = loadConfig(oldPath);
+    check(legacy.filesRank === 0 && legacy.aiRank === 2 && legacy.weatherRank === 5 &&
+        legacy.focusRank === 2 && legacy.inboxRank === 3 && legacy.musicRank === 4 && legacy.dashboardRank === 13 &&
+        legacy.theme === 'liquid' && legacy.liquidTone === 'mist', 'partial legacy order keeps old defaults and overrides');
+    saveConfig({focusRank: 0, theme:'mist'}, oldPath);
+    const edited = loadConfig(oldPath);
+    check(edited.theme === 'mist' && edited.focusRank === 0 && edited.inboxRank === 3 &&
+        edited.dashboardRank === 13 && edited.weatherRank === 5, 'further edits preserve legacy navigation');
+    GLib.unlink(oldPath);
     const keys = ['dashboardWeather', 'dashboardFocus', 'dashboardAgenda', 'dashboardTransfers',
         'dashboardAi', 'dashboardFiles', 'dashboardMonitor'];
     check(keys.every((key, i) => fallback[key] === i + 1), 'dashboard widget order');
     saveConfig({idle: 'dashboard', home: 'dashboard', dashboardSmart: false, dashboardRank: 0,
         dashboardAi: -2, dashboardWeather: 99, weatherRainThreshold: 2}, path);
     const board = packet(loadConfig(path)).deepUnpack()[0];
+    check(navigation.slice(1).every((key, i) => board[key+'Rank'].unpack() === i+2),
+        'first rank change preserves every other new default on reload');
     check(board.idle.unpack() === 'dashboard' && board.home.unpack() === 'dashboard' &&
         !board.dashboardSmart.unpack() && board.dashboardRank.unpack() === 0 && board.dashboardAi.unpack() === 0 &&
         board.dashboardWeather.unpack() === 7 && board.weatherRainThreshold.unpack() === 10,
@@ -57,7 +84,7 @@ try {
     check(!fallback.weatherAir && !fallback.weatherRain && fallback.weatherRainThreshold === 70 &&
         fallback.weatherMotion && !fallback.weatherCities, 'extra weather requests and reminders require opt-in');
     check(fallback.weatherEnabled === false && fallback.weatherCity === '' && fallback.weatherLocation === '' && fallback.weatherUnit === 'c' &&
-        fallback.weatherRank === 12, 'weather requests require explicit opt-in');
+        fallback.weatherRank === 13, 'weather requests require explicit opt-in');
     const weatherLocation = JSON.stringify({query: '东京, 日本', name:'东京', latitude:35.68, longitude:139.69});
     saveConfig({weatherEnabled: true, weatherCity: '东京, 日本', weatherUnit: 'f', weatherRank: 99,
         weatherLocation, idle: 'weather', home: 'weather', weatherRainThreshold: 999}, path);

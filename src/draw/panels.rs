@@ -1,6 +1,7 @@
 use super::*;
 use crate::monitor::rate;
 use crate::tools::{Action, PAGE};
+mod files;
 
 const CYAN: Rgb = (0.45, 0.85, 1.);
 const LILAC: Rgb = (0.76, 0.65, 1.);
@@ -16,13 +17,15 @@ impl View<'_> {
             self.usage_detail(c, i);
             return;
         }
-        c.glow(
-            CX - 105.,
-            -7.,
-            160.,
-            if panel == Panel::Files { CYAN } else { LILAC },
-            self.glow * 0.25,
-        );
+        if !self.mist() && self.tools.hub.style.theme != crate::hub::Theme::Adaptive {
+            c.glow(
+                CX - 105.,
+                -7.,
+                160.,
+                if panel == Panel::Files { CYAN } else { LILAC },
+                self.glow * 0.25,
+            );
+        }
         self.navigation(c, panel);
         if self.tools.hub.more_cursor.is_some() {
             self.more_menu(c, panel);
@@ -58,11 +61,11 @@ impl View<'_> {
     }
     fn panel_content(&self, c: &Canvas, panel: Panel) {
         match panel {
-            Panel::Files => self.files(c),
+            Panel::Files => self.files(&Canvas(c.0, false)),
             Panel::Monitor => self.monitor(c),
             Panel::Usage => self.usage_overview(c),
             Panel::Launcher => self.launcher(c),
-            Panel::Dashboard => self.dashboard_panel(c),
+            Panel::Dashboard => self.dashboard_panel(&Canvas(c.0, false)),
             Panel::Inbox => self.inbox_panel(c),
             Panel::Music => self.music_sources(c),
             _ => self.workspace(c, panel),
@@ -71,7 +74,8 @@ impl View<'_> {
 
     fn files(&self, c: &Canvas) {
         let s = &self.tools.shelf;
-        let (text, dim, accent) = self.panel_ink(CYAN);
+        let layout = self.tools.file_layout();
+        let (text, dim, accent) = self.file_ink(layout);
         if let Some(path) = s.preview.and_then(|i| s.paths.get(i)) {
             if let Some(pic) = self.tools.hub.thumb.get(path) {
                 c.picture(Some(pic), CX - 68., 44., 136., Picture::Music);
@@ -83,6 +87,8 @@ impl View<'_> {
                 for (i, line) in s.preview_lines.iter().enumerate() {
                     c.text(line, 92., 62. + 19. * i as f64, 328., 12., false);
                 }
+            } else if layout != crate::tools::FileLayout::Classic {
+                self.file_icon(c, path, CX, 111., 2.25);
             } else {
                 c.color(accent, 1.);
                 c.centered(
@@ -102,7 +108,7 @@ impl View<'_> {
             if !s.undo.is_empty() {
                 self.actions(c, Panel::Files);
             }
-            c.color(accent, 0.065);
+            c.color(accent, if s.dragging { 0.19 } else { 0.065 });
             c.round(CX - 166., 51., 332., 104., 19.);
             c.fill();
             c.color(accent, 1.);
@@ -124,6 +130,11 @@ impl View<'_> {
             } else {
                 c.centered(&s.feedback, CX, 130., 310., 12., false);
             }
+            return;
+        }
+        if layout != crate::tools::FileLayout::Classic {
+            self.file_collection(c, layout);
+            self.actions(c, Panel::Files);
             return;
         }
         for (slot, path) in s.paths.iter().skip(s.page * PAGE).take(PAGE).enumerate() {

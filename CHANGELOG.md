@@ -4,6 +4,10 @@
 
 ## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.9.0...main)
 
+- **Adaptive layout · 自适应布局** — Ink puts a focus dial beside the essentials. Twin Islands keeps the timer on a separate card while you work with another tool. Click the side button to pause or resume. 墨影单岛以专注表盘为主，双栖将计时器移到侧岛，切换任务时也能暂停和继续。
+- **Morning Mist · 晨雾** — Choose a light theme with translucent surfaces, illustrated weather, a record sleeve and a file list. It can follow the system light setting. 新增独立浅色主题，搭配天气插画、唱片封套与文件列表，支持跟随系统明暗模式。
+- **Navigation and files · 导航与文件** — Overview, Music and Files come first on a fresh setup. Existing custom orders are preserved. The shelf shows type icons and the total size of selected files when known. 新安装默认显示概览、音乐和文件，保留旧版自定义顺序。暂存区按类型绘制图标，可显示已选文件的总大小。
+
 ## [1.9.0](https://github.com/jience/ripplebar/releases/tag/v1.9.0) · 2026-12-30
 
 - **Synced lyrics · 动态歌词** — Highlight timed words in enhanced LRC files and estimate progress between ordinary line timestamps. Local files only. 支持本地增强 LRC 的字词高亮和换行过渡，普通 LRC 在相邻行之间估算进度，拖动时同步预览。

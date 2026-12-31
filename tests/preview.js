@@ -20,7 +20,8 @@ function render(scene, theme, scale, tint, radius = 28, ...extra) {
 
 const scenes = ['player','compact','inline','focus','duet','notice','spectrum','launcher','more',
     'weather','weather-hourly','weather-details','dashboard','dashboard-next','dashboard-summary',
-    'inbox','inbox-group','inbox-later','inbox-edit','music-lyrics','music-sources'];
+    'inbox','inbox-group','inbox-later','inbox-edit','music-lyrics','music-sources',
+    'files','duet-files','duet-dashboard','compact-duet'];
 for (const theme of Object.keys(choices.theme)) {
     for (const scene of scenes) {
         if (!render(scene, theme, 1.25, 'art'))
@@ -64,6 +65,14 @@ function player(scene, theme, spectrum, style = 'bars') {
 }
 
 const duet = player('duet', 'adaptive', 'on');
+for (const [single,split] of [['files','duet-files'],['dashboard','duet-dashboard'],['compact','compact-duet']]) {
+    const ink=render(single,'adaptive',1.25,'art');
+    const mist=render(single,'mist',1.25,'art');
+    if (ink.equal(mist) || ink.equal(render(split,'adaptive',1.25,'art')))
+        throw new Error('Missing distinct treatments for ' + single);
+    if (single !== 'compact' && !mist.equal(render(split,'mist',1.25,'art')))
+        throw new Error('Mist incorrectly split the ' + single + ' island');
+}
 if (duet.equal(player('player', 'adaptive', 'on')))
     throw new Error('Spectrum replaced the adaptive companion card');
 const plain = player('duet', 'adaptive', 'off');

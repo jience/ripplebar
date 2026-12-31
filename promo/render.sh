@@ -13,14 +13,21 @@ printf '\ninclude!("film.rs");\n' >> "$work/src/draw/preview.rs"
 cat > "$work/src/movie.rs" <<'RS'
 mod art;
 mod chat;
+mod dashboard;
 mod draw;
 mod hub;
 mod i18n;
+mod inbox;
+mod launcher;
+mod lyrics;
 mod model;
 mod monitor;
 mod native;
+mod reminders;
+mod spectrum;
 mod tools;
 mod usage;
+mod weather;
 fn main() -> std::io::Result<()> { draw::preview::film() }
 RS
 rustc --edition=2024 -O -A dead_code "$work/src/movie.rs" -o "$work/render"
