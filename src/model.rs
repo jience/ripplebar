@@ -339,6 +339,7 @@ pub struct ClockHover {
     inside: bool,
     open: bool,
     pub from_edge: bool,
+    edge_player: bool,
     left_at: f64,
     pub pulse: Option<Pulse>,
 }
@@ -592,6 +593,7 @@ impl Ui {
         self.clock.open = true;
         self.clock.inside = true;
         self.clock.from_edge = false;
+        self.clock.edge_player = false;
     }
     // A display without a clock uses the same pulse and GTK hand-off. Don't
     // steal a normal clock hover or interrupt the player's own hover controls.
@@ -602,19 +604,40 @@ impl Ui {
             }
             return;
         }
+        self.enter_edge(x, now, animate, false);
+    }
+
+    /// An explicit dwell on another display may reopen the current player.
+    /// The previous clock's release can arrive after this hand-off.
+    pub fn summon_edge(&mut self, x: f64, now: f64, animate: bool) {
+        self.enter_edge(x, now, animate, true);
+    }
+
+    fn enter_edge(&mut self, x: f64, now: f64, animate: bool, summon: bool) {
+        let player = self.track(now).is_some();
         if !x.is_finite()
-            || (self.clock.open && !self.clock.from_edge)
+            || !self.allowed
+            || self.panel.is_some()
+            || self.notice.is_some()
+            || self.indicator.is_some()
             || self.pinned.is_some()
             || self.dragging()
             || self.badge().is_some()
             || self.toast.is_some()
             || self.ai_alert.is_some()
-            || self.track(now).is_some()
+            || (!summon && (player || self.clock.open && !self.clock.from_edge))
         {
             return;
         }
+        if summon && !self.clock.from_edge {
+            // Switching inline layout can already have cleared the pulse, but
+            // GTK's previous hover must not hold the new display open.
+            self.clock = ClockHover::default();
+            self.pointer(false, now);
+        }
         self.clock_hover(true, x, now, animate);
-        self.clock.from_edge = self.clock.open;
+        self.clock.from_edge = true;
+        self.clock.edge_player = player;
     }
     pub fn inline_mode(&self, mode: Mode) -> bool {
         self.prefs.inline
@@ -731,7 +754,7 @@ impl Ui {
                 && (self.badge().is_some()
                     || self.toast.is_some()
                     || self.ai_alert.is_some()
-                    || self.track(now).is_some()
+                    || self.clock.edge_player != self.track(now).is_some()
                     || hub.is_some_and(|h| h.sharing)))
             || (self.clock.open
                 && !self.clock.inside

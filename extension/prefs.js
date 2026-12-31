@@ -64,7 +64,7 @@ export default class IslandPreferences extends ExtensionPreferences {
             });
             g.add(row);
             p.add(g);
-            return search.section(p, g, row);
+            return {...search.section(p, g, row), expander: row};
         };
         const toast = title => {
             if (window.visible)
@@ -162,11 +162,12 @@ export default class IslandPreferences extends ExtensionPreferences {
         choose(fusion, 'effect', '唤出动效');
         const duet = toggle(fusion, 'duet', '双岛并行', '自适应主题下，单任务使用墨影，双任务用双栖并排显示。', ['双栖']);
         choose(fusion, 'idle', '空闲显示');
-        const placement = fold(style, '显示位置', '边框表示所选屏幕，顶部短线表示灵动岛位置。点击屏幕可固定位置。');
+        const placement = fold(style, '显示位置');
         const monitors = Gdk.Display.get_default().get_monitors();
         const display = new Adw.ComboRow();
-        placement.add(display);
+        placement.add(display, ['显示器', '启动屏幕']);
         const followMode = choose(placement, 'followMode', '跨屏跟随');
+        const followDelay = spin(placement, 'followDelay', '鼠标跨屏停留时间（毫秒）', 80, 1000, 5);
 
         const sizes = fold(style, '界面尺寸', '选择全局默认或单独调整一块屏幕。顶栏时钟保持系统尺寸。');
         const scope = new Adw.ComboRow();
@@ -229,11 +230,11 @@ export default class IslandPreferences extends ExtensionPreferences {
                 if (!ids.includes(id))
                     return;
                 try {
-                    const changes = {connector: id, followMode: 'fixed'};
+                    const changes = {connector: id, followMode: initial.followMode === 'summon' ? 'summon' : 'fixed'};
                     saveConfig(changes);
                     Object.assign(initial, changes);
                     display.selected = ids.indexOf(id);
-                    followMode.selected = Object.keys(choices.followMode).indexOf('fixed');
+                    followMode.selected = Object.keys(choices.followMode).indexOf(initial.followMode);
                     scope.selected = display.selected;
                     displays.refresh();
                 } catch {
@@ -256,8 +257,16 @@ export default class IslandPreferences extends ExtensionPreferences {
                     labels.set(id, id + t('（未连接）'));
             }
             ids = ['', ...labels.keys()];
-            display.title = t('显示器');
-            display.model = Gtk.StringList.new([t('跟随系统主屏'), ...labels.values()]);
+            const summon = initial.followMode === 'summon';
+            placement.expander.subtitle = t(summon
+                ? '边框表示启动屏幕，顶部短线表示当前位置。点击屏幕可更改启动屏幕。'
+                : '边框表示所选屏幕，顶部短线表示灵动岛位置。点击屏幕可固定位置。');
+            followMode.subtitle = summon
+                ? t('在主屏时钟或副屏顶部中央停留，或在目标屏按快捷键唤出。鼠标经过其他屏幕时，灵动岛留在原处。')
+                : '';
+            followDelay.sensitive = initial.followMode === 'pointer';
+            display.title = t(summon ? '启动屏幕' : '显示器');
+            display.model = Gtk.StringList.new([t(summon ? '主显示器' : '跟随系统主屏'), ...labels.values()]);
             display.selected = ids.indexOf(initial.connector);
             scope.title = t('尺寸应用于');
             scope.model = Gtk.StringList.new([t('全局默认'), ...labels.values()]);
@@ -269,6 +278,10 @@ export default class IslandPreferences extends ExtensionPreferences {
             displays.read();
         };
         localize(refreshDisplays);
+        followMode.connect('notify::selected', () => {
+            if (!resetting && !syncing)
+                refreshDisplays();
+        });
         display.connect('notify::selected', () => {
             if (syncing || resetting || ids[display.selected] === undefined)
                 return;
@@ -340,11 +353,19 @@ export default class IslandPreferences extends ExtensionPreferences {
         const syncRows = values => {
             resetting = true;
             try {
+                // Keep an independently chosen size editor on its current screen.
+                if (Object.hasOwn(values, 'connector') && target === initial.connector)
+                    target = values.connector;
                 Object.assign(initial, values);
                 for (const [key, value] of Object.entries(values))
                     applyRows.get(key)?.(value);
                 visibility();
-                preview.refresh();
+                if (['connector', 'followMode', 'displayScales'].some(key => Object.hasOwn(values, key)))
+                    refreshDisplays();
+                else if (sizeKeys.some(key => Object.hasOwn(values, key)))
+                    showSizes();
+                else
+                    preview.refresh();
             } finally {
                 resetting = false;
             }
@@ -711,14 +732,17 @@ export default class IslandPreferences extends ExtensionPreferences {
         weatherRain.connect('notify::active', weatherControls);
         weatherRank.connect('notify::value', weatherControls);
         weatherControls();
-        // Reflect panel and animation changes without writing them back or disturbing edits
-        // in unrelated preferences such as the city and password fields.
-        const liveKeys = [...dashboardKeys, 'animate', 'motionProfile', 'motionSpeed', 'fluidSplit', 'lightMotion', 'duet'];
+        // Update the controls without writing back a stale profile snapshot or
+        // disturbing unrelated input such as an unfinished city or password.
+        const liveKeys = [...dashboardKeys, 'animate', 'motionProfile', 'motionSpeed', 'fluidSplit', 'lightMotion',
+            'duet', 'connector', 'followMode', 'followDelay', 'autoFit', ...sizeKeys];
         const stopUpdates = watchConfig(value => {
             if (closed)
                 return;
             cities.external(value);
-            const changed = liveKeys.filter(key => value[key] !== initial[key]);
+            const changed = liveKeys.filter(key => Object.hasOwn(value, key) && value[key] !== initial[key]);
+            if (value.displayScales && JSON.stringify(value.displayScales) !== JSON.stringify(initial.displayScales))
+                changed.push('displayScales');
             if (changed.length)
                 syncRows(Object.fromEntries(changed.map(key => [key, value[key]])));
             reloadDashboards();

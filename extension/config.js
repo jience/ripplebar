@@ -47,7 +47,7 @@ export const defaults = Object.freeze({
     GeminiTarget: 50,
     DeepSeekLowCny: 0, DeepSeekLowUsd: 0,
     followSystem: false, lightTheme: 'glass', colorMode: 'art', accentColor: '#70efcf',
-    followMode: 'fixed', magnet: 'normal', liquidTone: 'mist', liquidBlur: 22,
+    followMode: 'fixed', followDelay: 185, magnet: 'normal', liquidTone: 'mist', liquidBlur: 22,
     spectrum: false, spectrumStyle: 'bars', unreadLight: true, launcherApps: '',
     ...Object.fromEntries(providers.flatMap((name, i) => [
         [name + 'Threshold', 0], [name + 'Order', i + 1],
@@ -65,7 +65,7 @@ export const choices = {
     motionProfile: {balanced: '均衡', soft: '柔和', snappy: '迅捷'},
     dashboardLayout: {auto: '重点', grid: '等分', compact: '紧凑'},
     dashboardFeatured: {auto: '自动', ...cards},
-    followMode: {fixed: '固定显示位置', pointer: '跟随鼠标', window: '跟随活动窗口'},
+    followMode: {fixed: '固定显示位置', pointer: '跟随鼠标', window: '跟随活动窗口', summon: '按需唤出'},
     magnet: {off: '关闭', soft: '轻微', normal: '自然', strong: '强烈'},
     liquidTone: {airy: '清透', mist: '柔雾', ink: '深色'},
     spectrumStyle: {bars: '渐变柱状', wave: '波浪', orbit: '环形', particles: '粒子', liquid: '液态波浪'},
@@ -86,7 +86,7 @@ const ranges = {glow: [0, 1], opacity: [0.65, 1], radius: [8, 40],
     ...Object.fromEntries(sizeKeys.map(key => [key, [0.85, 1.6]])),
     motionSpeed: [0.5, 2], workMinutes: [1, 180], breakMinutes: [1, 60], clipMinutes: [1, 240],
     eventMinutes: [1, 60], historyMinutes: [1, 120], noticeSeconds: [2, 30],
-    liquidBlur: [0, 48], edgeDelay: [100, 1000], edgeWidth: [80, 400],
+    liquidBlur: [0, 48], followDelay: [80, 1000], edgeDelay: [100, 1000], edgeWidth: [80, 400],
     weatherRainThreshold: [10, 100],
     ...Object.fromEntries(Object.keys(dashboardWidgets).map(name => [name, [0, Object.keys(dashboardWidgets).length]])),
     ...Object.fromEntries(Object.keys(modules).map(name => [name + 'Rank', [0, Object.keys(modules).length]])),
@@ -403,10 +403,14 @@ export function watchConfig(onChange, path = configPath) {
 }
 
 export function selectMonitor(monitors, primary, connector, lookup) {
-    if (connector) {
-        const index = lookup(connector);
-        if (index >= 0 && monitors[index])
-            return monitors[index];
-    }
-    return primary;
+    if (!connector)
+        return primary;
+    const index = lookup(connector);
+    if (!Number.isInteger(index) || index < 0)
+        return primary;
+    // A connector resolves to a Shell index. Only index-free arrays can be
+    // addressed by position after the list has been filtered or reordered.
+    if (monitors.some(monitor => monitor?.index != null))
+        return monitors.find(monitor => monitor?.index === index) ?? primary;
+    return monitors[index] ?? primary;
 }

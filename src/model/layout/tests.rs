@@ -247,6 +247,97 @@ fn edge_prefers_summaries_and_cancel_respects_clock_and_pins() {
 }
 
 #[test]
+fn summoned_player_takes_over_a_clock_hover_and_hands_off_to_gtk() {
+    let t = Tools::default();
+    let mut ui = player();
+    ui.prefs.inline = false;
+    ui.edge_hover(true, 0., 1., true);
+    assert_eq!(set(&mut ui, &t, 1.), Mode::Compact);
+    assert!(!ui.clock.active());
+
+    // The primary clock may still be within its leave grace period.
+    ui.clock_hover(true, -40., 1.1, true);
+    ui.pointer(true, 1.15);
+    ui.clock_hover(false, 0., 1.2, false);
+    ui.summon_edge(25., 1.3, true);
+    assert!(ui.clock.from_edge && !ui.hovering);
+    assert_eq!(ui.clock.pulse.unwrap().x, 20.);
+    ui.clock_hover(false, 0., 1.31, false);
+    assert_eq!(set(&mut ui, &t, 2.), Mode::Expanded);
+    ui.edge_hover(false, 0., 2.1, false);
+    ui.pointer(true, 2.3);
+    assert_eq!(set(&mut ui, &t, 3.), Mode::Expanded);
+    ui.pointer(false, 3.1);
+    assert_eq!(set(&mut ui, &t, 3.49), Mode::Expanded);
+    assert_eq!(set(&mut ui, &t, 3.51), Mode::Compact);
+    assert!(!ui.clock.active() && ui.panel.is_none() && !t.hub.keyboard);
+    assert!(ui.track(3.51).unwrap().playing);
+    // A Configure packet may reset the primary clock before its GTK leave.
+    ui.pointer(true, 4.);
+    ui.summon_edge(0., 4.1, false);
+    assert_eq!(set(&mut ui, &t, 4.1), Mode::Expanded);
+    ui.edge_hover(false, 0., 4.2, false);
+    assert_eq!(set(&mut ui, &t, 4.61), Mode::Compact);
+}
+
+#[test]
+fn summoned_edge_does_not_swap_an_open_preview_when_playback_changes() {
+    let mut t = Tools::default();
+    t.hub.home = "weather".into();
+    let mut ui = Ui {
+        allowed: true,
+        ..Ui::default()
+    };
+    ui.clock_hover(true, 0., 1., false);
+    assert_eq!(set(&mut ui, &t, 1.), Mode::Panel(Panel::Monitor));
+    ui.summon_edge(0., 1.1, false);
+    assert_eq!(set(&mut ui, &t, 1.1), Mode::Panel(Panel::Weather));
+    ui.players.update(crate::model::Track::demo(), 1.15);
+    assert_eq!(set(&mut ui, &t, 1.2), Mode::Compact);
+    assert!(!ui.clock.active());
+    ui.summon_edge(0., 1.3, false);
+    assert_eq!(set(&mut ui, &t, 1.3), Mode::Expanded);
+    ui.players.remove("demo");
+    assert_eq!(set(&mut ui, &t, 1.4), Mode::Hidden);
+    assert!(!ui.clock.active());
+    ui.live = Some(Panel::Dashboard);
+    ui.summon_edge(0., 1.5, false);
+    assert_eq!(set(&mut ui, &t, 1.5), Mode::Panel(Panel::Dashboard));
+    ui.clock.cancel_edge();
+    assert_eq!(set(&mut ui, &t, 1.6), Mode::Live(Panel::Dashboard));
+}
+
+#[test]
+fn summoned_edge_respects_privacy_interruptions_and_explicit_panels() {
+    let mut t = Tools::default();
+    let mut ui = player();
+    ui.summon_edge(f64::NAN, 0., true);
+    assert!(!ui.clock.active());
+    ui.summon_edge(0., 1., true);
+    t.hub.sharing = true;
+    assert_eq!(set(&mut ui, &t, 1.1), Mode::Compact);
+    assert!(!ui.clock.active());
+    t.hub.sharing = false;
+    assert_eq!(set(&mut ui, &t, 1.2), Mode::Compact);
+    ui.summon_edge(0., 1.3, true);
+    ui.notice = Some(Notice::demo());
+    assert_eq!(set(&mut ui, &t, 1.4), Mode::Notice);
+    assert!(!ui.clock.active());
+    ui.notice = None;
+    ui.panel = Some(Panel::Files);
+    ui.summon_edge(0., 1.5, true);
+    assert_eq!(set(&mut ui, &t, 1.5), Mode::Panel(Panel::Files));
+    assert!(!ui.clock.active());
+    ui.panel = None;
+    ui.summon_edge(0., 1.6, true);
+    ui.clock_hover(true, 0., 1.7, false);
+    ui.clock.cancel_edge();
+    assert!(ui.clock.active() && !ui.clock.from_edge);
+    ui.clock_hover(false, 0., 1.8, false);
+    assert_eq!(set(&mut ui, &t, 2.3), Mode::Compact);
+}
+
+#[test]
 fn edge_yields_to_active_content_and_never_reopens_after_interruptions() {
     let mut t = Tools::default();
     let mut ui = player();

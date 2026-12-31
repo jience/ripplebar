@@ -174,7 +174,7 @@ export default class Island extends Extension {
         this._clock = new Clock((name, payload) => {
             if (this._owner)
                 this._bus.emit_signal(this._owner, PATH, IFACE, name, payload);
-        }, () => this._position(false), () => this._sync());
+        }, () => this._position(false), () => this._sync(), gesture => this._summonPrimary(gesture));
         this._connect(global.window_manager, 'map', (_, actor) => this._attach(actor.meta_window));
         this._connect(global.display, 'notify::focus-window', () => this._focus());
         this._connect(global.display, 'window-entered-monitor', (_display, _index, win) => {
@@ -188,10 +188,12 @@ export default class Island extends Extension {
         });
         this._connect(global.display, 'grab-op-begin', () => {
             this._grabbing = true;
+            this._cancelFollow();
             this._edge?.sample();
         });
         this._connect(global.display, 'grab-op-end', () => {
             this._grabbing = false;
+            this._resumeFollow();
         });
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._connect(this._interface, 'changed::color-scheme', () => {
@@ -202,6 +204,7 @@ export default class Island extends Extension {
         this._connect(Main.layoutManager.panelBox, 'notify::height', () => {
             this._sendConfig();
             this._position(false);
+            this._syncSession();
         });
         this._connect(Main.overview, 'showing', () => {
             this._overview = true;
@@ -239,8 +242,8 @@ export default class Island extends Extension {
             this._applyConfig(this._settings);
             this._unwatch = watchConfig(settings => this._applyConfig(settings));
             this._connect(global.display, 'accelerator-activated', (_, action) => {
-                if (this._shortcut && action === this._shortcut && this._owner && this._allowed())
-                    this._sendDesktop('keys');
+                if (this._shortcut && action === this._shortcut && this._owner)
+                    this._activateShortcut();
             });
             const manager = Main.osdWindowManager;
             this._injections.overrideMethod(manager, 'show', original => (...params) => {
@@ -259,8 +262,12 @@ export default class Island extends Extension {
                 if (type !== Meta.SelectionType.SELECTION_DND)
                     return;
                 this._dragging = !!owner;
-                if (owner)
+                if (owner) {
+                    this._cancelFollow();
                     this._edge?.sample();
+                } else {
+                    this._resumeFollow();
+                }
                 this._stopDrag();
                 if (!owner || !this._settings.dragWake ||
                     !selection.get_mimetypes(type)?.includes('text/uri-list'))
@@ -268,7 +275,7 @@ export default class Island extends Extension {
                 this._dragTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 65, () => {
                     const [x, y] = global.get_pointer();
                     const m = this._monitor();
-                    if (m && this._allowed() && Math.abs(x - (this._clock.center() ?? m.x + m.width / 2)) < 142 &&
+                    if (m && this._allowed() && Math.abs(x - this._anchor(m)) < 142 &&
                         y >= m.y && y < m.y + (m.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0) + 12) {
                         this._sendDesktop('files');
                         this._dragTimer = 0;
@@ -569,6 +576,9 @@ export default class Island extends Extension {
                 const mode = settings.followMode;
                 this._followed = mode === 'pointer' ? this._underPointer(...global.get_pointer()) :
                     mode === 'window' ? this._windowMonitor(global.display.focus_window) : null;
+            } else if (changed('followDelay') && this._candidate) {
+                this._cancelFollow();
+                this._resumeFollow();
             }
             this._clock.configure(this._monitor()?.index === Main.layoutManager.primaryIndex, settings);
             this._sendConfig();
@@ -609,8 +619,10 @@ export default class Island extends Extension {
             reason = 'fullscreen';
         else if (Main.messageTray.visible)
             reason = 'banner';
-        const fallback = followMode === 'fixed' && !!connector &&
-            global.backend.get_monitor_manager().get_monitor_for_connector(connector) < 0;
+        const anchored = followMode === 'fixed' || followMode === 'summon' && !this._followed;
+        const selected = anchored && connector
+            ? global.backend.get_monitor_manager().get_monitor_for_connector(connector) : null;
+        const fallback = selected !== null && !Main.layoutManager.monitors.some(m => m.index === selected);
         return {
             ready, allowed: reason === 'ready', reason, primary: geometry(primary), monitor: geometry(monitor),
             fallback, connector, followMode, shortcutKey,
@@ -624,7 +636,7 @@ export default class Island extends Extension {
         const state = this._sessionState();
         const m = state.monitor;
         this._guidance.sync(state, this._settings,
-            m && (this._clock.center() ?? m.x + m.width / 2),
+            m && this._anchor(m),
             m && m.y + (m.index === Main.layoutManager.primaryIndex ? Main.layoutManager.panelBox.height : 0),
             this._window?.get_frame_rect().height ?? 0);
         this._session?.changed(state);
@@ -683,19 +695,72 @@ export default class Island extends Extension {
             y >= m.y && y < m.y + m.height);
     }
 
+    _anchor(m) {
+        // The date label can still have its old allocation on a topology change.
+        const x = m.index === Main.layoutManager.primaryIndex ? this._clock.center() : null;
+        return Number.isFinite(x) && x >= m.x && x < m.x + m.width ? x : m.x + m.width / 2;
+    }
+
+    _canSummon(m) {
+        return this._settings.followMode === 'summon' && !!this._owner &&
+            !!m && Main.layoutManager.monitors.includes(m) && this._allowed(m) &&
+            !this._dragging && !this._grabbing && !this._banners.sharing &&
+            !Main.messageTray.visible && !Main.panel?.statusArea?.dateMenu?.menu?.isOpen;
+    }
+
+    _summonPrimary(gesture) {
+        const primary = Main.layoutManager.primaryMonitor;
+        if (!this._canSummon(primary) || this._monitor() === primary ||
+            (gesture === 'hover' && this._desktop?.panel))
+            return false;
+        this._moveTo(primary);
+        if (gesture === 'toggle')
+            this._sendDesktop('summon', 'clock');
+        return true;
+    }
+
+    _activateShortcut() {
+        if (this._settings.followMode === 'summon') {
+            const [x, y, buttons] = global.get_pointer();
+            const target = this._underPointer(x, y);
+            if (target && target !== this._monitor()) {
+                if (this._canSummon(target) && !(buttons & buttonMask)) {
+                    this._moveTo(target);
+                    this._sendDesktop('summon', 'keys');
+                }
+                return;
+            }
+        }
+        if (this._allowed())
+            this._sendDesktop('keys');
+    }
+
     _windowMonitor(win) {
         if (!win || win === this._window || this._client?.owns_window(win))
             return null;
-        return Main.layoutManager.monitors[win.get_monitor()] ?? null;
+        const index = win.get_monitor();
+        return Main.layoutManager.monitors.find(m => m.index === index) ?? null;
     }
 
     _followWindow(win) {
-        if (this._owner && this._settings.followMode === 'window')
+        if (this._owner && this._settings.followMode === 'window' && !this._grabbing && !this._dragging)
             this._moveTo(this._windowMonitor(win));
     }
 
+    _resumeFollow() {
+        if (!this._owner || this._dragging || this._grabbing || this._overview ||
+            Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
+            return;
+        if (this._settings.followMode === 'pointer')
+            this._pointer(...global.get_pointer());
+        else if (this._settings.followMode === 'window')
+            this._followWindow(global.display.focus_window);
+        else if (this._settings.followMode === 'summon')
+            this._watchPointer();
+    }
+
     _moveTo(m) {
-        if (!m || m === this._monitor())
+        if (!m || !Main.layoutManager.monitors.includes(m) || m === this._monitor())
             return;
         const allowed = this._allowed();
         this._followed = m;
@@ -723,17 +788,52 @@ export default class Island extends Extension {
         this._edge = null;
     }
 
+    // A single dwell timer serves all secondary displays. In summon mode it
+    // belongs to the display under the pointer, not necessarily the current one.
+    _trackEdge(x, y) {
+        let target = null;
+        if (this._settings.edgeHover && !Main.messageTray.visible && !this._banners.sharing) {
+            const m = this._settings.followMode === 'summon' ? this._underPointer(x, y) : this._monitor();
+            if (m && m.index !== Main.layoutManager.primaryIndex && this._allowed(m))
+                target = m;
+        }
+        if ((this._edge?.monitor ?? null) === target)
+            return false;
+        this._resetEdge();
+        if (target) {
+            this._edge = new TopEdge(target, this._settings,
+                () => this._owner && !this._grabbing && !this._dragging && !this._desktop?.panel &&
+                    !this._banners.sharing && !Main.messageTray.visible && this._allowed(target) &&
+                    Main.layoutManager.monitors.includes(target) &&
+                    (this._monitor() === target || this._canSummon(target)),
+                (event, dx) => {
+                    if (event === 'enter' && this._monitor() !== target)
+                        this._moveTo(target);
+                    const summon = event === 'enter' && this._settings.followMode === 'summon';
+                    this._sendDesktop('edge', summon ? 'summon' : event, dx);
+                });
+        }
+        return true;
+    }
+
+    _canFollowPointer() {
+        return !!this._owner && this._settings.followMode === 'pointer' &&
+            !this._overview && !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter &&
+            !this._grabbing && !this._dragging && !(global.get_pointer()[2] & buttonMask);
+    }
+
     _pointer(x, y) {
         if (this._settings.followMode === 'pointer') {
-            const target = this._underPointer(x, y);
+            const target = this._canFollowPointer() && this._underPointer(x, y);
             if (target !== this._candidate) {
                 this._cancelFollow();
                 if (target && target !== this._monitor()) {
                     this._candidate = target;
-                    this._followDelay = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 185, () => {
+                    const delay = this._settings.followDelay ?? 185;
+                    this._followDelay = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
                         this._candidate = null;
                         this._followDelay = 0;
-                        if (this._underPointer(...global.get_pointer()) === target)
+                        if (this._canFollowPointer() && this._underPointer(...global.get_pointer()) === target)
                             this._moveTo(target);
                         return GLib.SOURCE_REMOVE;
                     });
@@ -741,6 +841,8 @@ export default class Island extends Extension {
             }
         }
         this._clock.approach(x, y);
+        if (this._settings.followMode === 'summon')
+            this._trackEdge(x, y);
         this._edge?.move(x, y);
     }
 
@@ -749,28 +851,19 @@ export default class Island extends Extension {
             return;
         const active = !this._overview && !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter;
         const visible = this._allowed() && !Main.messageTray.visible && !this._banners.sharing;
-        this._clock.visible(visible);
-        const m = visible && this._settings.edgeHover ? this._monitor() : null;
-        const target = m && m.index !== Main.layoutManager.primaryIndex ? m : null;
-        const edgeChanged = (this._edge?.monitor ?? null) !== target;
-        if (edgeChanged) {
-            this._resetEdge();
-            if (target) {
-                this._edge = new TopEdge(target, this._settings,
-                    () => this._owner && !this._grabbing && !this._dragging && !this._desktop?.panel &&
-                        !this._banners.sharing && !Main.messageTray.visible && this._allowed() && this._monitor() === target,
-                    (event, dx) => this._sendDesktop('edge', event, dx));
-            }
-        }
+        this._clock.visible(visible || this._canSummon(Main.layoutManager.primaryMonitor));
+        const edgeChanged = this._trackEdge(...global.get_pointer());
+        const otherEdges = this._settings.followMode === 'summon' && this._settings.edgeHover &&
+            Main.layoutManager.monitors.some(m => m.index !== Main.layoutManager.primaryIndex && this._canSummon(m));
         // Shell's shared watcher automatically sleeps while idle. Continue watching
         // across a fullscreen display so moving back to a free screen can reveal us.
         const follow = active && this._settings.followMode === 'pointer' && Main.layoutManager.monitors.length > 1;
         if (!follow)
             this._cancelFollow();
-        const interval = this._clock.magnetic || target ? 40 : follow ? 80 : 0;
+        const interval = this._clock.magnetic || this._edge || otherEdges ? 40 : follow ? 80 : 0;
         if (this._watchInterval === interval) {
-            if (edgeChanged && target)
-                this._edge.sample();
+            if (edgeChanged)
+                this._edge?.sample();
             return;
         }
         this._pointerWatch?.remove();
@@ -854,7 +947,7 @@ export default class Island extends Extension {
         const win = this._window;
         if (m && win) {
             const rect = win.get_frame_rect();
-            const anchor = this._clock.center() ?? m.x + m.width / 2;
+            const anchor = this._anchor(m);
             // A monitor change can arrive before GTK allocates the smaller surface.
             const x = rect.width > m.width ? Math.round(m.x + (m.width - rect.width) / 2) :
                 Math.max(m.x, Math.min(m.x + m.width - rect.width, Math.round(anchor - rect.width / 2)));
@@ -886,8 +979,7 @@ export default class Island extends Extension {
         }
     }
 
-    _allowed() {
-        const m = this._monitor();
+    _allowed(m = this._monitor()) {
         return m && !this._overview && !this._clock.calendarOpen && !Main.sessionMode.isLocked &&
             !Main.sessionMode.isGreeter && !global.display.get_monitor_in_fullscreen(m.index);
     }

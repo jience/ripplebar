@@ -27,6 +27,32 @@ fn persist_pins(tools: &Tools) {
     let _ = hub::save("pins", &paths.join("\n"));
 }
 
+struct Summon {
+    open: Option<Panel>,
+    keyboard: bool,
+}
+
+fn summon(ui: &Ui, tools: &Tools, pressed: bool, source: &str, data: &str) -> Option<Summon> {
+    if !ui.allowed
+        || tools.hub.sharing
+        || ui.notice.is_some()
+        || ui.indicator.is_some()
+        || pressed
+        || ui.dragging()
+        || tools.shelf.dragging
+        || tools.launcher.drag.is_some()
+        || tools.arrange.drag.is_some()
+        || !matches!(source, "keys" | "clock")
+        || !data.is_empty()
+    {
+        return None;
+    }
+    Some(Summon {
+        open: ui.panel.is_none().then(|| tools.hub.default_panel()),
+        keyboard: source == "keys",
+    })
+}
+
 impl App {
     pub(super) fn start_desktop(&mut self) {
         if self.options.standalone {
@@ -720,15 +746,20 @@ impl App {
                 return;
             }
             "edge" => match id {
-                "enter"
+                "enter" | "summon"
                     if !h.sharing
                         && self.press.is_none()
                         && !self.tools.shelf.dragging
-                        && self.tools.launcher.drag.is_none() =>
+                        && self.tools.launcher.drag.is_none()
+                        && self.tools.arrange.drag.is_none() =>
                 {
                     let Ok(dx) = data.parse::<f64>() else { return };
-                    self.ui
-                        .edge_hover(true, dx, now(), self.animate && !h.style.lite);
+                    let animate = self.animate && !h.style.lite;
+                    if id == "summon" {
+                        self.ui.summon_edge(dx, now(), animate);
+                    } else {
+                        self.ui.edge_hover(true, dx, now(), animate);
+                    }
                 }
                 "leave" => self.ui.edge_hover(false, 0., now(), false),
                 "cancel" => self.ui.clock.cancel_edge(),
@@ -814,6 +845,20 @@ impl App {
                 self.refresh_usage(true);
                 self.wake();
                 return;
+            }
+            "summon" => {
+                let Some(request) = summon(&self.ui, &self.tools, self.press.is_some(), id, data)
+                else {
+                    return;
+                };
+                // Shell has already repositioned the window. Navigating again
+                // would discard the current page, search text and file preview.
+                if let Some(panel) = request.open {
+                    self.panel(Some(panel));
+                }
+                if request.keyboard {
+                    self.keyboard();
+                }
             }
             "keys" if self.ui.allowed => {
                 if self.ui.panel.is_some() {
@@ -997,4 +1042,6 @@ unsafe extern "C" fn second(_: Ptr) -> i32 {
 mod input;
 #[cfg(test)]
 mod playback_tests;
+#[cfg(test)]
+mod summon_tests;
 pub(super) use input::install;

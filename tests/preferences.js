@@ -190,8 +190,13 @@ try {
     ranks.ai.value = defaults.aiRank;
     const groups = page => page.children.filter(group => group.name !== 'ripplebar-search');
     const fold = (page, i) => groups(page)[i].children[0].children;
-    const [displayRow, followMode, map, displayStatus, actions] = fold(appearance, 2);
+    const placement = groups(appearance)[2].children[0];
+    const [displayRow, followMode, followDelay, map, displayStatus, actions] = placement.children;
     const [locate, test] = actions.children;
+    check(followMode.selected === 0 && followMode.model[3] === '按需唤出' && displayRow.title === '显示器' &&
+        placement.subtitle === map.tooltip_text && placement.subtitle.includes('固定位置') &&
+        followDelay.min === 80 && followDelay.max === 1000 && followDelay.step === 5 &&
+        followDelay.value === 185 && !followDelay.sensitive, 'fixed mode and pointer dwell defaults');
     const [shortcut, keyCombo, ,guide] = fold(controls, 0);
     const live = {ready:true, allowed:true, primary:right, monitor:right, connector:initial.connector,
         fallback:false, shortcut:'active', shortcutKey:defaults.shortcutKey};
@@ -230,13 +235,36 @@ try {
     map.draw(map,cr,500,152);
     cr.$dispose();
     followMode.selected = 1;
+    check(followDelay.sensitive, 'pointer dwell enabled for Follow pointer');
+    followDelay.value = 425;
     map.controller.signals.get('released')(1, a.x+5, a.y+5);
     check(displayRow.selected === 1 && loadConfig(path).connector === 'DP-2' &&
-        followMode.selected === 0 && loadConfig(path).followMode === 'fixed', 'click a screen to pin placement');
+        followMode.selected === 0 && loadConfig(path).followMode === 'fixed' &&
+        !followDelay.sensitive && loadConfig(path).followDelay === 425,
+        'click a screen to pin placement without forgetting pointer dwell');
     map.controller.signals.get('released')(1, 0, 0);
     check(displayRow.selected === 1,'outside map click has no effect');
     map.controller.signals.get('released')(1, b.x+5, b.y+5);
     check(displayRow.selected === 2 && loadConfig(path).connector === 'HDMI-2', 'reselect HDMI');
+    followMode.selected = 2;
+    check(!followDelay.sensitive && loadConfig(path).followMode === 'window', 'window mode ignores pointer dwell');
+    followMode.selected = 3;
+    check(!followDelay.sensitive && placement.subtitle === map.tooltip_text &&
+        placement.subtitle.includes('启动屏幕') && displayRow.title === '启动屏幕' &&
+        followMode.subtitle.includes('主屏时钟') && followMode.subtitle.includes('副屏顶部中央') &&
+        followMode.subtitle.includes('快捷键'), 'summon explains each activation method');
+    map.controller.signals.get('released')(1, a.x+5, a.y+5);
+    check(displayRow.selected === 1 && loadConfig(path).connector === 'DP-2' && followMode.selected === 3 &&
+        loadConfig(path).followMode === 'summon', 'map changes startup display without pinning in summon mode');
+    displayRow.selected = 2;
+    const beforeSummon = writes;
+    statusChanged({...live, monitor:left});
+    check(displayRow.selected === 2 && loadConfig(path).connector === 'HDMI-2' && followMode.selected === 3 &&
+        displayStatus.subtitle.includes('DP-2') && displayStatus.subtitle.includes('已临时移至其他屏幕') &&
+        writes === beforeSummon,
+        'the live display can move without rewriting the startup selection');
+    statusChanged(live);
+    check(!displayStatus.subtitle.includes('已临时移至其他屏幕'), 'returning to the startup display clears temporary status');
     window.visible_page = appearance;
     const [query, results] = appearance.children[0].children[0].children;
     const search = value => {
@@ -253,6 +281,8 @@ try {
         'navigate and expand without activating a switch');
     window.visible_page = appearance;
     check(search('测试唤出').some(row=>row.title==='测试唤出'), 'display commands are searchable');
+    check(search('按需唤出').some(row => row.title === '跨屏跟随') &&
+        search('启动屏幕').some(row => row.title === '启动屏幕'), 'summon and startup display are searchable');
     check(search('液态玻璃').some(row=>row.title==='主题'), 'static choices are searchable');
     check(search('晨雾').some(row=>row.title==='主题') && search('墨影').some(row=>row.title==='主题') &&
         search('双栖').some(row=>row.title==='双岛并行'), 'search for light and adaptive theme names');
@@ -374,6 +404,9 @@ try {
     const language = groups(appearance)[0].children[0];
     language.selected = 2;
     check(appearance.title === 'Appearance' && controls.title === 'Interaction' && alerts.title === 'Alerts', 'translated tabs');
+    check(followMode.model[followMode.selected] === 'Summon on demand' && displayRow.title === 'Startup display' &&
+        placement.subtitle.includes('startup display') && followDelay.value === 425 && !followDelay.sensitive,
+        'summon placement survives language changes');
     check(search('features weather TEMPERATURE').some(r=>r.title === 'Temperature unit'),
         'search uses the new language and case-insensitive terms');
     query.signals.get('activate')();
@@ -473,6 +506,16 @@ try {
     const [scope, preset, expanded, compact, notice, inherit, fit] = fold(appearance,3);
     check(scope.selected===2 && preset.selected===1 && expanded.value===125 &&
         compact.value===100 && notice.value===115 && fit.active, 'sizes on selected monitor');
+    const beforeDisplaySync = writes;
+    saveConfig({connector:'DP-2', followMode:'pointer', followDelay:320}, path);
+    configChanged(loadConfig(path));
+    check(display.selected === 1 && scope.selected === 1 && display.title === 'Display' &&
+        followMode.selected === 1 && followDelay.sensitive && followDelay.value === 320,
+        'external placement updates an editor still linked to the selected display');
+    saveConfig({connector:'HDMI-2', followMode:'summon'}, path);
+    configChanged(loadConfig(path));
+    check(display.selected === 2 && scope.selected === 2 && writes === beforeDisplaySync &&
+        !followDelay.sensitive && followDelay.value === 320, 'external placement updates never echo into config');
     preset.selected = 2;
     notice.value = 120;
     check(expanded.value===140 && inherit.visible && loadConfig(path).displayScales['HDMI-2'].noticeScale===1.2,
@@ -505,6 +548,22 @@ try {
     check(loadConfig(path).scale===1 && loadConfig(path).compactScale===0.9, 'global sizes');
     scope.selected = 2;
     check(expanded.value===155 && compact.value===90, 'partial display override');
+    const beforeSizes = writes;
+    saveConfig({connector:'', autoFit:false, compactScale:0.95, displayScales:{
+        'DP-2':{scale:1.35}, 'HDMI-2':{noticeScale:1.3}, 'USB-C-4':{compactScale:1.2},
+    }}, path);
+    configChanged(loadConfig(path));
+    check(display.selected === 0 && scope.selected === 2 && expanded.value === 135 && compact.value === 95 &&
+        !fit.active && scope.model[3].includes('USB-C-4') && writes === beforeSizes,
+        'reload global and per-display sizes without switching an independent size editor');
+    saveConfig({displayScales:{'DP-2':{scale:1.55}, 'USB-C-4':null}}, path);
+    configChanged(loadConfig(path));
+    check(expanded.value === 155 && scope.model.length === 3 && writes === beforeSizes,
+        'profile-only changes update sizes and remove stale disconnected outputs');
+    notice.value = 125;
+    const profilesAfterEdit = loadConfig(path).displayScales;
+    check(profilesAfterEdit['HDMI-2'].noticeScale === 1.3 && profilesAfterEdit['DP-2'].scale === 1.55 &&
+        profilesAfterEdit['DP-2'].noticeScale === 1.25, 'editing one size preserves concurrent overrides on both displays');
     const [enabled, claudeAuto, manual, used] = fold(ai,2);
     const [,chatAuto,chatManual,chatValue,refresh] = fold(ai,3);
     check(refresh.sensitive && refresh.label === 'Refresh Codex limits', 'opt-in refresh');
@@ -573,6 +632,9 @@ try {
         loadConfig(path).motionProfile === 'balanced' && loadConfig(path).fluidSplit, 'restore motion defaults');
     check(edgeHover.active && edgeDelay.sensitive && edgeWidth.sensitive &&
         edgeDelay.value === 260 && edgeWidth.value === 168, 'restore secondary display gestures');
+    check(followMode.selected === 0 && !followDelay.sensitive && followDelay.value === 185 &&
+        loadConfig(path).followMode === 'fixed' && loadConfig(path).followDelay === 185,
+        'restore default placement and pointer dwell');
     check(!online.active && city.text === '' && unit.selected === 0 && !loadConfig(path).weatherEnabled,
         'restore disables weather requests and clears the city');
     check(!air.active && !rain.active && !threshold.sensitive && motion.active && threshold.value===70 &&

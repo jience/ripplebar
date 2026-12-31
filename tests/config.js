@@ -68,7 +68,7 @@ try {
         const values=packet(loadConfig(path)).deepUnpack()[0];
         check(values.theme.unpack()===theme&&!values.duet.unpack(),'live layout and opt-out '+theme);
     }
-    check(fallback.followMode==='fixed' && fallback.magnet==='normal' && fallback.unreadLight &&
+    check(fallback.followMode==='fixed' && fallback.followDelay === 185 && fallback.magnet==='normal' && fallback.unreadLight &&
         !fallback.spectrum && fallback.spectrumStyle==='bars' && fallback.liquidBlur===22 &&
         fallback.liquidTone==='mist' && fallback.launcherRank===12,'interactive feature defaults');
     check(fallback.home === 'files' && fallback.idle === 'auto' && fallback.dashboardSmart,
@@ -195,6 +195,17 @@ try {
         !nextWeatherCity({...multiple, weatherCities:'{}'}), 'invalid history preserves only the active city');
     saveConfig({weatherUnit: 'invalid', weatherRank: -1}, path);
     check(loadConfig(path).weatherUnit === 'c' && loadConfig(path).weatherRank === 0, 'validate weather units and rank');
+    check(Object.keys(choices.followMode).join() === 'fixed,pointer,window,summon',
+        'summon is added without reordering existing display modes');
+    for (const [followMode, followDelay, expected] of [
+        ['fixed', 20, 80], ['window', 405, 405], ['summon', 2000, 1000], ['pointer', 185, 185],
+    ]) {
+        saveConfig({followMode, followDelay}, path);
+        const state = loadConfig(path);
+        check(state.followMode === followMode && state.followDelay === expected &&
+            state.edgeDelay === defaults.edgeDelay && state.hover === defaults.hover,
+            'display behavior and independent pointer dwell ' + followMode);
+    }
     saveConfig({followMode:'pointer',magnet:'strong',liquidTone:'airy',liquidBlur:90,spectrum:true,
         spectrumStyle:'wave',launcherApps:'one.desktop,two.desktop'},path);
     const live = loadConfig(path);
@@ -208,7 +219,8 @@ try {
         'weatherCities' in preset || 'weatherAir' in preset || 'weatherRain' in preset || 'dashboardSmart' in preset),
         'appearance presets cannot enable weather or copy a city');
     check(preset.liquidTone==='airy' && preset.spectrumStyle==='wave' &&
-        !('spectrum' in preset || 'launcherApps' in preset || 'followMode' in preset), 'visual presets cannot opt into audio capture');
+        !('spectrum' in preset || 'launcherApps' in preset || 'followMode' in preset || 'followDelay' in preset),
+        'visual presets skip audio capture and display behavior');
     for (const spectrumStyle of ['particles', 'liquid']) {
         saveConfig({spectrumStyle, spectrum: false}, path);
         const settings = loadConfig(path);
@@ -245,6 +257,7 @@ try {
     GLib.file_set_contents(path, '[Island]\nscale=9\nhover=-500\nonline=false\n# keep\ncustom=hello\n[Scale DP-2]\nextra=preserved\n');
     const old = loadConfig(path);
     check(!old.online && old.scale === 1.6 && old.hover === 0, 'old config and limits');
+    check(old.followMode === 'fixed' && old.followDelay === 185, 'legacy settings preserve the original pointer delay');
     check(old.edgeHover && old.edgeDelay === 260 && old.edgeWidth === 168, 'old configurations inherit top edge defaults');
     saveConfig({summary: true, radius: 34, connector: 'DP-2', layout: 'stacked', effect: 'jelly'}, path);
     const config = loadConfig(path);
@@ -275,6 +288,17 @@ try {
     check(selectMonitor(screens, primary, '', () => 0) === primary, 'primary');
     check(selectMonitor(screens, primary, 'DP-2', () => 0) === screens[0], 'secondary');
     check(selectMonitor(screens, primary, 'DP-2', () => -1) === primary, 'unplug');
+    const mixed = [{index: 7}, {index: 0}, {index: 4}];
+    check(selectMonitor(mixed, mixed[2], 'DP-2', () => 0) === mixed[1] &&
+        selectMonitor(mixed, mixed[2], 'DP-2', () => 7) === mixed[0] &&
+        selectMonitor(mixed, mixed[2], 'DP-2', () => 1) === mixed[2],
+        'Mutter indices can be sparse and need not match the monitor array order');
+    const legacyScreens = [{}, {}];
+    check(selectMonitor(legacyScreens, legacyScreens[1], 'DP-2', () => 0) === legacyScreens[0] &&
+        selectMonitor(legacyScreens, legacyScreens[1], 'DP-2', () => 3) === legacyScreens[1],
+        'index-free monitor arrays still use the connector position');
+    check(selectMonitor([{}, ...mixed], mixed[2], 'DP-2', () => 0) === mixed[1],
+        'an explicit monitor index wins over an index-free positional entry');
     saveConfig({scale: 1.2, compactScale: 0.9, displayScales: {
         'DP-2': {scale: 1.4, noticeScale: 0.7},
         'HDMI-2': {scale: 1.3, compactScale: 1.65},
@@ -315,7 +339,9 @@ try {
         return GLib.SOURCE_REMOVE;
     });
     saveConfig({scale: 1.1}, path);
-    saveConfig({scale: 1.15, dashboardLayout:'grid', dashboardFeatured:'focus', dashboardFiles:1,
+    saveConfig({scale: 1.15, connector:'DP-2', followMode:'summon', followDelay:310,
+        displayScales:{'DP-2':{scale:1.3}, 'HDMI-2':{compactScale:1.15}},
+        dashboardLayout:'grid', dashboardFeatured:'focus', dashboardFiles:1,
         motionProfile:'snappy', fluidSplit:false}, path);
     loop.run();
     stop();
@@ -323,6 +349,9 @@ try {
         current.dashboardFeatured === 'focus' && current.dashboardFiles === 1, 'live reload includes dashboard edits');
     check(current.motionProfile === 'snappy' && !current.fluidSplit && current.duet,
         'live reload includes motion settings independently of the dual layout');
+    check(current.connector === 'DP-2' && current.followMode === 'summon' && current.followDelay === 310 &&
+        current.displayScales['DP-2'].scale === 1.3 && current.displayScales['HDMI-2'].compactScale === 1.15,
+        'live reload keeps both saved display profiles with the startup display');
     GLib.source_remove(guard);
     print('Configuration, live reload and monitor tests passed');
 } finally {

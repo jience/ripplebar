@@ -28,7 +28,7 @@ let xy = [5, 50];
 const timers = new Map(), launches = [];
 const edgeTimers = new Map(), hints = new Set();
 main.uiGroup = {add_child: actor => hints.add(actor)};
-let serial = 0;
+let serial = 0, lastFollowDelay;
 const GLib = {
     FileTest: {IS_EXECUTABLE: 1}, file_test: () => true, SOURCE_CONTINUE: true,
     timeout_add(_, ms, fn) {
@@ -36,7 +36,8 @@ const GLib = {
             edgeTimers.set(++serial, {ms, fn});
             return serial;
         }
-        assert.equal(ms, 185);
+        assert.ok([185, 375].includes(ms), 'unexpected follow delay: ' + ms);
+        lastFollowDelay = ms;
         timers.set(++serial, fn);
         return serial;
     },
@@ -219,6 +220,9 @@ island._position(false);
 assert.deepEqual([rect.x,rect.y],[-1024,0]);
 assert.deepEqual(backdrop.position,[-969,0]);
 layout.primaryIndex=0;
+anchor=2984;
+island._position(false);
+assert.equal(rect.x+rect.width/2,-768,'use the new primary centre until its clock is allocated');
 anchor=-1500;
 island._position(false);
 assert.deepEqual([rect.x,rect.y],[-1536,32]);
@@ -354,6 +358,29 @@ point(10,55);
 assert.equal(timers.size,0,'brief crossings do not move the island');
 point(-10,900);
 assert.equal(timers.size,0,'ignore gaps outside the logical monitors');
+point(-60,25,256);
+assert.equal(timers.size,0,'a pressed button keeps the slider or drag on its original screen');
+point(-60,32);
+const beforeDelayChange=follower._followDelay;
+assert.equal(lastFollowDelay,185);
+follower._applyConfig({...base,followMode:'pointer',followDelay:375});
+assert.ok(!timers.has(beforeDelayChange) && timers.has(follower._followDelay));
+assert.equal(lastFollowDelay,375);
+xy=[-60,32,256];
+settle();
+assert.equal(follower._monitor(),right,'recheck button state even if the pointer is stationary');
+for (const reason of ['_grabbing','_dragging']) {
+    point(-90,31);
+    follower[reason]=true;
+    settle();
+    assert.equal(follower._monitor(),right);
+    point(-60,30);
+    assert.equal(timers.size,0);
+    follower[reason]=false;
+    follower._resumeFollow();
+    assert.ok(timers.has(follower._followDelay));
+    point(20,70);
+}
 point(-100,-50);
 settle();
 assert.equal(follower._monitor(),left);
@@ -387,6 +414,12 @@ assert.equal(watches.size,0);
 let active=0;
 const other={get_monitor:()=>active};
 display.focus_window=other;
+follower._grabbing=true;
+follower._followWindow(other);
+assert.equal(follower._monitor(),right);
+follower._grabbing=false;
+follower._resumeFollow();
+assert.equal(follower._monitor(),left);
 follower._focus();
 assert.equal(follower._monitor(),left);
 follower._followWindow(surface);
@@ -560,6 +593,109 @@ assert.equal(edgeTimers.size,1);
 secondary._detach();
 assert.equal(watches.size+edgeTimers.size+hints.size+timers.size,0);
 console.log('Secondary edge dwell, handoff, privacy, monitor changes and cleanup passed');
+
+// Summon moves one existing surface only on deliberate input. The connector
+// stays the startup location and no gesture rewrites persistent preferences.
+const summons=[];
+const onDemand=new mod.namespace.default();
+Object.assign(onDemand,{
+    _owner:':test',_window:surface,_settings:base,_usageJobs:new Map(),
+    _banners:{sync(value){summons.push(['visible',value]);},restore(){}},_events:{cancel(){}},
+    _desktop:{configure(){},destroy(){}},_clock:{...follower._clock},
+    _bus:{emit_signal(){}},_interface:follower._interface,_privacy(){},
+    _sendDesktop(...args){summons.push(args);},
+});
+const summonMode={...edgeSettings,connector:'HDMI-2',followMode:'summon'};
+point(100,200);
+onDemand._applyConfig(summonMode,true);
+assert.equal(onDemand._monitor(),right);
+assert.equal(watches.size,1);
+point(-710,200);
+assert.equal(timers.size+edgeTimers.size,0,'normal motion alone must never switch screens');
+assert.equal(onDemand._monitor(),right);
+point(-698,-179);
+assert.equal(hints.size,1);
+point(-700,230);
+assert.equal(hints.size+edgeTimers.size,0);
+point(-698,-179);
+finishDwell();
+assert.equal(onDemand._monitor(),left);
+assert.equal(onDemand._settings.connector,'HDMI-2');
+assert.deepEqual(summons.at(-1),['edge','summon','2']);
+assert.deepEqual([trackedRect.x+307,trackedRect.y],[-700,-180]);
+point(-680,-160);
+assert.equal(summons.at(-1)[1],'leave');
+point(950,12);
+assert.equal(onDemand._monitor(),left);
+assert.equal(onDemand._summonPrimary('hover'),true);
+assert.equal(onDemand._monitor(),right);
+assert.deepEqual([trackedRect.x+307,trackedRect.y],[950,32]);
+point(-300,290);
+onDemand._activateShortcut();
+assert.deepEqual(summons.at(-1),['summon','keys']);
+assert.equal(onDemand._monitor(),left);
+onDemand._desktop.panel='files';
+onDemand._activateShortcut();
+assert.deepEqual(summons.at(-1),['keys'],'a second press on the same monitor toggles normally');
+point(950,12);
+assert.equal(onDemand._summonPrimary('hover'),false,'passive visits never move an explicit tool');
+assert.equal(onDemand._summonPrimary('toggle'),true);
+assert.deepEqual(summons.at(-1),['summon','clock']);
+assert.equal(onDemand._monitor(),right);
+onDemand._desktop.panel='';
+point(-700,40);
+for (const [obj,key] of [[onDemand,'_dragging'],[onDemand,'_grabbing'],[onDemand,'_overview'],
+    [onDemand._banners,'sharing'],[main.messageTray,'visible'],[main.sessionMode,'isLocked']]) {
+    const before=summons.length;
+    obj[key]=true;
+    onDemand._activateShortcut();
+    assert.equal(summons.length,before);
+    assert.equal(onDemand._monitor(),right);
+    obj[key]=false;
+}
+point(-700,-180);
+fsIndex=0;
+finishDwell();
+onDemand._activateShortcut();
+assert.equal(onDemand._monitor(),right,'a fullscreen destination rejects both edge and shortcut');
+fsIndex=1;
+onDemand._sync();
+point(-700,-60);
+point(-700,-180);
+finishDwell();
+assert.equal(onDemand._monitor(),left,'leave fullscreen for a usable destination');
+assert.deepEqual(summons.slice(-2),[['visible',true],['edge','summon','0']]);
+assert.equal(onDemand._summonPrimary('toggle'),false);
+fsIndex=-1;
+const above={index:3,x:0,y:-900,width:1600,height:900};
+layout.monitors=[right,above,left];
+point(800,-899);
+finishDwell();
+assert.equal(onDemand._monitor(),above);
+assert.deepEqual([trackedRect.x+307,trackedRect.y],[800,-900]);
+point(-700,-180);
+layout.monitors=[right];
+onDemand._applyConfig(summonMode,true);
+assert.equal(onDemand._monitor(),right);
+assert.equal(watches.size+timers.size+edgeTimers.size+hints.size,0,'unplug disarms other edges');
+point(1100,220);
+layout.monitors=[left,right];
+onDemand._grabbing=true;
+onDemand._applyConfig(summonMode,true);
+assert.equal(watches.size,0);
+onDemand._grabbing=false;
+onDemand._resumeFollow();
+assert.equal(watches.size,1,'restore edge monitoring after a display was connected mid-grab');
+point(-700,50);
+onDemand._applyConfig({...summonMode,edgeHover:false},true);
+assert.equal(watches.size,0,'shortcut works without edge monitoring');
+onDemand._activateShortcut();
+assert.equal(onDemand._monitor(),left);
+onDemand._applyConfig({...summonMode,edgeHover:false,theme:'mist'});
+assert.equal(onDemand._monitor(),left,'unrelated settings keep the chosen destination');
+onDemand._detach();
+assert.equal(watches.size+timers.size+edgeTimers.size+hints.size,0);
+console.log('On-demand shortcuts, clock, remote edges, fullscreen, grabs and hotplug passed');
 
 const registry=new mod.namespace.default();
 let help,changed=0;

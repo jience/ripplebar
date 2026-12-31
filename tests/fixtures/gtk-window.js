@@ -22,6 +22,20 @@ const locate = rows.find(w => w instanceof Gtk.Button && w.label === 'Locate isl
 const guide = rows.find(w => w instanceof Gtk.Button && w.label === 'Replay introduction');
 if (!map || map.content_height < 120 || !locate || !guide)
     throw new Error('Monitor map or session actions missing');
+const display = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Display');
+const follow = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Display behavior');
+const dwell = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Pointer dwell across displays (ms)');
+if (!display || follow?.model.get_string(3) !== 'Summon on demand' || follow.selected !== 0 ||
+    dwell?.value !== 185 || dwell.sensitive || dwell.adjustment.step_increment !== 5)
+    throw new Error('Display behavior or pointer dwell defaults missing');
+follow.selected = 1;
+if (!dwell.sensitive)
+    throw new Error('Follow pointer did not enable dwell');
+dwell.value = 315;
+follow.selected = 3;
+if (dwell.sensitive || display.title !== 'Startup display' || !follow.subtitle?.includes('shortcut') ||
+    loadConfig().followMode !== 'summon' || loadConfig().followDelay !== 315)
+    throw new Error('Summon settings did not persist');
 const appearance = rows.find(w => w instanceof Adw.PreferencesPage && w.title === 'Appearance');
 window.visible_page = appearance;
 const search = [...walk(appearance)].find(w => w instanceof Gtk.SearchEntry && w.name === 'ripplebar-query');
@@ -127,6 +141,7 @@ for (const [key, lang] of [[1, 'zh-CN'], [3, 'zh-TW'], [4, 'ja'], [5, 'ko'], [2,
     language.selected = key;
     const saved = loadConfig();
     if (saved.language !== lang || saved.connector !== 'HDMI-2' || saved.home !== 'last' ||
+        saved.followMode !== 'summon' || follow.selected !== 3 || dwell.sensitive || dwell.value !== 315 ||
         expanded.value !== 160 || saved.displayScales['HDMI-2']?.scale !== 1.6 ||
         saved.theme !== 'mist' || theme.selected !== 6 || scene.selected !== 17 ||
         profile.selected !== 1 || saved.motionProfile !== 'soft' || fluid.active || !fluid.sensitive ||
@@ -155,7 +170,8 @@ const syncGuard = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
     sync.quit();
     return GLib.SOURCE_REMOVE;
 });
-saveConfig({dashboardLayout:'auto', dashboardFeatured:'files', dashboardWeather:2, dashboardSmart:true,
+saveConfig({connector:'DP-2', followMode:'pointer', followDelay:225, displayScales:{'DP-2':{scale:1.35}},
+    dashboardLayout:'auto', dashboardFeatured:'files', dashboardWeather:2, dashboardSmart:true,
     motionProfile:'snappy', fluidSplit:true});
 sync.run();
 layout.disconnect(updated);
@@ -164,6 +180,10 @@ if (layout.selected !== 0 || !featured.sensitive || featured.selected !== 6 ||
     throw new Error('External dashboard edits did not synchronize with the open window');
 if (profile.selected !== 2 || !fluid.active)
     throw new Error('External motion edits did not synchronize with the open window');
+if (follow.selected !== 1 || !dwell.sensitive || dwell.value !== 225 || expanded.value !== 135 ||
+    display.title !== 'Display' || !display.model.get_string(display.selected).startsWith('DP-2') ||
+    loadConfig().displayScales['HDMI-2']?.scale !== 1.6)
+    throw new Error('External placement updates lost the selected screen or its independent scale');
 GLib.source_remove(syncGuard);
 search.text = 'interaction spectrum';
 search.emit('search-changed');

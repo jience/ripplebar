@@ -32,6 +32,8 @@ For offline motion previews, run `bash scripts/preview-effects.sh` with ImageMag
 
 ## Live GNOME session / 真机测试
 
+- [ ] Select Summon on demand with HDMI-2 as primary and DP-2 at a different scale. Hover over the secondary edge and primary clock during playback. Move an open shelf with the shortcut and check the selection, page and size on both screens. 选择按需唤出，在缩放不同的两块屏幕上测试播放期间副屏顶部和主屏时钟唤出，快捷键迁移已打开的文件暂存，检查选择、页码及尺寸。
+- [ ] Unplug the destination during dwell, change the primary display and reconnect. Try fullscreen on either screen, file and window drags, a privacy-protected share and the native calendar. 停留期间拔屏、切换主屏再接回，分别核对两屏全屏、文件和窗口拖拽、隐私共享与原生日历交互。
 - [ ] Hover over the clock, leave mid-animation, then return. Compare all three profiles, 50% and 200% speed, light motion and system animations off. 悬停时钟，展开到一半移开再返回，分别检查三档手感、50% 和 200% 速度、轻量动画与系统关闭动画。
 - [ ] With Adaptive and Twin Islands enabled, start and reset a timer during playback. Verify that the open gap passes clicks through at mixed scales. Turn off fluid transitions and check that the two cards still work. 自适应主题开启双岛并行，在播放中启动和重置计时器。混合缩放下确认分开后的缝隙可点击桌面，关闭流体过渡后仍能各自操作。
 - [ ] Interrupt a pinned player or dashboard with a test notification. Dismiss it, switch tabs and start screen sharing. Verify no message text reappears. 用测试通知打断固定的播放器或首页，关闭通知后切换面板并开始屏幕共享，检查消息文字不再出现。

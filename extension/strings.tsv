@@ -287,6 +287,12 @@ GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	G
 固定显示位置	Stay on selected display	固定在所選螢幕	選択した画面に固定	선택한 화면에 고정
 跟随鼠标	Follow pointer	跟隨滑鼠	ポインターに追従	포인터 따라가기
 跟随活动窗口	Follow active window	跟隨作用中視窗	アクティブなウィンドウに追従	활성 창 따라가기
+按需唤出	Summon on demand	按需喚出	必要なときに呼び出す	필요할 때 불러오기
+启动屏幕	Startup display	啟動螢幕	起動時の画面	시작 화면
+鼠标跨屏停留时间（毫秒）	Pointer dwell across displays (ms)	滑鼠跨螢幕停留時間（毫秒）	別の画面にポインターを置く時間（ミリ秒）	다른 화면에 포인터가 머무는 시간(ms)
+在主屏时钟或副屏顶部中央停留，或在目标屏按快捷键唤出。鼠标经过其他屏幕时，灵动岛留在原处。	Hover over the primary clock or the top center of a secondary display, or use the shortcut on the target display. Moving the pointer across displays alone leaves the island in place.	將滑鼠停在主螢幕時鐘或副螢幕頂端中央，或在目標螢幕按快捷鍵喚出。滑鼠經過其他螢幕時，動態島會留在原處。	メイン画面の時計やサブ画面の上端中央にポインターを置くか、移動先の画面でショートカットを押します。画面をまたぐだけでは移動しません。	주 화면의 시계나 보조 화면 맨 위 중앙에 포인터를 두거나 원하는 화면에서 단축키를 누르세요. 포인터가 다른 화면을 지나가기만 하면 아일랜드는 이동하지 않습니다.
+边框表示启动屏幕，顶部短线表示当前位置。点击屏幕可更改启动屏幕。	The outline marks the startup display. The short line at the top marks the island’s current location. Click a display to set it as the startup display.	外框標示啟動螢幕，頂端短線標示目前位置。點選螢幕即可更改啟動螢幕。	枠は起動時の画面、上端の線は現在位置を示します。画面をクリックすると起動時の画面を変更できます。	테두리는 시작 화면을, 위쪽 짧은 선은 현재 위치를 나타냅니다. 화면을 클릭하면 시작 화면이 바뀝니다.
+已临时移至其他屏幕	Temporarily moved to another display	已暫時移至其他螢幕	別の画面に一時的に移動中	다른 화면으로 임시 이동됨
 时钟磁吸强度	Clock magnet strength	時鐘磁吸強度	時計の吸着の強さ	시계 끌어당김 강도
 关闭	Off	關閉	オフ	끄기
 轻微	Subtle	輕微	弱め	약하게

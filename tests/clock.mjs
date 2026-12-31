@@ -28,7 +28,7 @@ class Actor {
     set_size(width,height) {this.width=width;this.height=height;}
     ease(props) {this.animation=props;}
     remove_all_transitions() {this.animation=null;}
-    get_transformed_position() { return [this.x ?? 0, 0]; }
+    get_transformed_position() { return [this.x ?? 0, this.y ?? 0]; }
     get_transformed_size() { return [this.width, 28]; }
     destroy() { this.destroyed = true; }
 }
@@ -37,6 +37,7 @@ const label = new Actor({mapped:true, x:3788, width:152, get_parent:() => box});
 const menu = new Actor({x:3762,width:204,menu:new Actor(), container:new Actor(), _clockDisplay:label});
 const glib = {
     timeout_add(_, delay, fn) { timers.set(++id, {fn, delay}); return id; },
+    idle_add(_, fn) { timers.set(++id, {fn}); return id; },
     source_remove(n) { timers.delete(n); },
     Variant: class { constructor(type, args) { this.args=args; } },
     get_monotonic_time: () => 100000,
@@ -45,8 +46,10 @@ const motion = {enable_animations:true};
 const st = {Bin:Actor, Button:Actor, BoxLayout:Actor, Widget:Actor, Icon:Actor, Label:Actor,
     Settings:{get:()=>motion}};
 const clutter = {FixedLayout:class {},ActorAlign:{CENTER:0}, EventType:{BUTTON_PRESS:1}, EVENT_STOP:true, EVENT_PROPAGATE:false,
+    ModifierType:{BUTTON1_MASK:256,BUTTON2_MASK:512,BUTTON3_MASK:1024,BUTTON4_MASK:2048,BUTTON5_MASK:4096},
     AnimationMode:{EASE_OUT_QUAD:1,EASE_IN_OUT_SINE:2,EASE_OUT_BACK:3}};
 const main = {uiGroup:new Actor(),panel:{statusArea:{dateMenu:menu},_centerBox:new Actor()},overview:{visible:false}};
+main.layoutManager={primaryMonitor:{x:2560,y:0,width:2608,height:1440}};
 const gi = {Clutter:clutter, GLib:glib, Gio:{}, St:st};
 let pointer=[3883,14];
 const context = vm.createContext({global:{get_pointer:() => pointer}});
@@ -226,4 +229,154 @@ assert.ok(clock._light);
 clock.approach(3883,14);
 clock.destroy();
 assert.ok(left.destroyed && right.destroyed && menu.listeners.size===0 && timers.size===0);
-console.log('Clock hover, magnetic feedback, calendar, unread lamp, click targets, switching and cleanup passed');
+assert.equal(clock.center(),null,'destroying a clock clears its primary anchor');
+
+const summon = {...magnet,followMode:'summon'};
+const requests = [];
+let allowed = true;
+let repositioned = 0;
+const remote = new mod.namespace.Clock((k,p) => events.push([k,...p.args]),()=>repositioned++,()=>{},intent=>{
+    requests.push(intent);
+    if (!allowed)
+        return false;
+    remote.configure(true,summon);
+    // Moving the island synchronously refreshes the pointer watcher.
+    remote.approach(...pointer);
+    return true;
+});
+function hover(value) {
+    menu.hover = value;
+    menu.notify('notify::hover');
+}
+function fireDelay() {
+    const source = remote._delay;
+    const pending = timers.get(source);
+    assert.ok(pending,'expected a single pending clock dwell');
+    assert.equal(pending.delay,150);
+    timers.delete(source);
+    pending.fn();
+}
+pointer = [3883,14,0];
+for (const followMode of ['fixed','pointer','window']) {
+    remote.configure(false,{...summon,followMode});
+    hover(true);
+    assert.equal(press(3883,3),false);
+    assert.equal(timers.size,0);
+    hover(false);
+}
+remote.configure(false,summon);
+assert.equal(remote.center(),null);
+assert.equal(remote.magnetic,false);
+hover(true);
+fireDelay();
+assert.deepEqual(requests.splice(0),['hover']);
+assert.deepEqual(events.splice(0),[['ClockHover',true,19]]);
+assert.equal(timers.size,0,'reconfiguring and resampling must not add a second dwell');
+assert.equal(remote.center(),3864);
+hover(false);
+remote.approach(3883,100);
+assert.deepEqual(events.splice(0),[['ClockHover',false,0]]);
+
+remote.configure(false,summon);
+hover(true);
+assert.equal(press(3883,1),false,'the calendar keeps the native press');
+assert.equal(press(3883,2),false,'no media action on a disabled clock');
+assert.equal(timers.size,0);
+assert.equal(press(menu.x+3,3),false,'no summon through a hidden inline slot');
+assert.equal(requests.length,0);
+hover(false);
+hover(true);
+pointer[2]=clutter.ModifierType.BUTTON3_MASK;
+assert.equal(press(3883,3),true);
+pointer[2]=0;
+assert.deepEqual(requests.splice(0),['toggle']);
+assert.equal(events.length,0,'a cross-display right click is handled exactly once by Shell');
+assert.equal(timers.size,0,'right click cancels the queued hover');
+assert.equal(press(3883,3),true);
+assert.deepEqual(events.splice(0),[['ClockAction','tools']],'same-display right click keeps its action');
+hover(false);
+
+remote.configure(false,summon);
+allowed=false;
+hover(true);
+fireDelay();
+assert.equal(press(3883,3),false);
+assert.deepEqual(requests.splice(0),['hover','toggle']);
+assert.equal(events.length,0,'a blocked summon must not issue a command');
+allowed=true;
+hover(false);
+for (const cancel of [
+    ()=>hover(false),
+    ()=>{menu.menu.isOpen=true; menu.menu.notify('open-state-changed');},
+    ()=>remote.configure(false,{...summon,clockHover:false}),
+    ()=>remote.configure(false,{...summon,followMode:'fixed'}),
+    ()=>remote.configure(false,{...summon,hover:400}),
+    ()=>remote.configure(false,summon),
+    ()=>remote.visible(false),
+]) {
+    remote.configure(false,summon);
+    hover(true);
+    const late = timers.get(remote._delay).fn;
+    cancel();
+    assert.equal(timers.size,0);
+    late();
+    assert.equal(requests.length,0,'obsolete callbacks must not recall the island');
+    remote.visible(true);
+    menu.menu.isOpen=false;
+    hover(false);
+}
+for (const reject of [
+    ()=>{pointer=[3883,70,0];},
+    ()=>{pointer[2]=clutter.ModifierType.BUTTON1_MASK;},
+    ()=>{menu.menu.isOpen=true;},
+    ()=>{main.overview.visible=true;},
+    ()=>{label.mapped=false;},
+    ()=>{main.layoutManager.primaryMonitor.x=0;},
+]) {
+    hover(true);
+    reject();
+    fireDelay();
+    assert.equal(requests.length,0,'revalidate bounds and state at the end of dwell');
+    hover(false);
+    main.layoutManager.primaryMonitor.x=2560;
+    main.overview.visible=false;
+    label.mapped=true;
+    menu.menu.isOpen=false;
+    pointer=[3883,14,0];
+}
+pointer[2]=clutter.ModifierType.BUTTON1_MASK;
+hover(true);
+assert.equal(timers.size,0);
+assert.equal(press(3883,3),false);
+pointer[2]=0;
+menu.menu.isOpen=true;
+assert.equal(press(3883,3),false);
+assert.equal(requests.length,0);
+menu.menu.isOpen=false;
+hover(false);
+remote.configure(false,{...summon,clockHover:false});
+hover(true);
+assert.equal(timers.size,0);
+assert.equal(press(3883,3),true,'right-click recall does not require hover');
+assert.deepEqual(requests.splice(0),['toggle']);
+hover(false);
+
+label.notify('notify::allocation');
+const idle = timers.get(remote._move).fn;
+main.layoutManager.primaryMonitor.x=0;
+assert.equal(remote.center(),null,'stale coordinates after a monitor change are not an anchor');
+remote.configure(false,summon);
+idle();
+assert.equal(repositioned,0);
+assert.equal(timers.size,0);
+main.layoutManager.primaryMonitor.x=2560;
+hover(true);
+const late = timers.get(remote._delay).fn;
+remote.destroy();
+late();
+assert.equal(requests.length,0);
+assert.equal(events.length,0);
+assert.equal(remote.center(),null);
+assert.equal(timers.size,0);
+assert.equal(menu.listeners.size,0);
+console.log('Clock hover, magnetic feedback, calendar, unread lamp, primary recall, hotplug and cleanup passed');

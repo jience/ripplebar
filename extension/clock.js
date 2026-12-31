@@ -8,10 +8,13 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const colors = {ripple: '#65d9ff', aurora: '#74f8d0', sparks: '#ffad58', jelly: '#dd89ff'};
 const magnets = {soft: 0.6, normal: 1, strong: 1.4};
 const lights = {wechat: '#42e589', dingtalk: '#53b8ff'};
+const buttons = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK |
+    Clutter.ModifierType.BUTTON3_MASK | Clutter.ModifierType.BUTTON4_MASK | Clutter.ModifierType.BUTTON5_MASK;
 
 export class Clock {
-    constructor(send, reposition, sync) {
+    constructor(send, reposition, sync, summonPrimary = null) {
         this._send = send;
+        this._summonPrimary = summonPrimary;
         this._signals = [];
         this._visible = true;
         this._kind = '';
@@ -36,7 +39,9 @@ export class Clock {
         const queue = () => {
             if (!this._enabled || this._move)
                 return;
-            this._move = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            const move = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                if (this._move !== move || !this.enabled)
+                    return GLib.SOURCE_REMOVE;
                 this._move = 0;
                 reposition();
                 if (this._progress)
@@ -44,7 +49,16 @@ export class Clock {
                 this._syncUnread();
                 return GLib.SOURCE_REMOVE;
             });
+            this._move = move;
         };
+        this._listen(this._label, 'notify::mapped', () => {
+            if (!this._label.mapped) {
+                this.cancel();
+                this.progress('');
+                this._removeLight();
+            }
+            queue();
+        });
         this._listen(this._label, 'notify::allocation', queue);
         this._listen(this._menu.container, 'notify::allocation', queue);
         this._listen(Main.panel._centerBox, 'notify::allocation', queue);
@@ -63,19 +77,31 @@ export class Clock {
     }
 
     center() {
-        if (!this.enabled || !this._label.mapped)
+        return this.enabled ? this._labelCenter() : null;
+    }
+
+    _labelCenter() {
+        if (!this._label?.mapped || this._destroyed)
             return null;
-        const [x] = this._label.get_transformed_position();
+        const [x, y] = this._label.get_transformed_position();
         const [width] = this._label.get_transformed_size();
-        return width > 0 ? x + width / 2 : null;
+        const center = x + width / 2;
+        const primary = Main.layoutManager.primaryMonitor;
+        // During hotplug the previous allocation may outlive the old monitor.
+        return primary && width > 0 && center >= primary.x && center < primary.x + primary.width &&
+            y >= primary.y && y < primary.y + primary.height ? center : null;
     }
 
     configure(enabled, settings) {
+        if (this._destroyed)
+            return;
         enabled = enabled && !!this._left;
         const old = this._settings;
         const rebuild = this._enabled !== enabled || !old || old.layout !== settings.layout;
-        if (rebuild || old.clockHover !== settings.clockHover)
+        if (rebuild || !enabled || old.clockHover !== settings.clockHover || old.followMode !== settings.followMode)
             this.cancel();
+        if (!enabled)
+            this._cancelMove();
         this._enabled = enabled;
         this._settings = settings;
         this._inline = this.enabled && settings.layout === 'inline';
@@ -96,6 +122,8 @@ export class Clock {
 
     visible(value) {
         this._visible = !!value;
+        if (!this._visible)
+            this._cancelDelay();
         if (!this.magnetic)
             this._stopMagnet();
         this._syncUnread();
@@ -226,17 +254,47 @@ export class Clock {
         this._lightClient = '';
     }
 
+    _canSummon() {
+        return !this.enabled && this._visible && this._settings?.followMode === 'summon' &&
+            !!this._summonPrimary && !this._summoning && !this._menu.menu.isOpen && !Main.overview.visible;
+    }
+
+    _summon(intent, x, y) {
+        if (!this._canSummon())
+            return false;
+        const center = this._labelCenter();
+        const [width] = this._label.get_transformed_size();
+        const [, top] = this._menu.get_transformed_position();
+        const [, height] = this._menu.get_transformed_size();
+        if (center === null || x < center - width / 2 || x >= center + width / 2 || y < top || y >= top + height)
+            return false;
+        // Moving to the primary reconfigures this Clock synchronously. A
+        // pointer refresh during that call must not start another hover.
+        this._summoning = true;
+        try {
+            return this._summonPrimary(intent) === true && this.enabled;
+        } finally {
+            this._summoning = false;
+        }
+    }
+
     _hover() {
         if (!this._menu.hover && !this._near) {
             this._release();
             return;
         }
-        if (!this.enabled || !this._visible || !this._settings.clockHover || this.calendarOpen || this._delay || this._over)
+        if (this._summoning || !this._visible || !this._settings?.clockHover || this.calendarOpen || this._delay || this._over)
             return;
-        this._delay = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(1, this._settings.hover), () => {
+        if (!this.enabled && (!this._canSummon() || (global.get_pointer()[2] & buttons)))
+            return;
+        const delay = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(1, this._settings.hover), () => {
+            if (this._delay !== delay)
+                return GLib.SOURCE_REMOVE;
             this._delay = 0;
+            const [x, y, state] = global.get_pointer();
+            if (!this.enabled && (!this._menu.hover || (state & buttons) || !this._summon('hover', x, y)))
+                return GLib.SOURCE_REMOVE;
             const center = this.center();
-            const [x, y] = global.get_pointer();
             if (this._near && !this._menu.hover) {
                 // Reject a crossing since the last shared pointer sample.
                 const [, top] = this._menu.get_transformed_position();
@@ -252,13 +310,23 @@ export class Clock {
             }
             return GLib.SOURCE_REMOVE;
         });
+        this._delay = delay;
     }
 
     _buttons(event) {
-        if (!this.enabled || event.type() !== Clutter.EventType.BUTTON_PRESS || this.calendarOpen)
+        if (event.type() !== Clutter.EventType.BUTTON_PRESS || this._menu.menu.isOpen)
             return Clutter.EVENT_PROPAGATE;
         const button = event.get_button();
-        const [x] = event.get_coords();
+        const [x, y] = event.get_coords();
+        if (!this.enabled) {
+            this._cancelDelay();
+            // Shell opens the recalled panel itself. Sending "tools" here
+            // would toggle it closed again if it was already visible.
+            if (button === 3 && !(global.get_pointer()[2] & buttons & ~Clutter.ModifierType.BUTTON3_MASK) &&
+                this._summon('toggle', x, y))
+                return Clutter.EVENT_STOP;
+            return Clutter.EVENT_PROPAGATE;
+        }
         const overSlot = slot => {
             const [left] = slot.get_transformed_position();
             const [width] = slot.get_transformed_size();
@@ -317,10 +385,20 @@ export class Clock {
         actor?.destroy();
     }
 
-    _release() {
+    _cancelMove() {
+        if (this._move)
+            GLib.source_remove(this._move);
+        this._move = 0;
+    }
+
+    _cancelDelay() {
         if (this._delay)
             GLib.source_remove(this._delay);
         this._delay = 0;
+    }
+
+    _release() {
+        this._cancelDelay();
         if (this._over)
             this._send('ClockHover', new GLib.Variant('(bd)', [false, 0]));
         this._over = false;
@@ -464,11 +542,16 @@ export class Clock {
     }
 
     destroy() {
+        if (this._destroyed)
+            return;
+        this._destroyed = true;
+        this._enabled = false;
+        this._inline = false;
+        this._summonPrimary = null;
         this._removeLight();
         this.cancel();
         this.progress('');
-        if (this._move)
-            GLib.source_remove(this._move);
+        this._cancelMove();
         if (this._waveTick)
             GLib.source_remove(this._waveTick);
         for (const [obj, id] of this._signals)

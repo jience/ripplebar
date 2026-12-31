@@ -117,6 +117,7 @@ export function mountDisplays({group, monitors, select, settings, t, request, Ad
     };
     function refresh() {
         const current = layout(500, 152).find(tile => tile.current);
+        const summon = settings().followMode === 'summon';
         const messages = [];
         if (!session) {
             messages.push(t('请先启用 RippleBar 扩展'));
@@ -127,6 +128,8 @@ export function mountDisplays({group, monitors, select, settings, t, request, Ad
                 messages.push(session.monitor.width + ' × ' + session.monitor.height);
             if (session.fallback)
                 messages.push(t('选定的显示器未连接，已回到主屏'));
+            else if (summon && current && !current.selected)
+                messages.push(t('已临时移至其他屏幕'));
             if (!session.allowed || !session.ready)
                 messages.push(t(blocked[session.reason] ?? '当前无法显示，请检查扩展和桌面状态'));
         }
@@ -135,7 +138,8 @@ export function mountDisplays({group, monitors, select, settings, t, request, Ad
         locate.label = t('定位灵动岛');
         test.label = t('测试唤出');
         locate.sensitive = test.sensitive = !!session?.ready && !!session.allowed;
-        map.tooltip_text = t('边框表示所选屏幕，顶部短线表示灵动岛位置。点击屏幕可固定位置。');
+        map.tooltip_text = t(summon ? '边框表示启动屏幕，顶部短线表示当前位置。点击屏幕可更改启动屏幕。' :
+            '边框表示所选屏幕，顶部短线表示灵动岛位置。点击屏幕可固定位置。');
         map.visible = screens.length > 0;
         map.queue_draw();
     }

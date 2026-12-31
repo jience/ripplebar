@@ -133,7 +133,7 @@ RippleBar v1.4.0 adds eight ways to use the island. Open settings with `gnome-ex
 | Music spectrum | In **Interaction → Playback**, enable the live spectrum and choose gradient bars, waves or a ring. It is off by default. Play music and expand the player to see it. |
 | Unread light | Under **Alerts → Notifications**, enable the light beside the clock. Green means WeChat, blue means DingTalk. Click the light to open recent alerts. Clearing a local hint leaves the app’s read status unchanged. Tray flashes alone cannot provide a message count. |
 | Remind me later | Choose **5**, **10** or **30 minutes** at the bottom of a notification. Manage reminders in **Inbox** (`island --inbox`). The queue lives in memory only. Reminders respect lock-screen privacy and Do Not Disturb. |
-| Multiple displays | Under **Appearance → Placement**, keep a fixed display (default), follow the pointer or follow the active window. In pointer mode, pause briefly on the other display to move the island. |
+| Multiple displays | Under **Appearance → Placement**, keep a fixed display (default), follow the pointer or follow the active window. The 2.0 development build adds **Summon on demand** and a pointer-follow delay of 80–1000 ms (default 185 ms). |
 | Pin open | Click the pin at the upper right of the expanded player to keep it open after moving away. Click it again to unpin. You can also pin a panel opened by hovering. Run `island --close` or lock the screen to release it. |
 | Quick launcher | Open **More → Quick launcher** or run `island --launcher`. Choose up to six apps under **Features → Quick launcher**, or leave all slots empty to use GNOME favorites. Drag an icon over another to save a custom order in RippleBar. Click **Use GNOME favorites** to follow the system list again. |
 
@@ -169,20 +169,26 @@ Players must expose MPRIS controls. Automatic selection favors the player that s
 
 ### Top edge on a secondary display
 
-Use **Interaction → Secondary display gestures → Open at the top edge** to adjust or disable the gesture. It is on by default and applies only to the secondary display hosting the island. The primary clock keeps its own hover settings.
+Use **Interaction → Secondary display gestures → Open at the top edge** to adjust or disable the gesture. It is on by default and normally applies to the secondary display hosting the island. The primary clock keeps its own hover settings.
 
 1. Move the pointer to the middle of the top edge and pause for 260 ms. The default area is 168 logical pixels wide and 3 high. You can set the delay to 100–1000 ms and the width to 80–400 logical pixels.
 2. A hidden island opens the default tool. An idle summary opens its matching panel, such as AI usage, Weather or Monitor. Playback keeps the existing player hover controls.
 3. Move into the panel to use it. Moving away restores the idle view after the usual delay. Click empty space or the pin to keep the panel open. Right-click the header to close it.
 
-The gesture ignores quick passes and drags. It pauses during fullscreen on the selected display, lock, Overview, system banners and privacy-protected screen sharing. After closing, leave the edge and return to trigger it again.
+The gesture ignores quick passes and drags. It pauses during fullscreen on the destination display, lock, Overview, system banners and privacy-protected screen sharing. After closing, leave the edge and return to trigger it again.
+
+**Summon on demand (2.0 development build)** · Choose **Appearance → Placement → Display behavior → Summon on demand**, then select a startup display. Try this with HDMI-2 as your primary display on the right and DP-2 on the left.
+
+- Set HDMI-2 as your startup display. Moving the pointer between displays leaves the island in place. Pause at the top center of DP-2 to call it over, opening the player if music is playing. Hover over the primary clock to bring it back.
+- Hovering leaves an explicitly opened tool in place. Press **Super + Shift + I** with the pointer on the destination, or right-click the primary clock, to bring the tool with its page, query and selection. Repeat on the same display to close it.
+- The startup display is remembered for the next login or display reconfiguration. If disconnected, the island falls back to the system primary. Each display keeps its own size settings.
 
 ## Preferences
 
 Open **Settings** in the tools panel or run `gnome-extensions prefs island@local`. At the top of **Appearance**, choose System default, Simplified Chinese, Traditional Chinese, English, Japanese or Korean. Unsupported locales fall back to English. Changes apply immediately. The GNOME clock, file names, notification content and song titles keep their original language.
 
 - **Search preferences** with **Ctrl+F**. Try “spectrum”, “secondary display” or “find city”. Click a result or press Enter to go to its page and expand the section. Press Esc to clear. Search uses setting labels and preset choices, excluding values such as passwords and paths.
-- **Appearance → Placement** shows the relative positions of your displays. The outline marks the selected display and the short line marks the current island. Click a display to switch to fixed placement. **Locate island** briefly marks its position. **Test activation** highlights the target so you can try hovering. Disconnecting the selected display shows a fallback to the primary.
+- **Appearance → Placement** shows the relative positions of your displays. The outline marks the selected display and the short line marks the current island. Clicking a display sets the startup display in Summon on demand and switches to fixed placement in other modes. **Locate island** briefly marks its position. **Test activation** highlights the target so you can try hovering. Disconnecting the selected display shows a fallback to the primary.
 - **Interaction → Panel and shortcut** shows whether the shortcut registered. If it is in use, choose another combination or turn the shortcut off and on again to retry. The introduction runs once on first use of the updated extension. Use **Replay introduction** to repeat it. Hints stay hidden during fullscreen, lock, sharing, Overview, calendar popovers and system banners.
 
 | Page | What to look for |

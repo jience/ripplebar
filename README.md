@@ -114,6 +114,8 @@ Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the shelf and d
 
 Want the island on the right display? Pick that monitor under **Appearance → Placement**. You can also set **Display behavior** to follow the pointer or active window. Displays without the GNOME clock use the stacked layout.
 
+**In the 2.0 development build**, choose **Summon on demand**. Pause at the top center of a secondary display to bring the island over. Hover over the primary clock to bring it back. To move an open file shelf with its current page and selection, move the pointer to the destination and press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>.
+
 ### Keep listening without switching windows
 
 | Inline · Music beside the clock | Stacked · Song title below the clock |
