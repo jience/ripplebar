@@ -103,6 +103,10 @@ Record the GNOME version, display layout and results. Use either a user install 
 
 **正式版按标签发布。** `vX.Y.Z` 标签必须与 Cargo.toml 一致。在打标签的提交中加入 `.github/release-notes/<标签>.md` 即选择自动发布为 Latest，说明中须包含标签和准确的 DEB 文件名。未提供说明时保留草稿，空文件、符号链接或内容不匹配则停止。工作流执行 GTK 启动测试、包元数据与校验和检查，发布后重新下载验证。无需逐版修改工作流。
 
+**Retry an unpublished stable tag.** After fixing the build environment on `main`, open **Actions → Release → Run workflow**. Select `main` and enter the existing tag, such as `v2.0.0`. The workflow checks out the tag and runs the full test suite before publishing. If a release already exists, inspect its assets first.
+
+**重试尚未发布的正式标签。** 在 `main` 修复构建环境后，打开 **Actions → Release → Run workflow**。选择 `main`，填写已有标签，例如 `v2.0.0`。工作流会检出原标签的源码和说明，完整测试后再发布。若该版本已发布，请先检查已有附件。
+
 **Public preview opt-in.** A tag matching `vX.Y.Z-rc.N` publishes a pre-release after CI if the tagged commit includes a nonempty `.github/release-previews/<tag>.md`. Review that file before pushing. This path leaves the latest stable release unchanged.
 
 **预览版发布。** 推送 `vX.Y.Z-rc.N` 标签时，如果该提交包含非空的 `.github/release-previews/<标签>.md`，CI 通过后会按这份说明发布预览版，保留原有的最新稳定版。推送前请检查说明。
