@@ -75,12 +75,6 @@ impl View<'_> {
                         if let Mode::Panel(panel) = self.mode {
                             self.panel(c, panel);
                         }
-                        if self.tools.shelf.dragging {
-                            c.color((0.13, 0.54, 0.88), 0.94);
-                            cairo_paint_with_alpha(cr, 0.94);
-                            c.color(WHITE, 1.);
-                            c.centered(tr("松开即可暂存"), CX, h / 2., 278., 16., true);
-                        }
                         cairo_restore(cr);
                     }
                     Part::Player => {

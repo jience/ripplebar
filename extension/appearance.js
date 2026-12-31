@@ -15,7 +15,7 @@ const scenes = [
     ['inbox', '消息中心'], ['inbox-later', '稍后列表'], ['inbox-edit', '调整提醒'],
     ['music-lyrics', '动态歌词'], ['music-sources', '音乐来源'], ['files', '文件暂存'],
     ['duet-files', '双岛暂存', 'files'], ['duet-dashboard', '双岛首页', 'dashboard'],
-    ['compact-duet', '双任务收起', 'compact'],
+    ['compact-duet', '双任务收起', 'compact'], ['files-filter', '文件分类'], ['files-drop', '拖入预览'],
 ];
 
 export function previewOptions(index, s, scheme) {

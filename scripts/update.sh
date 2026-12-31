@@ -21,6 +21,8 @@ for file in strings.tsv i18n.js weather.js cities.js desktop.js clock.js config.
     if [[ -f "$dest/$file" && ! -L "$dest/$file" ]]; then
         if cmp -s "extension/$file" "$dest/$file"; then continue; fi
         case "$file:$(sha256sum < "$dest/$file" | cut -d' ' -f1)" in
+            appearance.js:18f1255b0f5e936e29e3b4d8db274479c280f7fbb4fadd477a9daaf55037f19d|\
+            strings.tsv:2cd7ded451e4363379020d8ec84cfbc69ffc16393a72e6fe982a88467f8f09b8|\
             appearance.js:6f96e497aab8ca8795a49e928296b8701dff938704f0d7cd2fb5fecf14419db4|\
             config.js:923b09aab8e9e1db458ecbf2ee95c5cfbae24152f09ad11c3d7881da56848d2e|\
             prefs.js:37c4b9136b4b12820d4a151a1c99fb7030ab477633e44f685f8b9c402d40c061|\

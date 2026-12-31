@@ -100,6 +100,8 @@ Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the shelf and d
 | [![An empty shelf with an arrow marking where to drop files and folders](docs/assets/daily/en/files.png)](docs/assets/daily/en/files.png) | [![The shelf holds a trip itinerary, a beach photo, a spreadsheet and a ZIP archive](docs/assets/daily/en/files-full.png)](docs/assets/daily/en/files-full.png) |
 | Drop in files or folders from different locations. Close the shelf while you write. Your items stay on the shelf. | Select several cards and drag them into your draft together. Hover over a card and click **×** to remove it. The original file stays in place. |
 
+**[Current source build](#try-or-install-from-source) only.** Need the PDF and spreadsheet without the photos? Click the item count on the shelf, choose **Document** and press <kbd>Ctrl</kbd> + <kbd>A</kbd> to select every document across all pages. Drag a selected item into your email. The stacked icon shows how many items you’re copying. [Filter files and undo removals](docs/guide.md#file-categories)
+
 Want the island on the right display? Pick that monitor under **Appearance → Placement**. You can also set **Display behavior** to follow the pointer or active window. Displays without the GNOME clock use the stacked layout.
 
 ### Keep listening without switching windows

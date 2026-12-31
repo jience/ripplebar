@@ -65,11 +65,24 @@ unsafe extern "C" {
     pub fn gtk_widget_add_controller(widget: Ptr, controller: Ptr);
     pub fn gtk_gesture_drag_new() -> Ptr;
     pub fn gtk_drop_target_new(kind: usize, actions: u32) -> Ptr;
+    pub fn gtk_drop_target_get_formats(target: Ptr) -> Ptr;
+    pub fn gtk_drop_target_get_actions(target: Ptr) -> u32;
+    pub fn gtk_drop_target_set_preload(target: Ptr, preload: i32);
+    pub fn gtk_drop_target_get_value(target: Ptr) -> Ptr;
+    pub fn gtk_drop_target_get_current_drop(target: Ptr) -> Ptr;
+    pub fn gdk_drop_get_formats(drop: Ptr) -> Ptr;
+    pub fn gdk_drop_get_actions(drop: Ptr) -> u32;
+    pub fn gdk_content_formats_match_gtype(first: Ptr, second: Ptr) -> usize;
+    pub fn gdk_content_formats_contain_mime_type(formats: Ptr, mime: Str) -> i32;
     pub fn gdk_file_list_get_type() -> usize;
     pub fn gdk_file_list_get_files(files: Ptr) -> *const ListNode;
     pub fn gtk_drag_source_new() -> Ptr;
     pub fn gtk_drag_source_set_actions(source: Ptr, actions: u32);
     pub fn gtk_drag_source_set_icon(source: Ptr, paintable: Ptr, x: i32, y: i32);
+    pub fn gtk_drag_source_get_drag(source: Ptr) -> Ptr;
+    pub fn gtk_drag_icon_get_for_drag(drag: Ptr) -> Ptr;
+    pub fn gtk_drag_icon_set_child(icon: Ptr, child: Ptr);
+    pub fn gdk_texture_new_for_pixbuf(pixbuf: Ptr) -> Ptr;
     pub fn gdk_content_provider_new_for_bytes(mime: Str, bytes: Ptr) -> Ptr;
     pub fn gtk_gesture_click_new() -> Ptr;
     pub fn gtk_gesture_single_set_button(g: Ptr, b: u32);
@@ -135,6 +148,7 @@ unsafe extern "C" {
     pub fn g_file_new_for_uri(uri: Str) -> Ptr;
     pub fn g_file_new_for_path(path: Str) -> Ptr;
     pub fn g_file_get_path(file: Ptr) -> *mut c_char;
+    pub fn g_file_is_native(file: Ptr) -> i32;
     pub fn g_file_get_uri(file: Ptr) -> *mut c_char;
     pub fn g_memory_input_stream_new_from_data(data: *const u8, size: isize, drop: Ptr) -> Ptr;
     pub fn g_dbus_connection_call(

@@ -1,58 +1,7 @@
 //! Shelf artwork only uses the metadata and thumbnails cached when files arrive.
 use super::*;
 use crate::draw::material::{INK, LAVENDER};
-use crate::tools::FileLayout;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum FileKind {
-    Folder,
-    Pdf,
-    Sheet,
-    Archive,
-    Image,
-    Audio,
-    Video,
-    Document,
-    Other,
-}
-
-impl FileKind {
-    fn of(path: &Path, folder: bool) -> Self {
-        if folder {
-            return Self::Folder;
-        }
-        let ext = path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default();
-        match ext.to_ascii_lowercase().as_str() {
-            "pdf" => Self::Pdf,
-            "xls" | "xlsx" | "ods" | "csv" | "tsv" => Self::Sheet,
-            "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "zst" => Self::Archive,
-            "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "avif" | "heic" => {
-                Self::Image
-            }
-            "mp3" | "ogg" | "flac" | "aac" | "wav" | "m4a" => Self::Audio,
-            "mp4" | "mkv" | "webm" | "avi" | "mov" => Self::Video,
-            "doc" | "docx" | "odt" | "txt" | "md" | "rtf" => Self::Document,
-            _ => Self::Other,
-        }
-    }
-
-    fn label(self) -> &'static str {
-        tr(match self {
-            Self::Folder => "文件夹",
-            Self::Pdf => "PDF 文档",
-            Self::Sheet => "电子表格",
-            Self::Archive => "压缩包",
-            Self::Image => "图片",
-            Self::Audio => "音乐",
-            Self::Video => "视频",
-            Self::Document => "文档",
-            Self::Other => "文件",
-        })
-    }
-}
+use crate::tools::{FileKind, FileLayout, Filter, Shelf};
 
 fn size_label(bytes: u64) -> String {
     let mut size = bytes as f64;
@@ -255,8 +204,14 @@ impl View<'_> {
             c.color(WHITE, 0.82);
             c.file_border((76., 43., 360., 108.), 15., 0.8);
         }
-        for (slot, path) in s.paths.iter().skip(s.page * PAGE).take(PAGE).enumerate() {
-            let index = s.page * PAGE + slot;
+        for (slot, index) in s
+            .visible()
+            .into_iter()
+            .skip(s.page * PAGE)
+            .take(PAGE)
+            .enumerate()
+        {
+            let path = &s.paths[index];
             let selected = s.selected.contains(path);
             let pinned = s.pinned.contains(path);
             let remove = self.hot == Some(Hit::Tool(Action::Remove(index)));
@@ -366,57 +321,184 @@ impl View<'_> {
                 cairo_restore(c.0);
             }
         }
-        if s.dragging {
-            c.color(accent, 0.85);
-            c.file_border((76., 43., 360., 108.), 16., 1.2);
-        }
         self.file_footer(c, layout);
     }
 
-    fn file_footer(&self, c: &Canvas, layout: FileLayout) {
+    pub(super) fn file_drop(&self, c: &Canvas, layout: FileLayout) {
+        let (ink, dim, accent) = self.file_ink(layout);
+        let shelf = &self.tools.shelf;
+        c.color(accent, 0.09);
+        c.fill_box(80., 46., 352., 160., 20.);
+        c.color(accent, 0.55);
+        c.file_border((80., 46., 352., 160.), 20., 1.3);
+        c.color(accent, 0.16);
+        c.pill(CX - 23., 67., 46., 46.);
+        c.color(accent, 1.);
+        c.symbol(Panel::Transfers, CX, 90.);
+        let count = shelf.incoming.filter(|_| !self.tools.hub.privacy);
+        if let Some(n) = count {
+            c.color(accent, 1.);
+            c.pill(CX + 12., 61., 32., 21.);
+            c.color(if self.mist() { WHITE } else { INK }, 1.);
+            c.centered(&n.to_string(), CX + 28., 71.5, 30., 11.5, true);
+        }
+        c.color(ink, 1.);
+        c.centered(tr("松开即可暂存"), CX, 136., 305., 16., true);
+        c.color(dim, 1.);
+        let limit = shelf.paths.len() >= crate::tools::CAP;
+        c.centered(
+            tr(if limit {
+                "已达 40 项上限"
+            } else {
+                "拖到其他窗口即可复制，原文件保留"
+            }),
+            CX,
+            167.,
+            322.,
+            11.5,
+            false,
+        );
+    }
+
+    pub(super) fn file_filters(&self, c: &Canvas, layout: FileLayout) {
+        let s = &self.tools.shelf;
+        let (ink, dim, accent) = self.file_ink(layout);
+        for slot in 0..=Filter::ALL.len() {
+            let action = Shelf::menu_action(slot);
+            let (x, y, w, h) = Shelf::menu_rect(slot);
+            let active = action == Action::Filter(s.filter);
+            let hot = self.hot == Some(Hit::Tool(action))
+                || self.tools.hub.keyboard && s.filter_cursor == slot;
+            c.color(
+                if active || hot { accent } else { ink },
+                if active {
+                    0.18
+                } else if hot {
+                    0.12
+                } else {
+                    0.065
+                },
+            );
+            c.fill_box(x, y, w, h, 12.);
+            if active || hot {
+                c.color(accent, if hot { 0.85 } else { 0.42 });
+                c.file_border((x, y, w, h), 12., 1.);
+            }
+            if let Some(&filter) = Filter::ALL.get(slot) {
+                let count = s.filter_count(filter);
+                c.color(
+                    if active { accent } else { ink },
+                    if count == 0 { 0.64 } else { 1. },
+                );
+                c.text(filter.label(), x + 12., y + h / 2., w - 55., 12.2, true);
+                c.color(if active { accent } else { dim }, 0.15);
+                c.pill(x + w - 41., y + 8., 31., 20.);
+                c.color(if active { accent } else { dim }, 1.);
+                c.centered(&count.to_string(), x + w - 25., y + h / 2., 30., 11.6, true);
+            } else {
+                c.color(accent, 1.);
+                c.centered(s.toggle_label(), x + w / 2., y + h / 2., w - 10., 12., true);
+            }
+        }
+    }
+
+    pub(super) fn file_footer(&self, c: &Canvas, layout: FileLayout) {
         let s = &self.tools.shelf;
         let (text, dim, accent) = self.file_ink(layout);
         let cy = layout.footer();
         let clear = layout.clear_center(s);
-        c.color(text, 1.);
-        if s.feedback.is_empty() {
-            let count = if s.selected.is_empty() {
-                format!("{} {}", s.paths.len(), tr("项"))
+        let count = s.filter_count(s.filter);
+        let hot = |a| self.hot == Some(Hit::Tool(a));
+        c.color(accent, if hot(Action::FilterMenu) { 0.24 } else { 0.12 });
+        c.pill(82., cy - 11., 90., 22.);
+        c.color(accent, 1.);
+        let caption = format!("{}  {count}", s.filter.label());
+        c.centered(
+            &caption,
+            120.,
+            cy,
+            70.,
+            if caption.chars().count() > 12 {
+                9.
             } else {
-                format!("{} {} {}", tr("已选"), s.selected.len(), tr("项"))
-            };
-            let count_width = if s.selected.is_empty() {
-                55.
-            } else if count.is_ascii() {
-                108.
-            } else {
-                68.
-            };
-            c.text(&count, 86., cy, count_width, 11.2, true);
-            let size = s.total_bytes().map(size_label);
-            if let Some(size) = size {
-                c.color(dim, 1.);
-                c.text(
-                    &size,
-                    92. + count_width,
-                    cy,
-                    (clear - count_width - 122.).min(65.),
-                    10.5,
-                    false,
-                );
-            }
-        } else {
-            c.text(&s.feedback, 86., cy, clear - 120., 11.2, false);
-        }
-        c.color(
-            if self.hot == Some(Hit::Tool(Action::Clear)) {
-                text
-            } else {
-                dim
+                10.6
             },
-            1.,
+            true,
         );
-        c.centered(tr("清空"), clear, cy, 59., 11.4, false);
+        unsafe {
+            cairo_set_line_width(c.0, 1.2);
+        }
+        c.stroke(&[(156., cy - 1.5), (160., cy + 2.), (164., cy - 1.5)]);
+        if count > 0 {
+            let selecting = hot(Action::ToggleAll);
+            let feedback = !selecting && !s.feedback.is_empty();
+            let status = if selecting || s.selected.is_empty() {
+                s.toggle_label().to_owned()
+            } else {
+                format!("{} {}", tr("已选"), s.selected.len())
+            };
+            c.color(
+                if selecting || s.selected.is_empty() {
+                    accent
+                } else {
+                    text
+                },
+                1.,
+            );
+            c.text(
+                if feedback { &s.feedback } else { &status },
+                180.,
+                cy,
+                if feedback {
+                    clear - 180. - layout.clear_width(s) / 2.
+                } else {
+                    (clear - 216.).min(78.)
+                },
+                10.6,
+                true,
+            );
+            if s.pages() == 1 && s.feedback.is_empty() {
+                if let Some(bytes) = s.total_bytes() {
+                    c.color(dim, 1.);
+                    c.label(&size_label(bytes), (256., cy, 66.), 10.5, false, 2);
+                }
+            }
+            let action = s.clear_action();
+            let label = match action {
+                Action::RemoveSelected => "移除所选",
+                _ if s.filter != Filter::All => "清空本类",
+                _ => "清空",
+            };
+            c.color(
+                if hot(action) {
+                    if self.mist() {
+                        (0.72, 0.12, 0.17)
+                    } else {
+                        (1., 0.49, 0.48)
+                    }
+                } else {
+                    dim
+                },
+                1.,
+            );
+            let label = if s.pages() > 1 && tr(label).chars().count() > 10 {
+                if action == Action::RemoveSelected {
+                    tr("移除")
+                } else {
+                    tr("清空")
+                }
+            } else {
+                tr(label)
+            };
+            c.centered(
+                label,
+                clear,
+                cy,
+                layout.clear_width(s),
+                if label.len() > 10 { 10.4 } else { 11.3 },
+                false,
+            );
+        }
         if s.pages() > 1 {
             c.centered(
                 &format!("{}/{}", s.page + 1, s.pages()),

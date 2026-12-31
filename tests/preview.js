@@ -21,7 +21,7 @@ function render(scene, theme, scale, tint, radius = 28, ...extra) {
 const scenes = ['player','compact','inline','focus','duet','notice','spectrum','launcher','more',
     'weather','weather-hourly','weather-details','dashboard','dashboard-next','dashboard-summary',
     'inbox','inbox-group','inbox-later','inbox-edit','music-lyrics','music-sources',
-    'files','duet-files','duet-dashboard','compact-duet'];
+    'files','duet-files','duet-dashboard','compact-duet','files-filter','files-documents','files-drop'];
 for (const theme of Object.keys(choices.theme)) {
     for (const scene of scenes) {
         if (!render(scene, theme, 1.25, 'art'))
@@ -65,6 +65,11 @@ function player(scene, theme, spectrum, style = 'bars') {
 }
 
 const duet = player('duet', 'adaptive', 'on');
+for (const theme of ['adaptive','mist','vinyl']) {
+    const states=['files','files-filter','files-documents','files-drop'].map(scene=>render(scene,theme,1.25,'art'));
+    if (states.some((page,i)=>states.slice(i+1).some(other=>page.equal(other))))
+        throw new Error('File shelf state not rendered in ' + theme);
+}
 for (const [single,split] of [['files','duet-files'],['dashboard','duet-dashboard'],['compact','compact-duet']]) {
     const ink=render(single,'adaptive',1.25,'art');
     const mist=render(single,'mist',1.25,'art');

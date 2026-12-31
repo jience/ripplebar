@@ -577,13 +577,6 @@ impl View<'_> {
                     self.pin_button(&c, x, y);
                 }
             }
-            if self.tools.shelf.dragging && self.notice.is_none() && self.indicator.is_none() {
-                let c = Canvas(ctx, false);
-                c.color((0.13, 0.54, 0.88), 0.94);
-                cairo_paint_with_alpha(ctx, 0.94);
-                c.color(WHITE, 1.);
-                c.text(tr("松开即可暂存"), CX - 48., s.h / 2., 114., 15., true);
-            }
             self.unread_glow(&c);
             self.feedback(&c);
             if reveal < 1. {
@@ -814,6 +807,8 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         ("files", Mode::Panel(Panel::Files)),
         ("files-full", Mode::Panel(Panel::Files)),
         ("files-selected", Mode::Panel(Panel::Files)),
+        ("files-filter", Mode::Panel(Panel::Files)),
+        ("files-drop", Mode::Panel(Panel::Files)),
         ("more", Mode::Panel(Panel::Files)),
         ("more-monitor", Mode::Panel(Panel::Monitor)),
         ("monitor", Mode::Panel(Panel::Monitor)),
@@ -966,7 +961,13 @@ pub fn render(dir: &Path, glow: f64) -> std::io::Result<()> {
         };
         tools.hub.focus.started = name.starts_with("duet-");
         tools.hub.style.duet = name.starts_with("duet-");
-        if matches!(name, "files-selected" | "duet-files" | "mist-files") {
+        tools.shelf.filter_menu = name == "files-filter";
+        tools.shelf.dragging = name == "files-drop";
+        tools.shelf.incoming = tools.shelf.dragging.then_some(3);
+        if matches!(
+            name,
+            "files-selected" | "duet-files" | "mist-files" | "files-drop" | "files-filter"
+        ) {
             preview::files_demo(&mut tools);
         }
         tools.hub.reminders = Default::default();

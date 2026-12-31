@@ -4,12 +4,14 @@ use crate::model::CX;
 use crate::monitor::Monitor;
 use crate::usage::OverviewItem;
 use std::{collections::BTreeMap, path::PathBuf};
+mod collection;
+pub(crate) use collection::{FileKind, Filter};
 
 #[cfg(test)]
 mod files_tests;
 
 pub const PAGE: usize = 4;
-const CAP: usize = 40;
+pub(crate) const CAP: usize = 40;
 pub(crate) const PANEL_HEADER_Y: std::ops::Range<f64> = 4. ..42.;
 pub(crate) const PANEL_PIN_X: f64 = 388.;
 pub(crate) const PANEL_SETTINGS_X: f64 = 420.;
@@ -39,6 +41,10 @@ pub enum Action {
     Settings,
     Close,
     Remove(usize),
+    RemoveSelected,
+    ToggleAll,
+    FilterMenu,
+    Filter(Filter),
     Clear,
     Prev,
     Next,
@@ -72,6 +78,11 @@ pub struct Shelf {
     pub selected: Vec<PathBuf>,
     pub pinned: Vec<PathBuf>,
     pub undo: Vec<PathBuf>,
+    pub undo_slots: Vec<usize>,
+    pub filter: Filter,
+    pub filter_menu: bool,
+    pub filter_cursor: usize,
+    pub incoming: Option<usize>,
     pub preview: Option<usize>,
     pub preview_lines: Vec<String>,
 }
@@ -112,19 +123,17 @@ impl FileLayout {
     }
 
     pub fn clear_center(self, shelf: &Shelf) -> f64 {
-        if self != Self::Classic && shelf.pages() > 1 {
-            277.
-        } else {
-            shelf.clear_center()
-        }
+        if shelf.pages() > 1 { 277. } else { 379. }
+    }
+    pub fn clear_width(self, shelf: &Shelf) -> f64 {
+        if shelf.pages() > 1 { 70. } else { 100. }
     }
 
     fn item(self, shelf: &Shelf, x: f64, y: f64) -> Option<Action> {
         for slot in 0..PAGE {
             let (left, top, w, h) = self.bounds(slot);
             if (left..left + w).contains(&x) && (top..top + h).contains(&y) {
-                let index = shelf.page * PAGE + slot;
-                shelf.paths.get(index)?;
+                let index = shelf.file_index(slot)?;
                 let (cx, cy) = self.remove_center(slot);
                 return Some(
                     if (x - cx).abs() <= 11.5 && (cy - 12. ..cy + 12.).contains(&y) {
@@ -140,12 +149,42 @@ impl FileLayout {
 }
 
 impl Shelf {
-    pub fn clear_center(&self) -> f64 {
-        if self.pages() == 1 {
-            CX + 141.
+    pub fn page_count(&self) -> usize {
+        self.filter_count(self.filter)
+            .saturating_sub(self.page * PAGE)
+            .min(PAGE)
+    }
+    pub fn menu_action(slot: usize) -> Action {
+        Filter::ALL
+            .get(slot)
+            .copied()
+            .map_or(Action::ToggleAll, Action::Filter)
+    }
+    pub fn menu_rect(slot: usize) -> (f64, f64, f64, f64) {
+        (
+            82. + (slot % 2) as f64 * 178.,
+            46. + (slot / 2) as f64 * 42.,
+            170.,
+            36.,
+        )
+    }
+    pub fn toggle_label(&self) -> &'static str {
+        tr(if self.all_visible_selected() {
+            "取消全选"
         } else {
-            CX - 25.
+            "全选"
+        })
+    }
+    pub fn clear_action(&self) -> Action {
+        if self.selected.is_empty() {
+            Action::Clear
+        } else {
+            Action::RemoveSelected
         }
+    }
+    pub fn hide_drop(&mut self) {
+        self.dragging = false;
+        self.incoming = None;
     }
     pub fn show_preview(&mut self, index: Option<usize>) {
         self.preview = index;
@@ -179,15 +218,15 @@ impl Shelf {
         }
     }
     pub fn pages(&self) -> usize {
-        self.paths.len().div_ceil(PAGE).max(1)
+        self.filter_count(self.filter).div_ceil(PAGE).max(1)
     }
     pub fn total_bytes(&self) -> Option<u64> {
-        let paths = if self.selected.is_empty() {
-            &self.paths
-        } else {
-            &self.selected
-        };
-        paths.iter().try_fold(0u64, |sum, path| {
+        let mut visible = self
+            .visible()
+            .into_iter()
+            .map(|i| &self.paths[i])
+            .filter(|p| self.selected.is_empty() || self.selected.contains(p));
+        visible.try_fold(0u64, |sum, path| {
             sum.checked_add(self.sizes.get(path).copied().flatten()?)
         })
     }
@@ -209,6 +248,13 @@ impl Shelf {
         }
         let added = self.paths.len() - before;
         if added > 0 {
+            self.filter_menu = false;
+            self.show_preview(None);
+            if self.filter != Filter::All
+                && self.visible().into_iter().filter(|i| *i >= before).count() < added
+            {
+                self.set_filter(Filter::All);
+            }
             self.page = self.pages() - 1;
         }
         self.feedback = if ignored > 0 && self.paths.len() == CAP {
@@ -222,27 +268,88 @@ impl Shelf {
         };
         added > 0
     }
+    // Reinsert references in their original slots. If space is tight or a
+    // drive is offline, keep the remainder for a later undo.
+    fn restore_references(&mut self) {
+        let mut restored = Vec::new();
+        let mut positions = std::mem::take(&mut self.undo_slots).into_iter();
+        for path in std::mem::take(&mut self.undo) {
+            let slot = positions.next().unwrap_or(self.paths.len());
+            if self.paths.contains(&path) {
+                continue;
+            }
+            if self.paths.len() < CAP && path.is_absolute() {
+                if let Some(meta) = path.metadata().ok().filter(|m| m.is_file() || m.is_dir()) {
+                    self.sizes
+                        .insert(path.clone(), meta.is_file().then_some(meta.len()));
+                    restored.push(path.clone());
+                    self.paths.insert(
+                        slot.saturating_sub(self.undo.len()).min(self.paths.len()),
+                        path,
+                    );
+                    continue;
+                }
+            }
+            self.undo.push(path);
+            self.undo_slots.push(slot);
+        }
+        if !restored.is_empty() {
+            if !self
+                .visible()
+                .iter()
+                .any(|&i| restored.contains(&self.paths[i]))
+            {
+                self.set_filter(Filter::All);
+            }
+            if let Some(index) = self
+                .visible()
+                .iter()
+                .position(|&i| restored.contains(&self.paths[i]))
+            {
+                self.page = index / PAGE;
+            }
+        }
+        if !self.undo.is_empty() {
+            self.feedback = tr(if self.paths.len() == CAP {
+                "已达 40 项上限"
+            } else {
+                "文件已移动或不可用"
+            })
+            .into();
+        }
+    }
     pub fn change(&mut self, action: Action) {
         self.feedback.clear();
         self.show_preview(None);
         match action {
             Action::Remove(i) if i < self.paths.len() => {
+                self.undo_slots = vec![i];
                 self.undo = vec![self.paths.remove(i)];
                 self.pinned.retain(|p| self.paths.contains(p));
             }
-            Action::Clear => {
-                self.undo = self
-                    .paths
+            Action::FilterMenu => {
+                self.filter_menu = !self.filter_menu;
+                self.filter_cursor = Filter::ALL
                     .iter()
-                    .filter(|p| !self.pinned.contains(p))
-                    .cloned()
-                    .collect();
-                self.paths.retain(|p| self.pinned.contains(p));
+                    .position(|f| *f == self.filter)
+                    .unwrap_or(0);
             }
-            Action::Undo if !self.undo.is_empty() => {
-                let paths = std::mem::take(&mut self.undo);
-                self.add(paths);
+            Action::Filter(filter) => self.set_filter(filter),
+            Action::ToggleAll => {
+                self.filter_menu = false;
+                self.toggle_all();
             }
+            Action::Clear | Action::RemoveSelected => {
+                let changed = if action == Action::Clear {
+                    self.clear_visible()
+                } else {
+                    self.remove_selected()
+                };
+                if !changed && self.filter_count(self.filter) > 0 {
+                    self.feedback = tr("已保留固定项").into();
+                }
+            }
+            Action::Undo if !self.undo.is_empty() => self.restore_references(),
             Action::Tile(i) if i < self.paths.len() => {
                 let path = &self.paths[i];
                 if self.selected.contains(path) {
@@ -308,12 +415,7 @@ impl Tools {
     pub fn normalize_panel(&mut self, p: Panel) {
         let count = match p {
             Panel::Inbox => return self.hub.normalize_inbox(),
-            Panel::Files => self
-                .shelf
-                .paths
-                .len()
-                .saturating_sub(self.shelf.page * PAGE)
-                .clamp(1, PAGE),
+            Panel::Files => self.shelf.page_count().max(1),
             Panel::Music => {
                 self.hub.page(p, 0);
                 self.hub
@@ -393,6 +495,20 @@ impl Tools {
         if self.shelf.preview.is_some() {
             return Some(Action::Button(9));
         }
+        if self.shelf.filter_menu {
+            return (0..=Filter::ALL.len()).find_map(|slot| {
+                let (l, t, w, h) = Shelf::menu_rect(slot);
+                ((l..l + w).contains(&x) && (t..t + h).contains(&y))
+                    .then(|| Shelf::menu_action(slot))
+            });
+        }
+        if self.shelf.filter != Filter::All
+            && self.shelf.filter_count(self.shelf.filter) == 0
+            && (194. ..318.).contains(&x)
+            && (97. ..131.).contains(&y)
+        {
+            return Some(Action::Filter(Filter::All));
+        }
         let layout = self.file_layout();
         if let Some(action) = layout.item(&self.shelf, x, y) {
             return Some(action);
@@ -412,8 +528,20 @@ impl Tools {
             148. ..174.
         };
         if footer.contains(&y) {
-            if (x - layout.clear_center(&self.shelf)).abs() < 31. && !self.shelf.paths.is_empty() {
-                return Some(Action::Clear);
+            let clear = layout.clear_center(&self.shelf);
+            if (82. ..174.).contains(&x)
+                && (!self.shelf.paths.is_empty() || self.shelf.filter != Filter::All)
+            {
+                return Some(Action::FilterMenu);
+            }
+            let half = layout.clear_width(&self.shelf) / 2.;
+            if (174. ..(clear - half).min(256.)).contains(&x)
+                && self.shelf.filter_count(self.shelf.filter) > 0
+            {
+                return Some(Action::ToggleAll);
+            }
+            if (x - clear).abs() < half && self.shelf.filter_count(self.shelf.filter) > 0 {
+                return Some(self.shelf.clear_action());
             }
             if (CX + 64. ..CX + 94.).contains(&x) && self.shelf.page > 0 {
                 return Some(Action::Prev);

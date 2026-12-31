@@ -4,6 +4,7 @@
 
 ## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.9.0...main)
 
+- **File shelf · 文件暂存** — Filter by type and select across pages. Batch removal keeps pinned references, and Undo restores the original order. Drag previews use cached thumbnails and counts when available. 新增按类型筛选、跨页全选、批量移除及按原顺序撤销。批量移除保留固定项，拖放预览按可用数据展示缩略图与数量。
 - **Adaptive layout · 自适应布局** — Ink puts a focus dial beside the essentials. Twin Islands keeps the timer on a separate card while you work with another tool. Click the side button to pause or resume. 墨影单岛以专注表盘为主，双栖将计时器移到侧岛，切换任务时也能暂停和继续。
 - **Morning Mist · 晨雾** — Choose a light theme with translucent surfaces, illustrated weather, a record sleeve and a file list. It can follow the system light setting. 新增独立浅色主题，搭配天气插画、唱片封套与文件列表，支持跟随系统明暗模式。
 - **Navigation and files · 导航与文件** — Overview, Music and Files come first on a fresh setup. Existing custom orders are preserved. The shelf shows type icons and the total size of selected files when known. 新安装默认显示概览、音乐和文件，保留旧版自定义顺序。暂存区按类型绘制图标，可显示已选文件的总大小。

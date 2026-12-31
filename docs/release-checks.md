@@ -29,6 +29,8 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 
 ## Live GNOME session / 真机测试
 
+- [ ] Filter five images and a document across pages, pin one image, select all images and remove the selection. Undo and verify order, pins and file contents. 用五张图片和一份文档测试跨页筛选，固定一张图片，全选图片后批量移除。撤销后核对顺序、固定项和原件内容。
+- [ ] Drag a local batch in and out, cancel it and test a portal source. Check counts when available, no preview details while sharing and copy-only drops. 测试本地多文件拖入、拖出、取消和门户来源。核对可用时的数量、共享时的隐私保护与仅复制行为。
 - [ ] Compare a fresh installation with an older profile that only customized some tab positions. Verify hidden tools, keyboard order and saved looks after restart. 对比新安装与只修改过部分导航顺序的旧配置，重启后确认隐藏项、键盘顺序和已存外观方案。
 - [ ] In Adaptive, start a timer and open Files, Music and Dashboard. Pause via the side button, open Focus from the rest of the card and verify clicks pass through the gap. 在自适应主题下开始专注并切换文件、音乐和概览，检查侧岛按钮暂停、卡片跳转和中间间隙穿透。
 - [ ] Switch from Liquid Glass to Morning Mist and back while a panel is open. Test the file grid and list with four items, a folder, multiple pages and an external drop target. 打开面板时在液态玻璃和晨雾间切换，检查旧模糊层回收。用四个文件、文件夹、多页及跨窗口拖放对比网格和列表。

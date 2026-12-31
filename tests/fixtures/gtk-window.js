@@ -67,9 +67,10 @@ const theme = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Theme');
 const finish = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Glass finish');
 const scene = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Preview scene');
 if (theme.model.get_string(5) !== 'Liquid Glass' || theme.model.get_string(6) !== 'Morning Mist' ||
-    scene?.model.get_n_items() !== 20 || scene.model.get_string(15) !== 'Music sources' ||
+    scene?.model.get_n_items() !== 22 || scene.model.get_string(15) !== 'Music sources' ||
     scene.model.get_string(16) !== 'Files' || scene.model.get_string(17) !== 'Dual islands · Files' ||
-    scene.model.get_string(18) !== 'Dual islands · Dashboard' || scene.model.get_string(19) !== 'Compact dual islands')
+    scene.model.get_string(18) !== 'Dual islands · Dashboard' || scene.model.get_string(19) !== 'Compact dual islands' ||
+    scene.model.get_string(20) !== 'File categories' || scene.model.get_string(21) !== 'Drop preview')
     throw new Error('Expected the new theme and preview scenes after the existing choices');
 theme.selected = 5;
 if (!finish.visible || loadConfig().theme !== 'liquid')

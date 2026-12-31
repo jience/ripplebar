@@ -76,6 +76,14 @@ impl View<'_> {
         let s = &self.tools.shelf;
         let layout = self.tools.file_layout();
         let (text, dim, accent) = self.file_ink(layout);
+        if s.dragging && self.mode == Mode::Panel(Panel::Files) && !self.tools.hub.sharing {
+            self.file_drop(c, layout);
+            return;
+        }
+        if s.filter_menu {
+            self.file_filters(c, layout);
+            return;
+        }
         if let Some(path) = s.preview.and_then(|i| s.paths.get(i)) {
             if let Some(pic) = self.tools.hub.thumb.get(path) {
                 c.picture(Some(pic), CX - 68., 44., 136., Picture::Music);
@@ -102,6 +110,19 @@ impl View<'_> {
             }
             c.color(text, 1.);
             c.centered(&path.to_string_lossy(), CX, 199., 338., 12., false);
+            return;
+        }
+        if s.filter != crate::tools::Filter::All && s.filter_count(s.filter) == 0 {
+            c.color(dim, 1.);
+            c.centered(tr("该分类暂无文件"), CX, 76., 330., 14., false);
+            c.color(accent, 0.16);
+            c.pill(194., 97., 124., 34.);
+            c.color(accent, 1.);
+            c.centered(tr("返回全部"), CX, 114., 119., 12., true);
+            self.file_footer(c, layout);
+            if !s.undo.is_empty() {
+                self.actions(c, Panel::Files);
+            }
             return;
         }
         if s.paths.is_empty() {
@@ -137,7 +158,14 @@ impl View<'_> {
             self.actions(c, Panel::Files);
             return;
         }
-        for (slot, path) in s.paths.iter().skip(s.page * PAGE).take(PAGE).enumerate() {
+        for (slot, index) in s
+            .visible()
+            .into_iter()
+            .skip(s.page * PAGE)
+            .take(PAGE)
+            .enumerate()
+        {
+            let path = &s.paths[index];
             let x = CX - 167. + slot as f64 * 86.;
             let selected = s.selected.contains(path);
             unsafe {
@@ -146,7 +174,7 @@ impl View<'_> {
             if self.animate
                 && self.tools.hub.style.added > 0.
                 && !self.tools.hub.style.lite
-                && s.page * PAGE + slot + 1 == s.paths.len()
+                && index + 1 == s.paths.len()
             {
                 let t = (self.time - self.tools.hub.style.added) / 0.28;
                 if (0. ..1.).contains(&t) {
@@ -232,7 +260,6 @@ impl View<'_> {
                 11.,
                 false,
             );
-            let index = s.page * PAGE + slot;
             let hot = self.hot == Some(Hit::Tool(Action::Remove(index)));
             if hot
                 || self.hot == Some(Hit::Tool(Action::Tile(index)))
@@ -245,48 +272,7 @@ impl View<'_> {
                 cairo_restore(c.0);
             }
         }
-        c.color(dim, 1.);
-        let count = if s.selected.is_empty() {
-            format!("{} {}", s.paths.len(), tr("项"))
-        } else {
-            format!("✓ {} / {}", s.selected.len(), s.paths.len())
-        };
-        c.text(
-            if s.feedback.is_empty() {
-                &count
-            } else {
-                &s.feedback
-            },
-            CX - 158.,
-            151.,
-            105.,
-            11.,
-            false,
-        );
-        c.color(
-            if self.hot == Some(Hit::Tool(Action::Clear)) {
-                text
-            } else {
-                dim
-            },
-            1.,
-        );
-        c.centered(tr("清空"), s.clear_center(), 151., 60., 12., false);
-        if s.pages() > 1 {
-            c.color(text, if s.page > 0 { 1. } else { 0.35 });
-            c.text("‹", CX + 75., 149., 18., 20., false);
-            c.color(dim, 1.);
-            c.text(
-                &format!("{}/{}", s.page + 1, s.pages()),
-                CX + 100.,
-                151.,
-                42.,
-                12.,
-                false,
-            );
-            c.color(text, if s.page + 1 < s.pages() { 1. } else { 0.35 });
-            c.text("›", CX + 145., 149., 18., 20., false);
-        }
+        self.file_footer(c, layout);
         self.actions(c, Panel::Files);
     }
 

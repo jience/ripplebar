@@ -105,6 +105,10 @@ impl App {
         self.chat.duration = Some(num("noticeSeconds", 10.).clamp(2., 30.));
         let was_private = h.privacy;
         h.privacy = flag("privacy");
+        if h.privacy {
+            self.tools.shelf.hide_drop();
+            crate::transfer::hide_preview();
+        }
         h.reminders.lights = flag("unreadLight") && flag("banners");
         if !h.reminders.lights {
             h.reminders.clear();
@@ -227,11 +231,29 @@ impl App {
                 .map(|tool| format!("{} · {}", tr("更多"), tool.title()))
         } else {
             match p {
+                Panel::Files if self.tools.shelf.filter_menu => {
+                    let shelf = &self.tools.shelf;
+                    Some(
+                        crate::tools::Filter::ALL
+                            .get(shelf.filter_cursor)
+                            .map_or_else(
+                                || shelf.toggle_label().to_owned(),
+                                |f| {
+                                    format!(
+                                        "{} · {} {}",
+                                        tr("文件分类"),
+                                        f.label(),
+                                        shelf.filter_count(*f)
+                                    )
+                                },
+                            ),
+                    )
+                }
                 Panel::Files => self
                     .tools
                     .shelf
-                    .paths
-                    .get(self.tools.shelf.page * 4 + i)
+                    .file_index(i)
+                    .and_then(|index| self.tools.shelf.paths.get(index))
                     .and_then(|s| s.file_name())
                     .map(|s| s.to_string_lossy().into_owned()),
                 Panel::Usage => self
@@ -287,6 +309,7 @@ impl App {
             self.reset_description();
         }
         self.tools.shelf.show_preview(None);
+        self.tools.shelf.filter_menu = false;
         let h = &mut self.tools.hub;
         h.more_cursor = None;
         h.style.changed = now();
@@ -387,7 +410,13 @@ impl App {
                 let s = &self.tools.shelf;
                 let thumbs = &mut self.tools.hub.thumb;
                 thumbs.retain(|p, _| s.paths.contains(p));
-                for path in s.paths.iter().skip(s.page * 4).take(4) {
+                for index in s
+                    .visible()
+                    .into_iter()
+                    .skip(s.page * crate::tools::PAGE)
+                    .take(crate::tools::PAGE)
+                {
+                    let path = &s.paths[index];
                     if thumbs.contains_key(path) {
                         continue;
                     }
@@ -779,6 +808,8 @@ impl App {
             }
             "blur" => self.finish_keyboard(),
             "lock" => {
+                self.tools.shelf.hide_drop();
+                crate::transfer::hide_preview();
                 h.purge();
                 h.reminders.protect();
                 self.update_light();
@@ -790,6 +821,8 @@ impl App {
             "sharing" => {
                 h.sharing = id == "1";
                 if h.sharing {
+                    self.tools.shelf.hide_drop();
+                    crate::transfer::hide_preview();
                     h.purge();
                     h.reminders.protect();
                     h.transfers.clear();

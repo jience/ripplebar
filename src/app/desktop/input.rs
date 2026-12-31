@@ -1,5 +1,6 @@
 use super::*;
 use crate::inbox::{Command, Screen};
+use crate::tools::{Filter, Shelf};
 
 impl App {
     pub(crate) fn toggle_running_focus(&mut self) {
@@ -83,6 +84,7 @@ impl App {
             return;
         };
         if action == Action::More {
+            self.tools.shelf.filter_menu = false;
             // A click on a hover-opened monitor or usage view pins it until dismissal.
             if self.ui.panel.is_none() {
                 self.panel(Some(p));
@@ -150,6 +152,17 @@ impl App {
             }
             (Panel::Files, _) => {
                 s.change(action);
+                if matches!(
+                    action,
+                    Action::Filter(_)
+                        | Action::Next
+                        | Action::Prev
+                        | Action::RemoveSelected
+                        | Action::Clear
+                        | Action::Undo
+                ) {
+                    h.cursor = 0;
+                }
                 if matches!(action, Action::Pin | Action::Remove(_)) {
                     persist_pins(&self.tools);
                 }
@@ -308,6 +321,32 @@ impl App {
             self.wake();
             return;
         }
+        if p == Panel::Files && self.tools.shelf.filter_menu {
+            let s = &mut self.tools.shelf;
+            let n = Filter::ALL.len() + 1;
+            let delta = match key {
+                0xff52 => -2,
+                0xff54 => 2,
+                0xff51 | 0xfe20 => -1,
+                0xff09 if state & 1 != 0 => -1,
+                0xff53 | 0xff09 => 1,
+                _ => 0,
+            };
+            s.filter_cursor = (s.filter_cursor as isize + delta).rem_euclid(n as isize) as usize;
+            let cmd = match key {
+                0xff1b => Some(Action::FilterMenu),
+                0x66 if state & 4 != 0 => Some(Action::FilterMenu),
+                0x61 if state & 4 != 0 => Some(Action::ToggleAll),
+                0xff0d | 0xff8d | 0x20 => Some(Shelf::menu_action(s.filter_cursor)),
+                _ => None,
+            };
+            if let Some(action) = cmd {
+                self.tool_action(action);
+            }
+            self.describe();
+            self.wake();
+            return;
+        }
         if h.editing && p == Panel::Clipboard {
             match key {
                 0xff1b | 0xff0d => h.editing = false,
@@ -327,15 +366,9 @@ impl App {
             return;
         }
         let i = h.cursor;
-        let index = self.tools.shelf.page * 4 + i;
+        let index = self.tools.shelf.file_index(i);
         let count = match p {
-            Panel::Files => self
-                .tools
-                .shelf
-                .paths
-                .len()
-                .saturating_sub(self.tools.shelf.page * 4)
-                .clamp(1, 4),
+            Panel::Files => self.tools.shelf.page_count().max(1),
             Panel::Focus => 4,
             Panel::Weather => h.action_count(p),
             Panel::Music => h
@@ -393,14 +426,22 @@ impl App {
                     h.page(p, if key == 0xff55 { -1 } else { 1 });
                 }
             }
-            0xffff if p == Panel::Files => self.tool_action(Action::Remove(index)),
+            0x66 if p == Panel::Files && state & 4 != 0 => self.tool_action(Action::FilterMenu),
+            0x61 if p == Panel::Files && state & 4 != 0 => self.tool_action(Action::ToggleAll),
+            0xffff if p == Panel::Files => {
+                if !self.tools.shelf.selected.is_empty() {
+                    self.tool_action(Action::RemoveSelected);
+                } else if let Some(index) = index {
+                    self.tool_action(Action::Remove(index));
+                }
+            }
             0x63 if p == Panel::Files && state & 4 != 0 => self.tool_action(Action::CopyPath),
             0x7a if p == Panel::Files && state & 4 != 0 => self.tool_action(Action::Undo),
-            0x20 if p == Panel::Files && index < self.tools.shelf.paths.len() => {
+            0x20 if p == Panel::Files => {
                 let selected = if self.tools.shelf.preview.is_some() {
                     None
                 } else {
-                    Some(index)
+                    index
                 };
                 self.tools.shelf.show_preview(selected);
             }
@@ -459,7 +500,14 @@ impl App {
                         .as_ref()
                         .and_then(|b| b.action(i))
                         .unwrap_or(Action::Settings),
-                    Panel::Files => Action::Tile(index),
+                    Panel::Files if self.tools.shelf.preview.is_some() => Action::Button(9),
+                    Panel::Files => match index {
+                        Some(index) => Action::Tile(index),
+                        None if self.tools.shelf.filter != Filter::All => {
+                            Action::Filter(Filter::All)
+                        }
+                        None => return,
+                    },
                     Panel::Focus | Panel::Weather => Action::Button(i),
                     Panel::Launcher => Action::Launch(i),
                     Panel::Usage => self

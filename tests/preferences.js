@@ -34,6 +34,8 @@ for (const [index, dual, single] of [
         check([dark, light, off].every(p => p.args.slice(11,14).join() === 'f,off,0'),
             'dashboard preview preserves temperature unit and card preferences');
 }
+check(previewOptions(20,previewSettings,'default').args[0] === 'files-filter' &&
+    previewOptions(21,previewSettings,'default').args[0] === 'files-drop','standalone file previews');
 check(previewOptions(16, previewSettings, 'default').args[0] === 'files' &&
     previewOptions(19, {...previewSettings, layout:'stacked'}, 'default').args[0] === 'compact',
     'separate files scene and stacked compact fallback');

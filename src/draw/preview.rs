@@ -127,8 +127,15 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
         music_demo(&mut tools.hub, scene, &track);
     }
     let mode = match scene.as_str() {
-        "files" | "duet-files" => {
+        "files" | "duet-files" | "files-filter" | "files-drop" | "files-documents" => {
             files_demo(&mut tools);
+            tools.shelf.filter_menu = scene == "files-filter";
+            tools.shelf.dragging = scene == "files-drop";
+            tools.shelf.incoming = tools.shelf.dragging.then_some(3);
+            if scene == "files-documents" {
+                tools.shelf.set_filter(crate::tools::Filter::Document);
+                tools.shelf.toggle_all();
+            }
             Mode::Panel(Panel::Files)
         }
         "music-lyrics" => Mode::Expanded,

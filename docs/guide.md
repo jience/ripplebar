@@ -209,6 +209,26 @@ Drop local files or folders on the open panel or visible music island. Switch to
 
 The shelf keeps four items per page and up to 40 local references. Click cards to select multiple items, then drag from a selected card. Use **×** to remove a reference. Clear retains pins. Undo restores the last batch of removed references. Only pinned paths persist after exit. Preview supports small images up to 4 MiB and the first six lines of common text files. Other files show their extension and path.
 
+### File categories
+
+**Current source build only.** Click the item count or current category on the shelf. Choose **All**, **Image**, **Document** (including PDFs and spreadsheets), **Archive**, **Audio & video**, **Folder** or **Other**. Changing categories keeps only selections that match the new filter.
+
+In the category menu, **Select all** includes every item across all pages of the current category. **Deselect all** clears the selection. Drag any selected item to copy the group. The stacked icon shows the item count. When dragging files onto the shelf, release them at the **Drop to save** prompt.
+
+With items selected, choose **Remove selected** to remove their references. With nothing selected, **Clear category** clears the current filter’s results. Both actions keep pinned items and leave original files untouched. **Undo** restores the most recent removal.
+
+For keyboard controls, open the panel with **Super+Shift+I** and choose **Files**.
+
+| Key | Action |
+| --- | --- |
+| **Ctrl+F** | Open categories. Use the arrow keys to choose, **Enter** to apply and **Esc** to return. |
+| **Ctrl+A** | Select all items in this category across pages. Press again to deselect all. |
+| **Ctrl+C** | Copy the selected paths. |
+| **Delete** | Remove the selection, or the focused reference if nothing is selected. |
+| **Ctrl+Z** | Undo the last removal. |
+
+### System monitor
+
 The monitor samples once per second while visible. It shows the last 40 CPU samples, memory usage and network transfer rates. CPU and network rates need two readings. Missing values appear as a dash. Network totals exclude loopback and common container bridges. VPNs can cause double counting. Choose **Appearance → Idle display → Monitor** to see the summary.
 
 ## Desktop tools
@@ -229,7 +249,7 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 | `island --devices` | Choose a system audio output. Enable Bluetooth status for connected devices, reported battery levels and low battery alerts. The × button disconnects a Bluetooth device. |
 | `island --transfers` | Enable launcher progress, .part and .crdownload changes in Downloads, and BlueZ OBEX transfers. Unknown sizes show available data only. Coverage depends on each application. The folder button opens Downloads. |
 
-**Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes a reference, Ctrl+C copies selected paths and Ctrl+Z undoes removal. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
+**Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes references, Ctrl+C copies selected paths and Ctrl+Z undoes removal. See [File categories](#file-categories) for batch actions in the source build. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
 
 **Privacy** Clipboard, history, screenshot collection, calendar, Bluetooth and transfer monitoring default to off. Use a dedicated screenshot directory because newly created images there can enter the shelf. Clipboard and alert history are memory-only and clear on lock. When Shell reports a new sharing session, the default privacy setting clears both and hides island notification details. Check GNOME’s own banner settings before sharing. Sensitive-format and password manager filters cannot identify every secret. Exclude apps or turn off capture when needed. Pins, favorite titles, focus totals and optional panel memory use the island directory under XDG_STATE_HOME (normally `~/.local/state/island/`). Uninstall retains user data.
 
