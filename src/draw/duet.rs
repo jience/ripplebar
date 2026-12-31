@@ -6,7 +6,8 @@ use crate::hub::clock;
 impl View<'_> {
     pub(super) fn duet(&self, c: &Canvas, pair: Pair) {
         let cr = c.0;
-        let (sx, sy) = self.shape.transform();
+        let geometry = PairGeometry::new(self.shape, pair);
+        let (sx, sy) = geometry.scale;
         if sx < 0.001 || sy < 0.001 {
             return;
         }
@@ -14,17 +15,13 @@ impl View<'_> {
             cairo_save(cr);
             cairo_translate(cr, CX * (1. - sx), 0.);
             cairo_scale(cr, sx, sy);
-            for (i, card) in pair
-                .cards(self.shape.radius)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
+            let mut companion = Vec::new();
+            for (i, card) in geometry.cards.into_iter().flatten().enumerate() {
                 let Card {
                     x, y, w, h, part, ..
                 } = card;
                 cairo_save(cr);
-                cairo_translate(cr, self.shape.card_shift(i), 0.);
+                cairo_translate(cr, geometry.shifts[i], 0.);
                 // Clip the composite once. Repeatedly clipping the material,
                 // tint and text would brighten translucent edge pixels.
                 let blending = i < 2 && self.shape.fluid && self.shape.split < 1.;
@@ -149,7 +146,7 @@ impl View<'_> {
                 }
                 if blending {
                     cairo_pop_group_to_source(cr);
-                    self.card_path(c, pair, i, card);
+                    self.card_path(c, &geometry, i, card, &mut companion);
                     cairo_fill(cr);
                 }
                 cairo_restore(cr);

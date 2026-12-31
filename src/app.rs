@@ -58,23 +58,27 @@ impl Press {
 struct Covers {
     url: String,
     image: Option<Art>,
-    tasks: Sender<String>,
-    results: Receiver<(String, Option<Vec<u8>>)>,
-    waiting: bool,
+    tasks: Sender<CoverRequest>,
+    pending: Option<Receiver<Option<Vec<u8>>>>,
+}
+struct CoverRequest {
+    uri: String,
+    reply: Sender<Option<Vec<u8>>>,
 }
 impl Covers {
     fn new(online: bool) -> Self {
-        let (tasks, jobs) = mpsc::channel::<String>();
-        let (done, results) = mpsc::channel();
+        let (tasks, jobs) = mpsc::channel::<CoverRequest>();
         std::thread::spawn(move || {
-            while let Ok(mut uri) = jobs.recv() {
+            while let Ok(mut job) = jobs.recv() {
                 // Drop superseded covers before doing disk or network I/O.
                 for newer in jobs.try_iter() {
-                    uri = newer;
+                    job = newer;
                 }
-                let data = art::bytes(&uri, online);
-                if done.send((uri, data)).is_err() {
-                    break;
+                let data = art::bytes(&job.uri, online);
+                if job.reply.send(data).is_ok() {
+                    // Attach a one-shot source to the default main context.
+                    // Only the GTK thread decodes images and touches App.
+                    unsafe { g_timeout_add(0, cover_ready, NIL) };
                 }
             }
         });
@@ -82,8 +86,7 @@ impl Covers {
             url: String::new(),
             image: None,
             tasks,
-            results,
-            waiting: false,
+            pending: None,
         }
     }
     fn request(&mut self, url: &str) {
@@ -91,6 +94,9 @@ impl Covers {
             return;
         }
         self.url = url.to_owned();
+        // An abandoned request drops its bytes even if the same URI is
+        // requested again before the old download finishes.
+        self.pending = None;
         if url == "demo" {
             self.image = Art::demo();
             return;
@@ -99,32 +105,36 @@ impl Covers {
             self.image = None;
             return;
         }
-        if self.tasks.send(url.to_owned()).is_ok() && !self.waiting {
-            self.waiting = true;
-            unsafe {
-                g_timeout_add(45, cover_ready, NIL);
-            }
+        let (reply, pending) = mpsc::channel();
+        let job = CoverRequest {
+            uri: url.to_owned(),
+            reply,
+        };
+        if self.tasks.send(job).is_ok() {
+            self.pending = Some(pending);
         }
+    }
+
+    fn apply(&mut self, previous: &mut Option<Art>) -> bool {
+        let Some(bytes) = self.pending.as_ref().and_then(|rx| rx.try_recv().ok()) else {
+            return false;
+        };
+        self.pending = None;
+        *previous = self.image.take();
+        self.image = bytes.as_deref().and_then(Art::album);
+        true
     }
 }
 
 unsafe extern "C" fn cover_ready(_: Ptr) -> i32 {
-    let mut keep = false;
     with(|a| {
-        while let Ok((url, bytes)) = a.cover.results.try_recv() {
-            if url == a.cover.url {
-                a.tools.hub.style.previous_cover = a.cover.image.take();
-                a.cover.image = bytes.as_deref().and_then(Art::album);
-                a.header = None;
-                a.tools.hub.style.cover_at = now();
-                a.cover.waiting = false;
-                a.wake();
-            }
+        if a.cover.apply(&mut a.tools.hub.style.previous_cover) {
+            a.header = None;
+            a.tools.hub.style.cover_at = now();
+            a.wake();
         }
-        keep = a.cover.waiting && !a.cover.url.is_empty() && a.cover.url != "demo";
-        a.cover.waiting = keep;
     });
-    keep as i32
+    0
 }
 
 pub struct App {
@@ -140,6 +150,7 @@ pub struct App {
     monitor_timer: u32,
     usage_timer: u32,
     glow_timer: u32,
+    wake_timer: schedule::WakeTimer,
     cover: Covers,
     icon: Option<Art>,
     pub mode: Mode,
@@ -294,7 +305,11 @@ impl App {
             return;
         }
         if matches!(kind, "music" | "paused") {
-            let cover = self.cover.image.as_ref().filter(|_| !self.cover.waiting);
+            let cover = self
+                .cover
+                .image
+                .as_ref()
+                .filter(|_| self.cover.pending.is_none());
             let tone = cover
                 .map(|art| {
                     let (r, g, b) = crate::hub::Accent::Art.resolve(Some(art), art.color);
@@ -628,6 +643,7 @@ impl App {
             self.tools.hub.reminders.showing_until = None;
         }
         if !allowed {
+            self.stop_redraw_timers();
             self.spectrum.stop();
             self.tools.hub.style.spectrum = None;
             self.ui.pinned = None;
@@ -729,7 +745,9 @@ impl App {
                 self.press = None;
                 self.ui.stop_drag();
             }
-        } else if mode == Mode::Panel(Panel::Music) || mode == Mode::Hidden && !keep {
+        } else {
+            // A panel, notification or idle summary can outlive playback.
+            // Do not retain the last full-size cover until the island hides.
             self.last_track = None;
             self.cover.request("");
             if self.ui.dragging() {
@@ -766,7 +784,11 @@ impl App {
             style.hover_at = at;
         }
         let motion = self.animate && self.ui.prefs.animate && !style.lite;
-        if !motion || (at - style.cover_at) * style.speed >= 0.28 {
+        if !motion
+            || self.last_track.is_none()
+            || self.ui.motion.shape.h <= 0.
+            || (at - style.cover_at) * style.speed >= 0.28
+        {
             style.previous_cover = None;
         }
         let dashboard = matches!(

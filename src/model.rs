@@ -191,6 +191,16 @@ impl Players {
             .max_by_key(|(t, order, _)| (t.playing, *order))
             .map(|e| &e.0)
     }
+
+    fn pause_deadline(&self, now: f64) -> Option<f64> {
+        let t = self.current(now)?;
+        if !t.paused || t.playing || self.chosen.as_deref() == Some(&t.owner) {
+            return None;
+        }
+        // Use the original Playing → Paused timestamp, even after a seek or
+        // metadata refresh. A different player can take over at this deadline.
+        Some(self.entries.get(&t.owner)?.2)
+    }
 }
 
 #[derive(Default, Clone)]
@@ -724,9 +734,50 @@ impl Ui {
         self.expanded = false;
         self.stop_drag();
     }
-    pub fn update(&mut self, now: f64, animate: bool) -> (Mode, bool) {
-        self.update_view(now, animate, None)
+    fn hover_deadline(&self) -> f64 {
+        self.hover_at
+            + if self.hovering {
+                self.prefs.hover
+            } else {
+                self.prefs.leave
+            }
     }
+
+    fn clock_deadline(&self) -> Option<f64> {
+        (self.clock.open && !self.clock.inside && !self.hovering && !self.dragging())
+            .then_some(self.clock.left_at + self.prefs.leave.max(0.12))
+    }
+
+    /// Earliest pending change while GTK's frame clock is asleep. The player
+    /// may be a companion on a tool panel or folded into a zero-height clock.
+    pub fn wake_deadline(&self, mode: Mode, now: f64) -> Option<f64> {
+        if !self.allowed {
+            return None;
+        }
+        let mut deadline = self.clock_deadline();
+        if self.pinned.is_none() {
+            if !self.clock.open
+                && !self.dragging()
+                && self.hovering != self.expanded
+                && matches!(mode, Mode::Compact | Mode::Expanded)
+            {
+                deadline = Some(self.hover_deadline());
+            }
+            if self.demo.is_none() {
+                if let Some(end) = self.players.pause_deadline(now) {
+                    deadline = Some(deadline.map_or(end, |other| other.min(end)));
+                }
+            }
+        }
+        deadline
+    }
+
+    // Standalone simulations have no GLib timer. Report any pending work.
+    pub fn update(&mut self, now: f64, animate: bool) -> (Mode, bool) {
+        let (mode, moving) = self.update_view(now, animate, None);
+        (mode, moving || self.wake_deadline(mode, now).is_some())
+    }
+    /// Returns the visible mode and whether the next frame is needed immediately.
     pub fn update_view(
         &mut self,
         now: f64,
@@ -756,11 +807,7 @@ impl Ui {
                     || self.ai_alert.is_some()
                     || self.clock.edge_player != self.track(now).is_some()
                     || hub.is_some_and(|h| h.sharing)))
-            || (self.clock.open
-                && !self.clock.inside
-                && !self.hovering
-                && !self.dragging()
-                && now - self.clock.left_at >= self.prefs.leave.max(0.12))
+            || self.clock_deadline().is_some_and(|end| now >= end)
         {
             self.clock = ClockHover::default();
         }
@@ -811,14 +858,7 @@ impl Ui {
                 Mode::Hidden
             }
         } else {
-            if !self.dragging()
-                && now - self.hover_at
-                    >= if self.hovering {
-                        self.prefs.hover
-                    } else {
-                        self.prefs.leave
-                    }
-            {
+            if !self.dragging() && now >= self.hover_deadline() {
                 self.expanded = self.hovering;
             }
             if self.expanded {
@@ -831,10 +871,14 @@ impl Ui {
             self.indicator = None;
             self.reset();
         }
-        let layout = hub.map_or(Layout::Standard, |h| {
-            h.layout(mode, self.track(now).is_some())
-        });
+        let track = self.track(now);
+        let layout = hub.map_or(Layout::Standard, |h| h.layout(mode, track.is_some()));
         let inline = self.inline_mode(mode) && !matches!(layout, Layout::Pair(_));
+        let playing = animate
+            && !lite
+            && !inline
+            && matches!(mode, Mode::Compact | Mode::Expanded)
+            && track.is_some_and(|t| t.playing);
         let mut goal = if inline {
             Shape::for_mode(Mode::Hidden)
         } else if let Some(h) = hub {
@@ -851,20 +895,6 @@ impl Ui {
             .motion
             .step(goal, now, animate && self.allowed, effect, lite);
         self.motion.shape.radius = self.prefs.radius;
-        let active = moving
-            || self.clock.pulse.is_some()
-            || (self.clock.open && !self.clock.inside && !self.hovering)
-            || (matches!(mode, Mode::Compact | Mode::Expanded)
-                && (self.pinned.is_none() && !self.clock.open && self.hovering != self.expanded
-                    || self.track(now).is_some_and(|t| {
-                        if t.playing {
-                            animate && !inline && !hub.is_some_and(|h| h.style.lite)
-                        } else {
-                            self.pinned.is_none()
-                                && self.demo.is_none()
-                                && self.players.chosen.as_deref() != Some(&t.owner)
-                        }
-                    })));
-        (mode, active)
+        (mode, moving || self.clock.pulse.is_some() || playing)
     }
 }

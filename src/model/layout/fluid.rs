@@ -24,38 +24,6 @@ impl Shape {
         Some((CX + self.seam.0 * self.w, reach, alpha))
     }
 
-    /// Coordinates include inward card translation but precede the outer scale.
-    pub(crate) fn pair_spans(self, pair: Pair, y: f64) -> [Option<(f64, f64)>; 3] {
-        let cards = pair.cards(self.radius);
-        let mut spans = std::array::from_fn(|i| {
-            let (l, r) = cards[i]?.span(y)?;
-            let shift = self.card_shift(i);
-            Some((l + shift, r + shift))
-        });
-        if !self.fluid || self.split >= 1. {
-            return spans;
-        }
-        if let ([Some(a), Some(b), _], [Some((_, l)), Some((r, _)), _]) = (cards, &mut spans) {
-            let top = a.y.max(b.y);
-            let bottom = (a.y + a.h).min(b.y + b.h);
-            let mut fill = 1. - gap_fraction(self.split, y - top, bottom - top);
-            // When only the companion ends here, taper into the continuing card.
-            if a.y + a.h != b.y + b.h {
-                fill *= ((bottom - y) / 12.).clamp(0., 1.);
-            }
-            let extension = (*r - *l) * 0.5 * fill;
-            *l += extension;
-            *r -= extension;
-            if *r - *l < 0.5 {
-                // A subpixel slit would only leave an antialiased hairline.
-                let center = (*l + *r) * 0.5;
-                *l = center;
-                *r = center;
-            }
-        }
-        spans
-    }
-
     /// Once the single island owns the layout the former divider still follows
     /// its changing width, until the two sides have fully rejoined.
     pub(crate) fn closing_gap_at(self, y: f64) -> Option<(f64, f64)> {
@@ -71,5 +39,106 @@ impl Shape {
         }
         let mid = CX + self.seam.0 * self.w;
         (width >= 0.5).then_some((mid - width / 2., mid + width / 2.))
+    }
+}
+
+/// A single frame's logical geometry, before the outer projection. Both
+/// outlines and input spans use the same card translations and neck.
+pub(crate) struct PairGeometry {
+    pub cards: [Option<Card>; 3],
+    pub shifts: [f64; 3],
+    pub scale: (f64, f64),
+    neck: Option<(f64, f64, f64, bool)>,
+}
+
+impl PairGeometry {
+    #[inline(always)]
+    pub fn new(shape: Shape, pair: Pair) -> Self {
+        let cards = pair.cards(shape.radius);
+        let (w, h) = Pair::card_size(&cards);
+        let shift = shape.shift_amount(w);
+        let neck = if let [Some(a), Some(b), _] = cards {
+            (shape.fluid && shape.split < 1.).then_some((
+                shape.split,
+                a.y.max(b.y),
+                (a.y + a.h).min(b.y + b.h),
+                a.y + a.h != b.y + b.h,
+            ))
+        } else {
+            None
+        };
+        Self {
+            cards,
+            shifts: [shift, -shift, 0.],
+            scale: (shape.w / w, shape.h / h),
+            neck,
+        }
+    }
+
+    #[inline(always)]
+    pub fn spans(&self, y: f64) -> [Option<(f64, f64)>; 3] {
+        let mut spans = std::array::from_fn(|i| {
+            let (l, r) = self.cards[i]?.span(y)?;
+            Some((l + self.shifts[i], r + self.shifts[i]))
+        });
+        if let (Some((split, top, bottom, taper)), [Some((_, l)), Some((r, _)), _]) =
+            (self.neck, &mut spans)
+        {
+            let mut fill = 1. - gap_fraction(split, y - top, bottom - top);
+            // When only the companion ends here, taper into the continuing card.
+            if taper {
+                fill *= ((bottom - y) / 12.).clamp(0., 1.);
+            }
+            let extension = (*r - *l) * 0.5 * fill;
+            *l += extension;
+            *r -= extension;
+            if *r - *l < 0.5 {
+                // A subpixel slit would only leave an antialiased hairline.
+                let center = (*l + *r) * 0.5;
+                *l = center;
+                *r = center;
+            }
+        }
+        spans
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_edge_rows_align_with_each_card_and_the_input_transform() {
+        for pair in [
+            Pair::Mini,
+            Pair::Triple,
+            Pair::Player,
+            Pair::Spectrum,
+            Pair::Tools(Panel::Files, Side::Focus),
+            Pair::Tools(Panel::Monitor, Side::Music),
+            Pair::Notice(Side::Focus),
+            Pair::Notice(Side::Music),
+        ] {
+            let mut shape = Shape::presented(Mode::Expanded, Layout::Pair(pair));
+            shape.w *= 0.86;
+            shape.h *= 0.94;
+            for split in [0., 0.2, 0.62, 0.91, 1.] {
+                shape.split = split;
+                let frame = PairGeometry::new(shape, pair);
+                assert_eq!(frame.scale, shape.transform());
+                assert_eq!(frame.shifts, std::array::from_fn(|i| shape.card_shift(i)));
+                let [Some(a), Some(b), _] = frame.cards else {
+                    unreachable!()
+                };
+                assert_eq!(a.y, b.y);
+                assert!(a.h >= b.h);
+                for i in 0..(b.h * 4.) as usize {
+                    let spans = frame.spans(a.y + i as f64 / 4.);
+                    assert!(spans[0].is_some() && spans[1].is_some());
+                }
+                assert!(frame.spans(a.y + b.h)[1].is_none());
+                assert!(frame.spans(a.y + b.h - 1e-6)[1].is_some());
+            }
+        }
     }
 }

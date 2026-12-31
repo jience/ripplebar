@@ -4,6 +4,7 @@
 
 ## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.9.0...main)
 
+- **Performance · 性能** — Playback pauses and hover delays now use a single wake-up timer. Album art loads without polling, and switching tracks discards outdated results. Fixed a leaked icon file reference and reduced drawing work for glows and Twin Islands. 音乐暂停后的 5 秒保留期和悬停延迟改为定时唤醒。封面加载完成后直接通知界面，切歌时丢弃旧结果。修复图标文件引用泄漏，减少光晕和双岛分合的绘制开销。
 - **Multiple displays · 多屏唤出** — Summon the island at the clock, a secondary display’s top edge or the pointer using your shortcut. Bring an open tool across without losing your place. Pointer follow now has its own delay and pauses during drags. 新增「按需唤出」，可通过主屏时钟、副屏顶部或快捷键跨屏使用灵动岛。用快捷键带走已打开的工具时保留当前页面。跟随鼠标支持调整停留时间，拖拽期间暂停移动。
 - **Motion · 动效** — Choose Balanced, Soft or Snappy. Twin Islands can flow apart and rejoin, and you can turn that effect off while keeping both cards. Switching panels or returning from a notification reveals the current content without replaying the previous message. 新增均衡、柔和、迅捷三档手感。双岛分合时带有流体过渡，可独立关闭。切换面板、首页翻页和通知结束后按当前内容过渡，不会重放上条消息。
 - **Dashboard layouts · 首页布局** — Pick Spotlight, Grid or Compact, drag cards across pages and right-click a card to feature it. Save up to five local presets without changing data sources. 支持重点、等分和紧凑布局，跨页拖动排序，右键设置主卡。最多保存五份本地方案，应用时保留数据源设置。

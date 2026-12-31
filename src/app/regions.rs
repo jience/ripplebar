@@ -59,12 +59,9 @@ impl InputRegion {
         self.signature = Some(key);
         self.pending.clear();
         let mut tail: [Option<usize>; 3] = [None; 3];
+        let spans = shape.scanlines();
         for y in 0..height {
-            for (i, span) in shape
-                .spans((y as f64 + 0.5) / scale)
-                .into_iter()
-                .enumerate()
-            {
+            for (i, span) in spans((y as f64 + 0.5) / scale).into_iter().enumerate() {
                 let Some((l, r)) = span else { continue };
                 let x = projection.x(l).round() as i32;
                 let width = projection.x(r).round() as i32 - x;

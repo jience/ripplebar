@@ -140,6 +140,7 @@ unsafe fn activate(application: Ptr, data: Ptr) {
             monitor_timer: 0,
             usage_timer: 0,
             glow_timer: 0,
+            wake_timer: Default::default(),
             conn,
             options,
             media: Media::default(),
@@ -198,7 +199,7 @@ unsafe fn run_application(application: Ptr, options: &Options) -> i32 {
     };
     let mut argv = [c"island".as_ptr(), verb.as_ptr(), std::ptr::null()];
     let status = unsafe { g_application_run(application, 2, argv.as_mut_ptr().cast()) };
-    with(|app| app.stop_glow_timer());
+    with(|app| app.stop_redraw_timers());
     STATE.replace(None);
     unsafe { g_object_unref(application) };
     status

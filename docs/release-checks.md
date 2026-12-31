@@ -19,6 +19,7 @@ node --experimental-vm-modules tests/clock.mjs
 node --experimental-vm-modules tests/extension.mjs
 node --experimental-vm-modules tests/session.mjs
 cargo test --locked --offline frame_schedule -- --nocapture
+cargo test --locked --offline playback_pause_frame_count -- --nocapture
 bash scripts/package.sh
 gjs -m tests/preview.js
 bash tests/gtk-smoke.sh
@@ -26,6 +27,9 @@ bash tests/gtk-smoke.sh
 
 The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It runs in temporary directories. It cannot validate Wayland placement.
 最后一项使用独立的临时配置和虚拟显示器，还需在真实 Wayland 会话检查定位。
+
+The pause test samples five seconds at 60 and 120 Hz with both clock layouts and animations on and off. Expect zero continuous frame requests from the pause alone. A one-shot timer still expires the player, and unrelated animations can request frames.
+暂停测试按 60 Hz 和 120 Hz 模拟 5 秒，覆盖两种时钟布局和动画开关。单独等待暂停到期时，连续逐帧请求应为 0。到期时仍会唤醒一次，其他动画可独立请求绘制。
 
 For offline motion previews, run `bash scripts/preview-effects.sh` with ImageMagick installed. Inspect `dist/effects/fusion.gif` (Soft, 55% speed) and `dist/effects/panels.gif` (Balanced, 65% speed). Both use sample data.
 安装 ImageMagick 后运行 `bash scripts/preview-effects.sh`。检查上述两段示例动图，分别演示双岛分合、通知返回（柔和，55% 速度）及首页和面板切换（均衡，65% 速度）。
@@ -59,6 +63,7 @@ For offline motion previews, run `bash scripts/preview-effects.sh` with ImageMag
 - [ ] Try an occupied shortcut and switch to an available one. Search for a nested setting with Ctrl+F and Enter in all five languages. 验证快捷键冲突和更换组合，切换五种语言后用 Ctrl+F 和回车跳转到折叠的设置项。
 - [ ] Search for a city with several matches. Select a region and verify it after restarting. Test empty and partially configured AI overviews with Enter, pointer and a screen reader. 选择同名城市后重启，确认地点保持，验证 AI 空状态和部分接入时的回车、点击和读屏反馈。
 - [ ] Compare CPU, frame cadence and power on the same display with an unread indicator, reduced motion, an expanded spectrum and a hidden island. The offline frame schedule only describes redraw requests. 在同一显示器上分别测试未读、轻量动画、频谱播放和完全隐藏的 CPU、帧率与功耗。离线调度测试仅统计绘制请求。
+- [ ] Pause an automatically selected player for five seconds, then repeat and resume after four seconds. Try a pinned player and a manually selected player. Switch tracks quickly and verify the final cover. 自动选择音源时暂停 5 秒，确认到期收起。再次暂停并在第 4 秒恢复，确认不会误收起。检查固定和手选音源保持显示，快速切歌后显示最后一首的封面。
 
 - [ ] Verify weather is off by default. Try a city name and the first saved GNOME city. Check Celsius, Fahrenheit, both clock layouts and `island --weather`. 确认天气默认关闭，测试手动输入和 GNOME 首个已保存城市、摄氏度与华氏度、两种时钟布局及命令行入口。
 - [ ] Check cached data after a failed weather refresh, recovery, city changes, lock and privacy-protected sharing. 验证断网刷新后的缓存标记、恢复联网、切换城市、锁屏和共享隐私保护。

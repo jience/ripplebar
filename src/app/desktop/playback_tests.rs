@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn obsolete_cover_replies_cannot_replace_a_new_request_for_the_same_uri() {
+    let (tasks, jobs) = mpsc::channel();
+    let mut covers = Covers {
+        tasks,
+        pending: None,
+        image: None,
+        url: String::new(),
+    };
+    let mut previous = None;
+    covers.request("file:///one.jpg");
+    let first = jobs.try_recv().unwrap();
+    covers.request("file:///two.jpg");
+    let second = jobs.try_recv().unwrap();
+    covers.request("file:///one.jpg");
+    let latest = jobs.try_recv().unwrap();
+    assert_eq!(first.uri, latest.uri);
+    covers.request(&latest.uri);
+    assert!(jobs.try_recv().is_err());
+    assert!(first.reply.send(None).is_err());
+    assert!(second.reply.send(Some(vec![1, 2, 3])).is_err());
+    // A queued wake from an obsolete download may still reach the main loop.
+    assert!(!covers.apply(&mut previous));
+    assert!(covers.pending.is_some());
+    latest
+        .reply
+        .send(Some(include_bytes!("../../sunset.jpg").to_vec()))
+        .unwrap();
+    assert!(covers.apply(&mut previous));
+    assert!(covers.image.is_some() && covers.pending.is_none());
+    assert!(!covers.apply(&mut previous));
+    covers.request("file:///missing");
+    jobs.try_recv().unwrap().reply.send(None).unwrap();
+    assert!(covers.apply(&mut previous));
+    assert!(covers.image.is_none() && previous.is_some());
+    for replacement in ["demo", ""] {
+        covers.request("file:///one.jpg");
+        let cancelled = jobs.try_recv().unwrap();
+        covers.request(replacement);
+        assert!(cancelled.reply.send(None).is_err());
+        assert!(covers.pending.is_none());
+    }
+    assert!(covers.image.is_none());
+}
+
+#[test]
 fn local_lyrics_prefer_qualified_regular_files_and_reject_unsafe_paths() {
     let tmp =
         std::env::temp_dir().join(format!("ripplebar-lyrics-{}-{}", std::process::id(), now()));

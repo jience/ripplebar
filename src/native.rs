@@ -250,6 +250,11 @@ unsafe extern "C" {
 #[link(name = "libcairo.so.2", kind = "dylib", modifiers = "+verbatim")]
 unsafe extern "C" {
     pub fn cairo_image_surface_create(fmt: i32, w: i32, h: i32) -> Ptr;
+    pub fn cairo_image_surface_get_width(surface: Ptr) -> i32;
+    pub fn cairo_image_surface_get_height(surface: Ptr) -> i32;
+    pub fn cairo_image_surface_get_format(surface: Ptr) -> i32;
+    pub fn cairo_surface_get_type(surface: Ptr) -> i32;
+    pub fn cairo_surface_reference(surface: Ptr) -> Ptr;
     pub fn cairo_surface_destroy(surface: Ptr);
     pub fn cairo_surface_write_to_png(surface: Ptr, path: Str) -> i32;
     pub fn cairo_create(surface: Ptr) -> Ptr;
@@ -281,6 +286,9 @@ unsafe extern "C" {
     pub fn cairo_pattern_create_linear(x: f64, y: f64, x1: f64, y1: f64) -> Ptr;
     pub fn cairo_pattern_add_color_stop_rgba(p: Ptr, offset: f64, r: f64, g: f64, b: f64, a: f64);
     pub fn cairo_set_source(cr: Ptr, source: Ptr);
+    pub fn cairo_get_source(cr: Ptr) -> Ptr;
+    pub fn cairo_pattern_get_surface(pattern: Ptr, surface: *mut Ptr) -> i32;
+    pub fn cairo_pattern_get_matrix(pattern: Ptr, matrix: *mut [f64; 6]);
     pub fn cairo_set_source_surface(cr: Ptr, surface: Ptr, x: f64, y: f64);
     pub fn cairo_pattern_destroy(p: Ptr);
     pub fn cairo_region_create_rectangles(rects: *const Rect, count: i32) -> Ptr;

@@ -1,6 +1,7 @@
 //! One set of logical coordinates for Cairo, GTK input regions and pointer routing.
 //! Expanded tools keep their 512-wide coordinate space, even when they move into a card.
 mod fluid;
+pub(crate) use fluid::PairGeometry;
 
 use super::{CX, Hit, Mode, Shape, Track};
 use crate::{
@@ -208,12 +209,12 @@ impl Pair {
         }
     }
     pub fn size(self) -> (f64, f64) {
-        self.cards(0.)
-            .into_iter()
-            .flatten()
-            .fold((0_f64, 0_f64), |(w, h), c| {
-                (w.max(2. * (c.x + c.w - CX)), h.max(c.y + c.h))
-            })
+        Self::card_size(&self.cards(0.))
+    }
+    fn card_size(cards: &[Option<Card>; 3]) -> (f64, f64) {
+        cards.iter().flatten().fold((0_f64, 0_f64), |(w, h), c| {
+            (w.max(2. * (c.x + c.w - CX)), h.max(c.y + c.h))
+        })
     }
 }
 
@@ -342,8 +343,11 @@ impl Shape {
         if self.split >= 1. || index > 1 {
             return 0.;
         }
-        let amount = self.seam.1 * pair.size().0 * 0.5 * (1. - self.split);
+        let amount = self.shift_amount(pair.size().0);
         if index == 0 { amount } else { -amount }
+    }
+    fn shift_amount(self, width: f64) -> f64 {
+        self.seam.1 * width * 0.5 * (1. - self.split).max(0.)
     }
     pub fn card_at(self, x: f64, y: f64) -> Option<Card> {
         let Layout::Pair(pair) = self.layout else {
@@ -377,25 +381,36 @@ impl Shape {
                 .is_some_and(|(_, ty)| (0. ..PANEL_HEADER_Y.end).contains(&ty))
     }
     pub fn spans(self, y: f64) -> [Option<(f64, f64)>; 3] {
-        if let Layout::Pair(pair) = self.layout {
-            let (sx, sy) = self.transform();
-            let spans = self.pair_spans(pair, y / sy.max(0.001));
-            if let [Some((l, a)), Some((b, r)), None] = spans {
-                if b - a < 1e-6 {
-                    return [Some((CX + (l - CX) * sx, CX + (r - CX) * sx)), None, None];
+        self.scanlines()(y)
+    }
+
+    /// Prepare the card sizes and shifts once for the whole input mask.
+    pub(crate) fn scanlines(self) -> impl Fn(f64) -> [Option<(f64, f64)>; 3] {
+        let pair = match self.layout {
+            Layout::Pair(pair) => Some(PairGeometry::new(self, pair)),
+            _ => None,
+        };
+        move |y| {
+            if let Some(geometry) = &pair {
+                let (sx, sy) = geometry.scale;
+                let spans = geometry.spans(y / sy.max(0.001));
+                if let [Some((l, a)), Some((b, r)), None] = spans {
+                    if b - a < 1e-6 {
+                        return [Some((CX + (l - CX) * sx, CX + (r - CX) * sx)), None, None];
+                    }
                 }
+                spans.map(|span| span.map(|(l, r)| (CX + (l - CX) * sx, CX + (r - CX) * sx)))
+            } else {
+                let d = self.half_width(y);
+                if let Some((l, r)) = self.closing_gap_at(y) {
+                    return [
+                        Some((CX - d, l.min(CX + d))),
+                        Some((r.max(CX - d), CX + d)),
+                        None,
+                    ];
+                }
+                [Some((CX - d, CX + d)), None, None]
             }
-            spans.map(|span| span.map(|(l, r)| (CX + (l - CX) * sx, CX + (r - CX) * sx)))
-        } else {
-            let d = self.half_width(y);
-            if let Some((l, r)) = self.closing_gap_at(y) {
-                return [
-                    Some((CX - d, l.min(CX + d))),
-                    Some((r.max(CX - d), CX + d)),
-                    None,
-                ];
-            }
-            [Some((CX - d, CX + d)), None, None]
         }
     }
 }

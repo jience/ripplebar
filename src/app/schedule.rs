@@ -5,6 +5,40 @@ use crate::hub::Hub;
 
 const GLOW_MS: u32 = 50;
 
+#[cfg(test)]
+mod deadlines;
+
+// Absolute monotonic times keep repeated metadata and configuration updates
+// from extending a pause. Only the earliest outstanding change owns a source.
+#[derive(Default)]
+pub(super) struct WakeTimer(Option<(f64, u32)>);
+
+impl WakeTimer {
+    fn set(&mut self, deadline: Option<f64>) {
+        if self.0.map(|(at, _)| at) == deadline {
+            return;
+        }
+        if let Some((_, id)) = self.0.take() {
+            unsafe { g_source_remove(id) };
+        }
+        if let Some(at) = deadline {
+            let ms = ((at - now()) * 1_000.).ceil().max(1.) as u32;
+            let id = unsafe { g_timeout_add(ms, wake_at_deadline, NIL) };
+            self.0 = Some((at, id));
+        }
+    }
+}
+
+unsafe extern "C" fn wake_at_deadline(_: Ptr) -> i32 {
+    with(|a| {
+        // Re-evaluate the model on GTK's clock. An intervening input may
+        // already have changed the player, pointer or visible surface.
+        a.wake_timer.0 = None;
+        a.wake();
+    });
+    0
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Redraw {
     Idle,
@@ -41,7 +75,12 @@ fn next(ui: &Ui, hub: &Hub, mode: Mode, animate: bool, moving: bool, t: f64) -> 
 }
 
 impl App {
-    pub(super) fn stop_glow_timer(&mut self) {
+    pub(super) fn stop_redraw_timers(&mut self) {
+        self.wake_timer.set(None);
+        self.stop_glow_timer();
+    }
+
+    fn stop_glow_timer(&mut self) {
         if self.glow_timer != 0 {
             unsafe {
                 g_source_remove(self.glow_timer);
@@ -67,6 +106,11 @@ impl App {
             self.stop_glow_timer();
         }
         self.ticking = redraw == Redraw::Frame;
+        self.wake_timer.set(if self.ticking {
+            None
+        } else {
+            self.ui.wake_deadline(self.mode, at)
+        });
         self.ticking
     }
 }

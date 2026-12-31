@@ -19,6 +19,8 @@ mod panels;
 mod player;
 pub mod preview;
 mod spectrum;
+#[cfg(test)]
+mod tests;
 mod usage;
 mod vinyl;
 mod weather;
@@ -142,7 +144,11 @@ impl Canvas {
                 cairo_pattern_add_color_stop_rgba(p, s, c.0, c.1, c.2, a * m);
             }
             cairo_set_source(self.0, p);
-            cairo_paint_with_alpha(self.0, 1.);
+            // Pixels beyond the final, transparent stop contribute nothing.
+            // Leave one logical pixel of padding so the edge cannot clip the gradient.
+            cairo_new_path(self.0);
+            cairo_rectangle(self.0, x - r - 1., y - r - 1., r * 2. + 2., r * 2. + 2.);
+            cairo_fill(self.0);
             cairo_pattern_destroy(p);
         }
     }

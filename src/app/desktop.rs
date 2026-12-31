@@ -653,6 +653,7 @@ impl App {
             || matches!(self.mode, Mode::Expanded | Mode::Compact)
                 && self.ui.motion.shape.h > 0.
                 && (!self.animate || !self.ui.prefs.animate || h.style.lite)
+                && self.ui.track(now()).is_some_and(|t| t.playing)
             || self.ui.ai_alert.is_some()
             || h.focus.running
             || h.toast.is_some()
