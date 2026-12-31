@@ -342,6 +342,12 @@ GNOME 47 和 48 为实验性支持。	GNOME 47 and 48 support is experimental.	G
 专注中	Focusing	專注中	集中中	집중 중
 已暂停	Paused	已暫停	一時停止	일시 정지
 动画速度（%）	Animation speed (%)	動畫速度（%）	アニメ速度（%）	애니메이션 속도 (%)
+动效手感	Motion profile	動效手感	アニメーションの動き	애니메이션 스타일
+均衡	Balanced	均衡	バランス	균형 있게
+柔和	Soft	柔和	やわらか	부드럽게
+迅捷	Snappy	迅捷	きびきび	빠르게
+双岛流体过渡	Fluid transitions for dual islands	雙島流體過渡	デュアル表示の滑らかな切り替え	두 아일랜드 간 부드러운 전환
+控制双岛分开与合拢时的动效。关闭后仍可并排显示。	Animate the islands as they split and merge. Turning this off keeps the side-by-side layout.	控制雙島分開與合攏時的動效。關閉後仍可並排顯示。	2つのアイランドが分かれたり重なったりするときにアニメーションを使います。オフでも並べて表示できます。	두 아일랜드가 분리되거나 합쳐질 때 애니메이션을 표시합니다. 꺼도 나란히 표시됩니다.
 轻量动画	Reduced motion	輕量動畫	動きを減らす	동작 줄이기
 功能	Features	功能	機能	기능
 关于	About	關於	情報	정보

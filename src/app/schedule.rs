@@ -20,8 +20,7 @@ fn next(ui: &Ui, hub: &Hub, mode: Mode, animate: bool, moving: bool, t: f64) -> 
     if !ui.allowed || !animate || !ui.prefs.animate || s.lite || ui.motion.shape.h <= 0. {
         return Redraw::Idle;
     }
-    if (t - s.changed) * s.speed < 0.25
-        || (t - s.cover_at) * s.speed < 0.30
+    if (t - s.cover_at) * s.speed < 0.30
         || s.hovered.is_some() && (t - s.hover_at) * s.speed < 0.14
         || s.clicked.is_some_and(|(_, _, a)| t - a < 0.25)
         || t - s.added < 0.4

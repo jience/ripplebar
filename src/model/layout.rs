@@ -1,5 +1,7 @@
 //! One set of logical coordinates for Cairo, GTK input regions and pointer routing.
 //! Expanded tools keep their 512-wide coordinate space, even when they move into a card.
+mod fluid;
+
 use super::{CX, Hit, Mode, Shape, Track};
 use crate::{
     hub::{Hub, Theme},
@@ -343,14 +345,6 @@ impl Shape {
         let amount = self.seam.1 * pair.size().0 * 0.5 * (1. - self.split);
         if index == 0 { amount } else { -amount }
     }
-    pub fn closing_gap(self) -> Option<(f64, f64)> {
-        let width = self.seam.1 * self.w * self.split;
-        if width < 0.75 || matches!(self.layout, Layout::Pair(_)) {
-            return None;
-        }
-        let mid = CX + self.seam.0 * self.w;
-        Some((mid - width / 2., mid + width / 2.))
-    }
     pub fn card_at(self, x: f64, y: f64) -> Option<Card> {
         let Layout::Pair(pair) = self.layout else {
             return None;
@@ -385,16 +379,16 @@ impl Shape {
     pub fn spans(self, y: f64) -> [Option<(f64, f64)>; 3] {
         if let Layout::Pair(pair) = self.layout {
             let (sx, sy) = self.transform();
-            let cards = pair.cards(self.radius);
-            std::array::from_fn(|i| {
-                let shift = self.card_shift(i);
-                cards[i]
-                    .and_then(|c| c.span(y / sy.max(0.001)))
-                    .map(|(l, r)| (CX + (l + shift - CX) * sx, CX + (r + shift - CX) * sx))
-            })
+            let spans = self.pair_spans(pair, y / sy.max(0.001));
+            if let [Some((l, a)), Some((b, r)), None] = spans {
+                if b - a < 1e-6 {
+                    return [Some((CX + (l - CX) * sx, CX + (r - CX) * sx)), None, None];
+                }
+            }
+            spans.map(|span| span.map(|(l, r)| (CX + (l - CX) * sx, CX + (r - CX) * sx)))
         } else {
             let d = self.half_width(y);
-            if let Some((l, r)) = self.closing_gap() {
+            if let Some((l, r)) = self.closing_gap_at(y) {
                 return [
                     Some((CX - d, l.min(CX + d))),
                     Some((r.max(CX - d), CX + d)),
@@ -718,6 +712,12 @@ impl super::Ui {
             return None;
         }
         let shape = self.motion.shape;
+        if shape
+            .merge_fade()
+            .is_some_and(|(mid, reach, alpha)| alpha < 0.5 && (x - mid).abs() < 0.7 * reach)
+        {
+            return None;
+        }
         if mode == Mode::Compact && tools.hub.compact_timer() && x > CX + 31. {
             return Some(Hit::Tool(Action::Select(Panel::Focus)));
         }
@@ -748,6 +748,9 @@ impl super::Ui {
                 Part::Notice => return shape.notice_hit(self.notice.as_ref()?, lx, ly),
                 _ => {}
             }
+        } else if matches!(shape.layout, Layout::Pair(_)) {
+            // A temporary bridge joins the surfaces, never their controls.
+            return None;
         }
         if mode == Mode::Notice {
             return shape.notice_hit(self.notice.as_ref()?, x, y);

@@ -160,7 +160,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         choose(fusion, 'layout', '收起布局');
         toggle(fusion, 'clockHover', '悬停时间唤出', '有音乐时展开播放器，空闲时打开系统监控。左键仍打开日历。');
         choose(fusion, 'effect', '唤出动效');
-        toggle(fusion, 'duet', '双岛并行', '自适应主题下，单任务使用墨影，双任务用双栖并排显示。', ['双栖']);
+        const duet = toggle(fusion, 'duet', '双岛并行', '自适应主题下，单任务使用墨影，双任务用双栖并排显示。', ['双栖']);
         choose(fusion, 'idle', '空闲显示');
         const placement = fold(style, '显示位置', '边框表示所选屏幕，顶部短线表示灵动岛位置。点击屏幕可固定位置。');
         const monitors = Gdk.Display.get_default().get_monitors();
@@ -323,9 +323,20 @@ export default class IslandPreferences extends ExtensionPreferences {
         spin(visual, 'glow', '氛围光强度（%）', 0, 100, 5, 100);
         const movement = fold(style, '动画与特效');
         choose(movement, 'magnet', '时钟磁吸强度');
-        toggle(movement, 'animate', '弹簧动画与动态音波', '同时遵循系统的动画设置。');
+        const animate = toggle(movement, 'animate', '弹簧动画与动态音波', '同时遵循系统的动画设置。');
+        const motionProfile = choose(movement, 'motionProfile', '动效手感');
         spin(movement, 'motionSpeed', '动画速度（%）', 50, 200, 10, 100);
-        toggle(movement, 'lightMotion', '轻量动画');
+        const fluidSplit = toggle(movement, 'fluidSplit', '双岛流体过渡',
+            '控制双岛分开与合拢时的动效。关闭后仍可并排显示。');
+        const lightMotion = toggle(movement, 'lightMotion', '轻量动画');
+        const motionControls = () => {
+            const enabled = animate.active && !lightMotion.active;
+            motionProfile.sensitive = enabled;
+            fluidSplit.sensitive = enabled && duet.active;
+        };
+        for (const control of [animate, lightMotion, duet])
+            control.connect('notify::active', motionControls);
+        motionControls();
         const syncRows = values => {
             resetting = true;
             try {
@@ -700,13 +711,14 @@ export default class IslandPreferences extends ExtensionPreferences {
         weatherRain.connect('notify::active', weatherControls);
         weatherRank.connect('notify::value', weatherControls);
         weatherControls();
-        // Reflect panel changes without writing them back or disturbing edits
+        // Reflect panel and animation changes without writing them back or disturbing edits
         // in unrelated preferences such as the city and password fields.
+        const liveKeys = [...dashboardKeys, 'animate', 'motionProfile', 'motionSpeed', 'fluidSplit', 'lightMotion', 'duet'];
         const stopUpdates = watchConfig(value => {
             if (closed)
                 return;
             cities.external(value);
-            const changed = dashboardKeys.filter(key => value[key] !== initial[key]);
+            const changed = liveKeys.filter(key => value[key] !== initial[key]);
             if (changed.length)
                 syncRows(Object.fromEntries(changed.map(key => [key, value[key]])));
             reloadDashboards();

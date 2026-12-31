@@ -63,6 +63,7 @@ impl View<'_> {
                     cairo_stroke(c.0);
                 }
             }
+            let _card = self.card_pass(c, i, panel, (x, y, w, h));
             let metric = self.tools.metric(panel);
             let (title, value) = labels(panel, &metric);
             let button = board.focus_button(i);

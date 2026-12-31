@@ -50,12 +50,14 @@ In v1.9.0, Files, Focus and Inbox come first by default. Open **More** for the o
 
 ### Preview the 2.0 design
 
-**[Current source build](#try-or-install-from-source) only.** Choose **Adaptive** under **Appearance → Theme and appearance** to switch between Ink and Twin Islands as tasks change. Choose **Morning Mist** for light, translucent cards.
+**These layouts and motion controls are in the [2.0 development build](#try-or-install-from-source).** The stable download remains v1.9.0. Under **Appearance → Theme and appearance**, choose **Adaptive** to switch between Ink and Twin Islands as tasks change, or **Morning Mist** for light, translucent cards.
 
 | Ink · Focus timer | Morning Mist · Weather and agenda | Twin Islands · Two tasks side by side |
 | :--- | :--- | :--- |
 | [![Ink dashboard with a large circular focus timer](docs/assets/daily/en/ink-dashboard.png)](docs/assets/daily/en/ink-dashboard.png) | [![Morning Mist dashboard with a weather card and agenda](docs/assets/daily/en/mist-dashboard.png)](docs/assets/daily/en/mist-dashboard.png) | [![Twin Islands with the dashboard and a separate focus timer](docs/assets/daily/en/twin-dashboard.png)](docs/assets/daily/en/twin-dashboard.png) |
 | Pause or resume focus from the dial. | See the temperature and your next meeting together. | Check the next event without covering the countdown. |
+
+Under **Appearance → Motion and effects → Motion profile**, choose **Balanced** (default), **Soft** or **Snappy**. Turn off **Fluid transitions for dual islands** to keep the side-by-side layout without the blending effect.
 
 The new defaults put **Overview**, **Music** and **Files** first. Saved navigation orders stay in place. The shortcut still opens Files by default. [Try the layouts and adjust the controls](docs/guide.md#try-the-20-design)
 

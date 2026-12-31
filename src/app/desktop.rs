@@ -81,7 +81,10 @@ impl App {
         h.style.lite = flag("lightMotion");
         h.style.spinning = flag("spinCover");
         h.style.speed = num("motionSpeed", 1.).clamp(0.5, 2.);
+        h.style.profile = MotionProfile::parse(&opt("motionProfile"));
         self.ui.motion.speed = h.style.speed;
+        self.ui.motion.profile = h.style.profile;
+        self.ui.motion.fluid = flag("fluidSplit");
         h.home = opt("home");
         h.idle = opt("idle");
         h.dashboard.configure(flag("dashboardSmart"), &num);
@@ -322,11 +325,6 @@ impl App {
         self.tools.shelf.filter_menu = false;
         let h = &mut self.tools.hub;
         h.more_cursor = None;
-        h.style.changed = now();
-        h.style.previous_panel = self
-            .ui
-            .panel
-            .filter(|old| p.is_some() && Some(*old) != p && !h.sharing);
         h.style.direction = if self.ui.panel.is_some() {
             if self
                 .ui

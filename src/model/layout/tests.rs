@@ -288,6 +288,66 @@ fn edge_yields_to_active_content_and_never_reopens_after_interruptions() {
 }
 
 #[test]
+fn the_bridge_never_activates_a_card_or_crosses_another_row() {
+    let mut ui = player();
+    let tools = Tools::default();
+    ui.notice = Some(Notice::demo());
+    for (pair, y) in [
+        (Pair::Player, 100.),
+        (Pair::Mini, 30.),
+        (Pair::Triple, 30.),
+        (Pair::Notice(Side::Music), 50.),
+        (Pair::Tools(Panel::Usage, Side::Focus), 116.),
+    ] {
+        let mut shape = Shape::presented(Mode::Notice, Layout::Pair(pair));
+        shape.w *= 0.8;
+        shape.h *= 0.75;
+        let mid = CX + shape.seam.0 * shape.w;
+        let y = y * 0.75;
+        assert!(!shape.contains(mid, y));
+        shape.split = 0.47;
+        assert!(shape.contains(mid, y));
+        assert!(shape.card_at(mid, y).is_none());
+        ui.motion.shape = shape;
+        assert_eq!(click(&ui, &tools, Mode::Notice, mid, y), None);
+        let [Some(a), ..] = pair.cards(shape.radius) else {
+            unreachable!()
+        };
+        assert!(!shape.contains(mid, (a.y + 1.) * 0.75));
+        if pair == Pair::Triple {
+            assert!(!shape.contains(mid, 57. * 0.75));
+            assert!(shape.contains(mid, 100. * 0.75));
+        }
+        if matches!(pair, Pair::Notice(_)) {
+            assert!(!shape.contains(mid, 100. * 0.75));
+        }
+        shape.fluid = false;
+        assert!(!shape.contains(mid, y));
+    }
+}
+
+#[test]
+fn a_closing_gap_joins_at_the_waist_before_the_ends() {
+    let mut s = Shape::presented(Mode::Expanded, Layout::Panorama);
+    s.seam = Pair::Player.seam();
+    s.split = 0.48;
+    assert!(s.closing_gap_at(s.h * 0.5).is_none());
+    assert!(s.closing_gap_at(3.).is_some());
+    assert!(s.closing_gap_at(s.h - 3.).is_some());
+    let mut ui = player();
+    ui.motion.shape = s;
+    let (mid, _, _) = s.merge_fade().unwrap();
+    assert!(s.contains(mid, 90.));
+    assert_eq!(
+        click(&ui, &Tools::default(), Mode::Expanded, mid, 90.),
+        None
+    );
+    s.split = 0.;
+    assert!(s.merge_fade().is_none());
+    assert!(s.closing_gap_at(0.).is_none());
+}
+
+#[test]
 fn split_and_merge_move_the_gap_and_preserve_primary_hit_targets() {
     let mut ui = player();
     let mut t = Tools::default();
@@ -306,11 +366,11 @@ fn split_and_merge_move_the_gap_and_preserve_primary_hit_targets() {
     t.hub.focus.started = false;
     ui.update_view(1.32, true, Some(&t.hub));
     let s = ui.motion.shape;
-    let (l, r) = s.closing_gap().unwrap();
+    let (l, r) = s.closing_gap_at(80.).unwrap();
     assert!(!s.contains((l + r) / 2., 80.));
     assert!(s.contains(l - 2., 80.) && s.contains(r + 2., 80.));
     set(&mut ui, &t, 1.6);
-    assert!(ui.motion.shape.closing_gap().is_none());
+    assert!(ui.motion.shape.closing_gap_at(80.).is_none());
 }
 
 #[test]

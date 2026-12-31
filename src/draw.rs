@@ -8,6 +8,7 @@ mod arrange;
 mod dashboard;
 mod duet;
 mod effects;
+mod fusion;
 mod inbox;
 mod launcher;
 mod liquid;
@@ -461,11 +462,9 @@ impl View<'_> {
         }
         unsafe {
             cairo_save(ctx);
-            if let Some((left, right)) = s.closing_gap() {
-                cairo_new_path(ctx);
-                cairo_rectangle(ctx, -32., 0., left + 32., s.h);
-                cairo_rectangle(ctx, right, 0., WIDTH as f64 + 32. - right, s.h);
-                cairo_clip(ctx);
+            let merging = s.split > 0. && s.seam.1 > 0.;
+            if merging {
+                cairo_push_group(ctx);
             }
             cairo_new_path(ctx);
             let height = s.h.ceil() as usize;
@@ -515,20 +514,18 @@ impl View<'_> {
             if s.layout == Layout::Vinyl {
                 self.deck(&c);
             }
-            if let Some(pulse) = self.pulse {
+            let pulse = self.pulse.filter(|_| self.motion_enabled());
+            if let Some(pulse) = pulse {
                 effects::paint(&c, pulse, self.time, s);
             }
-            let reveal = self
-                .pulse
-                .map_or(1., |p| ((self.time - p.start - 0.03) / 0.23).clamp(0., 1.));
-            if reveal < 1. {
+            let reveal = pulse
+                .map_or(1., |p| ((self.time - p.start - 0.03) / 0.23).clamp(0., 1.))
+                .min(self.content_reveal());
+            let merge = s.merge_fade();
+            if reveal < 1. || merge.is_some() {
                 cairo_push_group(ctx);
-                if !self.tools.hub.style.lite {
-                    let offset = self
-                        .pulse
-                        .map_or(0., |p| p.x * 0.20 * (1. - reveal).powi(2));
-                    cairo_translate(ctx, offset, 0.);
-                }
+                let offset = pulse.map_or(0., |p| p.x * 0.20 * (1. - reveal).powi(2));
+                cairo_translate(ctx, offset, 0.);
             }
             let c = Canvas(ctx, self.mist());
             if let Some(n) = self.notice {
@@ -559,7 +556,7 @@ impl View<'_> {
                 c.text(client.name(), CX - 29., 19., 79., 14., true);
                 c.color(accent, s.opacity);
                 c.pill(CX + 56., 16., 7., 7.);
-            } else if let Some(t) = self.track {
+            } else if let Some(t) = self.track.filter(|_| self.mode != Mode::Hidden) {
                 match (self.mode, s.layout) {
                     (Mode::Expanded, Layout::Panorama) => self.adaptive_music(&c, t),
                     (Mode::Expanded, Layout::Liquid | Layout::Spectrum) => self.studio(&c, t),
@@ -580,9 +577,25 @@ impl View<'_> {
             }
             self.unread_glow(&c);
             self.feedback(&c);
-            if reveal < 1. {
+            if reveal < 1. || merge.is_some() {
                 cairo_pop_group_to_source(ctx);
-                cairo_paint_with_alpha(ctx, reveal * reveal * (3. - 2. * reveal));
+                let alpha = reveal * reveal * (3. - 2. * reveal);
+                if let Some((mid, reach, level)) = merge {
+                    let fade = cairo_pattern_create_linear(mid - reach, 0., mid + reach, 0.);
+                    let center = alpha * level;
+                    for (stop, a) in [(0., alpha), (0.3, center), (0.7, center), (1., alpha)] {
+                        cairo_pattern_add_color_stop_rgba(fade, stop, 1., 1., 1., a);
+                    }
+                    cairo_mask(ctx, fade);
+                    cairo_pattern_destroy(fade);
+                } else {
+                    cairo_paint_with_alpha(ctx, alpha);
+                }
+            }
+            if merging {
+                cairo_pop_group_to_source(ctx);
+                self.clip_merge(ctx);
+                cairo_paint_with_alpha(ctx, 1.);
             }
             cairo_restore(ctx);
         }

@@ -27,8 +27,14 @@ bash tests/gtk-smoke.sh
 The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It runs in temporary directories. It cannot validate Wayland placement.
 最后一项使用独立的临时配置和虚拟显示器，还需在真实 Wayland 会话检查定位。
 
+For offline motion previews, run `bash scripts/preview-effects.sh` with ImageMagick installed. Inspect `dist/effects/fusion.gif` (Soft, 55% speed) and `dist/effects/panels.gif` (Balanced, 65% speed). Both use sample data.
+安装 ImageMagick 后运行 `bash scripts/preview-effects.sh`。检查上述两段示例动图，分别演示双岛分合、通知返回（柔和，55% 速度）及首页和面板切换（均衡，65% 速度）。
+
 ## Live GNOME session / 真机测试
 
+- [ ] Hover over the clock, leave mid-animation, then return. Compare all three profiles, 50% and 200% speed, light motion and system animations off. 悬停时钟，展开到一半移开再返回，分别检查三档手感、50% 和 200% 速度、轻量动画与系统关闭动画。
+- [ ] With Adaptive and Twin Islands enabled, start and reset a timer during playback. Verify that the open gap passes clicks through at mixed scales. Turn off fluid transitions and check that the two cards still work. 自适应主题开启双岛并行，在播放中启动和重置计时器。混合缩放下确认分开后的缝隙可点击桌面，关闭流体过渡后仍能各自操作。
+- [ ] Interrupt a pinned player or dashboard with a test notification. Dismiss it, switch tabs and start screen sharing. Verify no message text reappears. 用测试通知打断固定的播放器或首页，关闭通知后切换面板并开始屏幕共享，检查消息文字不再出现。
 - [ ] In Dashboard, drag a card within a page and across the page switch. Cancel a drag outside the panel. Repeat on a scaled secondary display and verify the timer still toggles separately. 在首页测试页内和跨页拖动、岛外松手取消，在缩放副屏重复操作，确认专注按钮仍可单独暂停和继续。
 - [ ] Keep preferences open, feature a card, move one with Shift+↑/↓ and restore a saved preset. Check keyboard focus, widget order, disabled data sources and changes after signing back in. 设置窗口打开时右键指定主卡，按 Shift+↑/↓ 移动，恢复已存方案。核对键盘焦点、卡片顺序、关闭的数据源及重新登录后的保存结果。
 - [ ] Filter five images and a document across pages, pin one image, select all images and remove the selection. Undo and verify order, pins and file contents. 用五张图片和一份文档测试跨页筛选，固定一张图片，全选图片后批量移除。撤销后核对顺序、固定项和原件内容。

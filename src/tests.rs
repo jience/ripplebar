@@ -641,6 +641,62 @@ fn scaled_cairo_output_matches_clickable_cards_and_gaps() {
             cairo_destroy(cr);
             cairo_surface_destroy(bitmap);
         }
+        for closing in [false, true] {
+            let mut moving = shape;
+            if closing {
+                moving.layout = Layout::Standard;
+                moving.w = 436.;
+                moving.h = 225.;
+            } else {
+                moving.w *= 0.87;
+                moving.h *= 0.86;
+            }
+            moving.fluid = true;
+            for split in [0.2, 0.52, 0.85] {
+                moving.split = split;
+                let projection = surface.project(moving);
+                let mid = CX + moving.w * moving.seam.0;
+                let frame = View {
+                    shape: moving,
+                    animate: true,
+                    ..view
+                };
+                unsafe {
+                    let bitmap = cairo_image_surface_create(0, surface.width, surface.height);
+                    let cr = cairo_create(bitmap);
+                    frame.draw_projected(cr, projection);
+                    cairo_surface_flush(bitmap);
+                    let pixels = cairo_image_surface_get_data(bitmap);
+                    for py in (1..(moving.h * projection.scale) as i32 - 1).step_by(3) {
+                        let center = projection.x(mid).floor() as i32;
+                        // Integrate across the pixel, including slits narrower
+                        // than a pixel which a centre or corner test misses.
+                        let mut coverage = [0.; 49];
+                        for row in 0..8 {
+                            let y = (py as f64 + (row as f64 + 0.5) / 8.) / projection.scale;
+                            for (l, r) in moving.spans(y).into_iter().flatten() {
+                                let (left, right) = (projection.x(l), projection.x(r));
+                                for (i, area) in coverage.iter_mut().enumerate() {
+                                    let x = (center - 24) as f64 + i as f64;
+                                    *area += (right.min(x + 1.) - left.max(x)).max(0.) / 8.;
+                                }
+                            }
+                        }
+                        for px in center - 24..=center + 24 {
+                            let (x, y) = projection.coords(px as f64 + 0.5, py as f64 + 0.5);
+                            let area = coverage[(px - center + 24) as usize];
+                            let alpha = *pixels.add((py * surface.width + px) as usize) >> 24;
+                            assert!(
+                                (alpha as f64 - 255. * area).abs() <= 30.,
+                                "{closing} {split} ({x}, {y}) area={area}, alpha={alpha}"
+                            );
+                        }
+                    }
+                    cairo_destroy(cr);
+                    cairo_surface_destroy(bitmap);
+                }
+            }
+        }
     }
 }
 

@@ -21,17 +21,22 @@ impl View<'_> {
                 .enumerate()
             {
                 let Card {
-                    x,
-                    y,
-                    w,
-                    h,
-                    r,
-                    part,
+                    x, y, w, h, part, ..
                 } = card;
                 cairo_save(cr);
                 cairo_translate(cr, self.shape.card_shift(i), 0.);
-                c.round(x, y, w, h, r);
-                cairo_clip(cr);
+                // Clip the composite once. Repeatedly clipping the material,
+                // tint and text would brighten translucent edge pixels.
+                let blending = i < 2 && self.shape.fluid && self.shape.split < 1.;
+                if blending {
+                    cairo_new_path(cr);
+                    cairo_rectangle(cr, x - card.r - 10., y - 1., w + 2. * card.r + 20., h + 2.);
+                    cairo_clip(cr);
+                    cairo_push_group(cr);
+                } else {
+                    c.round(x, y, w, h, card.r);
+                    cairo_clip(cr);
+                }
                 let opacity = self.opacity * self.shape.opacity.clamp(0., 1.);
                 if part == Part::Focus {
                     c.gradient(
@@ -54,6 +59,17 @@ impl View<'_> {
                     );
                 }
                 cairo_paint_with_alpha(cr, 1.);
+                if i == 1 && part == Part::Focus && self.shape.fluid && self.shape.split < 0.8 {
+                    // Carry the dark surface across the neck until the timer separates.
+                    let blend = opacity * (1. - (self.shape.split / 0.8).powi(3));
+                    let ink = (0.10, 0.084, 0.15);
+                    c.gradient(
+                        (x, y),
+                        (x + 0.38 * w, y),
+                        &[(0., ink, blend), (1., ink, 0.)],
+                    );
+                    cairo_paint_with_alpha(cr, 1.);
+                }
                 if matches!(part, Part::Panel | Part::Player | Part::Notice) {
                     cairo_save(cr);
                     cairo_translate(cr, x + w / 2. - CX, y);
@@ -67,6 +83,17 @@ impl View<'_> {
                     cairo_save(cr);
                     effects::paint(c, pulse, self.time, self.shape);
                     cairo_restore(cr);
+                }
+                let mut reveal = if part == Part::Notice || self.mode != Mode::Notice && i == 0 {
+                    self.content_reveal()
+                } else {
+                    1.
+                };
+                if i == 1 && self.shape.fluid && self.motion_enabled() {
+                    reveal = reveal.min((1.4 * self.shape.split).clamp(0., 1.));
+                }
+                if reveal < 1. {
+                    cairo_push_group(cr);
                 }
                 match part {
                     Part::Panel => {
@@ -106,6 +133,10 @@ impl View<'_> {
                         }
                     }
                 }
+                if reveal < 1. {
+                    cairo_pop_group_to_source(cr);
+                    cairo_paint_with_alpha(cr, reveal * reveal * (3. - 2. * reveal));
+                }
                 if self.motion_enabled() {
                     if let Some((px, py, t)) = self.tools.hub.style.clicked {
                         let u = (self.time - t) / 0.23;
@@ -115,6 +146,11 @@ impl View<'_> {
                             c.ring(px, py, 3. + 19. * u, 1., 1.8);
                         }
                     }
+                }
+                if blending {
+                    cairo_pop_group_to_source(cr);
+                    self.card_path(c, pair, i, card);
+                    cairo_fill(cr);
                 }
                 cairo_restore(cr);
             }

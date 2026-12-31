@@ -69,6 +69,7 @@ impl View<'_> {
                 c.color(accent, if mist { 0.09 } else { 0.13 });
                 c.fill_box(x, y, w, h, 14.);
             }
+            let _card = self.card_pass(c, i, panel, rect);
             if i < top {
                 self.banner_value(c, rect, panel, &metric, i == 1);
             } else if large && panel == Panel::Weather && mist {

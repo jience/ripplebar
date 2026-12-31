@@ -47,7 +47,7 @@ Sign back in and enable `island@local` as above.
 
 ## Try the 2.0 design
 
-**Current source build only.** The v1.9.0 download uses the previous layouts. For a quick comparison, open **Appearance → Live preview** and choose **Dashboard**, **Dual islands · Dashboard**, **Files**, **Dual islands · Files** or **Compact dual islands**. These scenes use sample data.
+**The new layouts and motion settings require the 2.0 development build.** The stable download remains v1.9.0. For a quick comparison, open **Appearance → Live preview** and choose **Dashboard**, **Dual islands · Dashboard**, **Files**, **Dual islands · Files** or **Compact dual islands**. These scenes use sample data.
 
 Under **Appearance → Theme and appearance**, choose **Adaptive** or **Morning Mist**.
 
@@ -56,6 +56,10 @@ Under **Appearance → Theme and appearance**, choose **Adaptive** or **Morning 
 - **Morning Mist** uses light, translucent cards on one island. In Spotlight with automatic selection and smart ordering, weather takes the lead when it is on the first page. This theme is independent of the Soft frost finish in Liquid Glass. You can set it as the light theme and keep Adaptive for dark mode.
 
 To keep Ink, turn off **Dual islands**. Dual scenes in the preview then show the corresponding single island, as they do for other themes. Your previous themes and presets remain available.
+
+**Motion** · Open **Appearance → Motion and effects → Motion profile**. Start with **Balanced** (default), choose **Soft** for gentler movement with less bounce, or **Snappy** for quicker opening and closing. Adjust **Animation speed** separately.
+
+**Fluid transitions for dual islands** is on by default. Turn it off to keep Twin Islands without the blending effect. Turning off animations or enabling **Reduced motion** suspends both the profile and the fluid effect. Your choices are preserved in appearance presets.
 
 **Navigation** · The new default order starts with **Overview** (Dashboard), **Music** and **Files**. Existing custom orders and hidden tools are preserved, even when only some positions were saved. Set positions under **Features → Navigation order**. The default shortcut still opens Files and the idle display is unchanged.
 

@@ -13,10 +13,12 @@ export MAGICK_TEMPORARY_PATH="$frames"
 encode() {
     local key=$1
     local path="$frames/$key"
-    convert "$path"/{005,017,020,022,026,029,032,035,041,058,076}.png -append +dither -colors 255 -unique-colors "$path/palette.png"
+    local samples=("$path"/{005,017,020,022,026,029,032,035,041,058,076}.png)
+    if [[ $key == panels ]]; then samples+=("$path"/{065,090,101,114}.png); fi
+    convert "${samples[@]}" -append +dither -colors 255 -unique-colors "$path/palette.png"
     convert -delay 4 -loop 0 "$path"/???.png +dither -remap "$path/palette.png" -layers OptimizeFrame "dist/effects/$key.gif"
 }
-for key in ripple aurora sparks jelly stacked; do
+for key in ripple aurora sparks jelly stacked fusion panels; do
     encode "$key"
 done
 mkdir -p "$frames/compare"

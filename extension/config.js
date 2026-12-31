@@ -9,7 +9,8 @@ const scaleGroup = /^Scale ([A-Za-z0-9_.:-]+)$/;
 const themes = {adaptive: '自适应', vinyl: '黑胶', black: '极夜黑', glass: '流光玻璃', aura: '动态氛围光',
     liquid: '液态玻璃', mist: '晨雾'};
 export const lookKeys = ['theme', 'lightTheme', 'followSystem', 'colorMode', 'accentColor', 'duet',
-    'layout', 'effect', 'opacity', 'radius', 'glow', 'animate', 'motionSpeed', 'lightMotion', 'spinCover',
+    'layout', 'effect', 'opacity', 'radius', 'glow', 'animate', 'motionProfile', 'motionSpeed',
+    'fluidSplit', 'lightMotion', 'spinCover',
     'magnet', 'liquidTone', 'liquidBlur', 'spectrumStyle'];
 export const modules = {dashboard: '智能首页', music: '音乐播放', files: '文件暂存', focus: '专注计时', inbox: '消息中心',
     agenda: '日程', monitor: '系统监控', clipboard: '剪贴板', ai: 'AI 用量', devices: '音频设备', transfers: '传输',
@@ -31,6 +32,7 @@ export const cityLimit = 5;
 
 export const defaults = Object.freeze({
     theme: 'adaptive', duet: true, idle: 'auto', home: 'files', lightMotion: false, motionSpeed: 1, spinCover: false,
+    motionProfile: 'balanced', fluidSplit: true,
     workMinutes: 25, breakMinutes: 5, focusQuiet: false, focusSound: false,
     clipboard: false, clipMinutes: 15, clipExclude: '', screenshots: false, screenshotDir: '', dragWake: true,
     calendar: false, calendarFile: '', history: false, blockApps: '', historyMinutes: 30,
@@ -60,6 +62,7 @@ export const defaults = Object.freeze({
 });
 export const choices = {
     theme: themes, lightTheme: themes,
+    motionProfile: {balanced: '均衡', soft: '柔和', snappy: '迅捷'},
     dashboardLayout: {auto: '重点', grid: '等分', compact: '紧凑'},
     dashboardFeatured: {auto: '自动', ...cards},
     followMode: {fixed: '固定显示位置', pointer: '跟随鼠标', window: '跟随活动窗口'},
@@ -346,6 +349,7 @@ export function packet(settings, integrated = true) {
     const values = {
         inline: new GLib.Variant('b', integrated && settings.layout === 'inline'),
         effect: new GLib.Variant('s', settings.effect),
+        motionProfile: new GLib.Variant('s', settings.motionProfile),
         language: new GLib.Variant('s', resolveLanguage(settings.language)),
         aiLayout: new GLib.Variant('s', settings.aiLayout),
         dashboardLayout: new GLib.Variant('s', settings.dashboardLayout),

@@ -69,16 +69,12 @@ impl View<'_> {
                 c.pill(x, y, w, height);
             }
             for n in 0..2 {
+                let weight = self.page_weight(n, board.page);
                 c.color(
                     if n == board.page { tint } else { muted },
-                    if n == board.page { 1. } else { 0.55 },
+                    0.55 + 0.45 * weight,
                 );
-                c.pill(
-                    x + 19. + n as f64 * 13.,
-                    y + 13.,
-                    if n == board.page { 10. } else { 5. },
-                    5.,
-                );
+                c.pill(x + 19. + n as f64 * 13., y + 13., 5. + 5. * weight, 5.);
             }
             c.color(text, if active { 1. } else { 0.73 });
             c.centered(tr("切换分组"), x + 80., y + 15., 78., 11., false);
@@ -94,6 +90,7 @@ impl View<'_> {
         let h = &self.tools.hub;
         for (i, &panel) in board.visible().iter().enumerate() {
             let (x, y, w, height) = board.rect(i);
+            let _card = self.card_pass(c, i, panel, (x, y, w, height));
             let m = self.tools.metric(panel);
             let mid = x + w / 2.;
             let cy = y + height / 2.;

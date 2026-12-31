@@ -1,7 +1,9 @@
 //! Time is in monotonic seconds. No GTK or D-Bus side effects in this module.
 use std::collections::BTreeMap;
 mod layout;
+mod spring;
 pub use layout::*;
+pub use spring::{Motion, MotionProfile};
 
 pub const WIDTH: i32 = 512;
 pub const CX: f64 = WIDTH as f64 / 2.;
@@ -359,6 +361,7 @@ impl ClockHover {
 #[derive(Clone, Copy, Debug)]
 pub struct Shape {
     pub layout: Layout,
+    pub fluid: bool,
     pub scale: f64,
     pub radius: f64,
     pub w: f64,
@@ -389,6 +392,7 @@ impl Shape {
         };
         Self {
             layout: Layout::Standard,
+            fluid: true,
             scale: 1.,
             radius: 28.,
             w,
@@ -412,7 +416,11 @@ impl Shape {
 
     // Each scanline is used both for the Cairo path and for the GDK input mask.
     pub fn half_width(&self, y: f64) -> f64 {
-        let shoulder = 14_f64.min(self.h * 0.4);
+        // A closing pair may still fill the surface. Grow the shoulders only
+        // as horizontal space becomes available, without snapping its width.
+        let shoulder = 14_f64
+            .min(self.h * 0.4)
+            .min((CANVAS_WIDTH - self.w).max(0.) / 2.);
         let radius = self.bottom_radius();
         let cut = |r: f64, d: f64| r - (r * r - d * d).max(0.).sqrt();
         if y < shoulder {
@@ -433,95 +441,6 @@ impl Shape {
                 .into_iter()
                 .flatten()
                 .any(|(l, r)| x >= l && x < r)
-    }
-}
-
-pub struct Motion {
-    pub shape: Shape,
-    pub speed: f64,
-    velocity: [f64; 7],
-    last: f64,
-}
-impl Default for Motion {
-    fn default() -> Self {
-        Self {
-            shape: Shape::for_mode(Mode::Hidden),
-            speed: 1.,
-            velocity: [0.; 7],
-            last: 0.,
-        }
-    }
-}
-impl Motion {
-    pub fn advance(&mut self, mode: Mode, now: f64, animate: bool) -> bool {
-        self.step(Shape::for_mode(mode), now, animate, Effect::None)
-    }
-    fn step(&mut self, goal: Shape, now: f64, animate: bool, effect: Effect) -> bool {
-        let dt = (now - self.last).clamp(0., 1. / 24.) * self.speed;
-        self.last = now;
-        if !animate {
-            self.shape = goal;
-            self.velocity = [0.; 7];
-            return false;
-        }
-        let s = &mut self.shape;
-        if let Layout::Pair(pair) = goal.layout {
-            s.seam = pair.seam();
-        }
-        s.layout = goal.layout;
-        let (omega, damping) = match effect {
-            Effect::Jelly => (17.0, 1.12),
-            Effect::Aurora => (12.5, 1.67),
-            Effect::Ripple => (14., 1.53),
-            Effect::Sparks => (16., 1.52),
-            Effect::None if goal.note > 0. && s.note < 0.98 => (21., 1.41),
-            Effect::None => (if goal.h > s.h { 22. } else { 27. }, 1.65),
-        };
-        let mut moving = false;
-        for (i, (value, target)) in [
-            (&mut s.w, goal.w),
-            (&mut s.h, goal.h),
-            (&mut s.detail, goal.detail),
-            (&mut s.note, goal.note),
-            (&mut s.opacity, goal.opacity),
-            (&mut s.scale, goal.scale),
-            (&mut s.split, goal.split),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let v = &mut self.velocity[i];
-            let steps = (dt * 240.).ceil().max(1.) as usize;
-            let step = dt / steps as f64;
-            for _ in 0..steps {
-                let force = if effect == Effect::Jelly && i == 0 {
-                    omega * 0.79
-                } else {
-                    omega
-                };
-                *v += (force * force * (target - *value) - damping * force * *v) * step;
-                *value += *v * step;
-            }
-            let eps = if i < 2 { 0.2 } else { 0.002 };
-            if (*value - target).abs() < eps && v.abs() < eps * 15. {
-                *value = target;
-                *v = 0.;
-            } else {
-                moving = true;
-            }
-        }
-        s.h = s.h.max(0.);
-        // Keep spring overshoot inside the logical canvas, including both shoulders.
-        let max_width = match s.layout {
-            Layout::Standard => 398. + (CANVAS_WIDTH - 426.) * s.split.clamp(0., 1.),
-            Layout::Pair(_) => CANVAS_WIDTH,
-            _ => CANVAS_WIDTH - 28.,
-        };
-        s.w = s.w.min(max_width);
-        s.h = s.h.min(CANVAS_HEIGHT - 1.);
-        s.scale = s.scale.clamp(MIN_SCALE, MAX_SCALE);
-        s.split = s.split.clamp(0., 1.);
-        moving
     }
 }
 
@@ -659,6 +578,9 @@ impl Ui {
             || self.panel.is_some()
         {
             return;
+        }
+        if !self.clock.open {
+            self.motion.wake(now);
         }
         if !self.clock.open && animate && self.prefs.animate && self.prefs.effect != Effect::None {
             self.clock.pulse = Some(Pulse {
@@ -819,13 +741,11 @@ impl Ui {
         {
             self.clock = ClockHover::default();
         }
-        if !animate
-            || self
-                .clock
-                .pulse
-                .is_some_and(|p| now - p.start >= p.effect.duration())
-        {
+        let lite = hub.is_some_and(|h| h.style.lite);
+        if !animate || lite {
             self.clock.pulse = None;
+        } else {
+            self.motion.advance_pulse(&mut self.clock.pulse, now);
         }
         let mode = if !self.allowed {
             Mode::Hidden
@@ -900,11 +820,13 @@ impl Ui {
             Shape::presented(mode, layout)
         };
         goal.scale = self.prefs.scale_for(mode);
+        // Other themes paint a single surface, sometimes with a Shell blur.
+        // Never carry a transparent gap from the previous adaptive layout.
+        goal.fluid = hub.is_none_or(|h| h.style.theme == crate::hub::Theme::Adaptive);
         let effect = self.clock.pulse.map_or(Effect::None, |p| p.effect);
-        let moving = self.motion.step(goal, now, animate && self.allowed, effect);
-        if hub.is_some_and(|h| h.style.lite) {
-            self.motion.shape.split = goal.split;
-        }
+        let moving = self
+            .motion
+            .step(goal, now, animate && self.allowed, effect, lite);
         self.motion.shape.radius = self.prefs.radius;
         let active = moving
             || self.clock.pulse.is_some()

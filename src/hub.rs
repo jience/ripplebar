@@ -345,8 +345,33 @@ impl Accent {
     }
 }
 
+// Only the identity and logical bounds of visible widgets survive a frame.
+// Neither the outgoing page's contents nor any rendered pixels are retained.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct CardPosition {
+    pub panel: Panel,
+    pub bounds: (f64, f64, f64, f64),
+}
+
+#[derive(PartialEq)]
+pub(crate) struct PanelScene {
+    pub panel: Panel,
+    pub menu: bool,
+    pub page: usize,
+    pub cards: [Option<CardPosition>; 7],
+}
+
+#[derive(Default)]
+pub(crate) struct PanelMotion {
+    pub current: Option<PanelScene>,
+    pub previous: Option<PanelScene>,
+    pub started: f64,
+}
+
 #[derive(Default)]
 pub struct Style {
+    pub(crate) panel_motion: PanelMotion,
+    pub profile: crate::model::MotionProfile,
     pub spectrum: Option<[f64; 32]>,
     pub spectrum_style: String,
     pub spectrum_enabled: bool,
@@ -357,14 +382,12 @@ pub struct Style {
     pub theme: Theme,
     pub accent: Accent,
     pub previous_cover: Option<Art>,
-    pub previous_panel: Option<Panel>,
     pub hovered: Option<crate::model::Hit>,
     pub hover_at: f64,
     pub duet: bool,
     pub speed: f64,
     pub lite: bool,
     pub spinning: bool,
-    pub changed: f64,
     pub direction: f64,
     pub clicked: Option<(f64, f64, f64)>,
     pub added: f64,

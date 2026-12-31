@@ -74,6 +74,24 @@ unit.selected = 1;
 if (loadConfig().weatherUnit !== 'f')
     throw new Error('Weather unit did not persist');
 const picture = rows.find(w => w instanceof Gtk.Picture && w.name === 'island-preview');
+const profile = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Motion profile');
+const fluid = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Fluid transitions for dual islands');
+const duet = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Dual islands');
+const reduced = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Reduced motion');
+if (profile?.model.get_string(0) !== 'Balanced' || profile.selected !== 0 || !fluid?.active || !fluid.sensitive)
+    throw new Error('Motion controls missing or incorrect defaults');
+profile.selected = 1;
+fluid.active = false;
+if (!duet.active || loadConfig().motionProfile !== 'soft' || loadConfig().fluidSplit)
+    throw new Error('Motion edits changed the dual layout or did not persist');
+duet.active = false;
+if (fluid.sensitive || !profile.sensitive)
+    throw new Error('Only the fluid transition depends on the dual layout');
+duet.active = true;
+reduced.active = true;
+if (fluid.sensitive || profile.sensitive)
+    throw new Error('Reduced motion should suppress motion controls');
+reduced.active = false;
 const apps = rows.filter(w => w instanceof Adw.ComboRow && /^App [1-6]$/.test(w.title));
 if (apps.length !== 6 || !apps.every(w => w.enable_search))
     throw new Error('Launcher selectors missing');
@@ -111,6 +129,7 @@ for (const [key, lang] of [[1, 'zh-CN'], [3, 'zh-TW'], [4, 'ja'], [5, 'ko'], [2,
     if (saved.language !== lang || saved.connector !== 'HDMI-2' || saved.home !== 'last' ||
         expanded.value !== 160 || saved.displayScales['HDMI-2']?.scale !== 1.6 ||
         saved.theme !== 'mist' || theme.selected !== 6 || scene.selected !== 17 ||
+        profile.selected !== 1 || saved.motionProfile !== 'soft' || fluid.active || !fluid.sensitive ||
         layout.selected !== 1 || featured.selected !== 3 || featured.sensitive || boardList.model.get_string(0) !== 'Work')
         throw new Error('Language change lost settings');
 }
@@ -136,12 +155,15 @@ const syncGuard = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
     sync.quit();
     return GLib.SOURCE_REMOVE;
 });
-saveConfig({dashboardLayout:'auto', dashboardFeatured:'files', dashboardWeather:2, dashboardSmart:true});
+saveConfig({dashboardLayout:'auto', dashboardFeatured:'files', dashboardWeather:2, dashboardSmart:true,
+    motionProfile:'snappy', fluidSplit:true});
 sync.run();
 layout.disconnect(updated);
 if (layout.selected !== 0 || !featured.sensitive || featured.selected !== 6 ||
     widgets[0].value !== 2 || !smart.active || theme.selected !== 6 || scene.selected !== 17)
     throw new Error('External dashboard edits did not synchronize with the open window');
+if (profile.selected !== 2 || !fluid.active)
+    throw new Error('External motion edits did not synchronize with the open window');
 GLib.source_remove(syncGuard);
 search.text = 'interaction spectrum';
 search.emit('search-changed');

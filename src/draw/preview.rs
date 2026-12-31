@@ -444,7 +444,6 @@ fn cursor(c: &Canvas, t: f64) {
 
 pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
     fs::create_dir_all(dir)?;
-    let tools = Tools::default();
     let demo = Art::demo();
     for (key, effect, inline, label) in [
         ("ripple", Effect::Ripple, true, "A   /   水波涟漪"),
@@ -457,7 +456,10 @@ pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
             false,
             "B   /   双行融合  ·  水波涟漪",
         ),
+        ("fusion", Effect::None, false, ""),
+        ("panels", Effect::None, false, ""),
     ] {
+        let mut tools = Tools::default();
         let sub = dir.join(key);
         fs::create_dir_all(&sub)?;
         let mut ui = Ui {
@@ -466,21 +468,79 @@ pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
         };
         ui.prefs.inline = inline;
         ui.prefs.effect = effect;
-        ui.preview(true, 0.);
-        ui.update(0., false);
-        for i in 0..FRAMES {
+        let frames = match key {
+            "fusion" => {
+                ui.preview(true, 0.);
+                ui.motion.profile = MotionProfile::Soft;
+                ui.motion.speed = 0.55;
+                tools.hub.style.profile = ui.motion.profile;
+                tools.hub.style.speed = ui.motion.speed;
+                170
+            }
+            "panels" => {
+                dashboard::demo(&mut tools);
+                files_demo(&mut tools);
+                tools.hub.style.duet = false;
+                tools.hub.style.speed = 0.65;
+                ui.motion.speed = tools.hub.style.speed;
+                tools.sync_dashboard_sources(false);
+                ui.panel = Some(Panel::Dashboard);
+                144
+            }
+            _ => {
+                ui.preview(true, 0.);
+                FRAMES
+            }
+        };
+        if matches!(key, "fusion" | "panels") {
+            ui.update_view(0., false, Some(&tools.hub));
+        } else {
+            ui.update(0., false);
+        }
+        for i in 0..frames {
             let t = i as f64 / SPEED;
-            if i == 16 {
-                ui.clock_hover(true, pointer(t).0 - CX, t, true);
-            }
-            if i == 42 {
-                ui.clock_hover(false, 0., t, true);
-                ui.pointer(true, t);
-            }
-            if i == 63 {
-                ui.pointer(false, t);
-            }
+            match key {
+                "fusion" => match i {
+                    12 | 140 => ui.toggle_pin(t),
+                    37 => {
+                        tools.hub.focus.started = true;
+                        tools.hub.focus.running = true;
+                        tools.hub.focus.seconds = 1094;
+                    }
+                    65 => ui.notice = Some(Notice::demo()),
+                    92 => ui.notice = None,
+                    116 => tools.hub.focus.reset(),
+                    _ => {}
+                },
+                "panels" => match i {
+                    20 => tools.hub.dashboard.set_layout("grid", "auto"),
+                    40 => tools.hub.dashboard.page = 1,
+                    61 | 85 | 109 => {
+                        tools.hub.style.direction = if i == 109 { -1. } else { 1. };
+                        ui.panel = Some(match i {
+                            61 => Panel::Files,
+                            85 => Panel::Weather,
+                            _ => {
+                                tools.hub.dashboard.set_layout("auto", "auto");
+                                tools.hub.dashboard.page = 0;
+                                Panel::Dashboard
+                            }
+                        });
+                    }
+                    _ => {}
+                },
+                _ => match i {
+                    16 => ui.clock_hover(true, pointer(t).0 - CX, t, true),
+                    42 => {
+                        ui.clock_hover(false, 0., t, true);
+                        ui.pointer(true, t);
+                    }
+                    63 => ui.pointer(false, t),
+                    _ => {}
+                },
+            };
             let mode = ui.update_view(t, true, Some(&tools.hub)).0;
+            tools.update_panel_motion(mode, t, true);
             let path = sub.join(format!("{i:03}.png"));
             unsafe {
                 let surface = cairo_image_surface_create(
@@ -501,7 +561,7 @@ pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
                     shape: ui.motion.shape,
                     track: ui.track(t),
                     cover: demo.as_ref(),
-                    notice: None,
+                    notice: ui.notice.as_ref(),
                     chat_badge: None,
                     indicator: None,
                     icon: None,
@@ -515,7 +575,9 @@ pub fn render(dir: &Path, glow: f64) -> io::Result<()> {
                 }
                 .draw(ctx);
                 cairo_restore(ctx);
-                cursor(&c, t);
+                if !matches!(key, "fusion" | "panels") {
+                    cursor(&c, t);
+                }
                 let status =
                     cairo_surface_write_to_png(surface, string(&path.to_string_lossy()).as_ptr());
                 cairo_destroy(ctx);

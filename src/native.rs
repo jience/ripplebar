@@ -274,6 +274,7 @@ unsafe extern "C" {
     pub fn cairo_paint_with_alpha(cr: Ptr, a: f64);
     pub fn cairo_push_group(cr: Ptr);
     pub fn cairo_pop_group_to_source(cr: Ptr);
+    pub fn cairo_mask(cr: Ptr, pattern: Ptr);
     pub fn cairo_fill_preserve(cr: Ptr);
     pub fn cairo_fill(cr: Ptr);
     pub fn cairo_pattern_create_radial(x: f64, y: f64, r: f64, x1: f64, y1: f64, r1: f64) -> Ptr;

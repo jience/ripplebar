@@ -4,7 +4,7 @@ use super::*;
 
 #[derive(Default)]
 pub(super) struct InputRegion {
-    signature: Option<(Layout, [f64; 8])>,
+    signature: Option<(Layout, bool, [f64; 8])>,
     last: Vec<Rect>,
     pending: Vec<Rect>,
     dirty: bool,
@@ -41,6 +41,7 @@ impl InputRegion {
         });
         let key = (
             shape.layout,
+            shape.fluid,
             [
                 shape.w,
                 shape.h,

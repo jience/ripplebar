@@ -14,13 +14,16 @@ const path = dir + '/config.ini';
 try {
     const fallback = loadConfig(path);
     const look = {...defaults, theme:'vinyl', lightTheme:'glass', followSystem:true, colorMode:'custom',
-        accentColor:'#1023ab', connector:'DP-2', screenshots:true, clipboard:true, radius:38};
+        accentColor:'#1023ab', connector:'DP-2', screenshots:true, clipboard:true, radius:38,
+        motionProfile:'soft', fluidSplit:false};
     check(effectiveTheme(look,'prefer-dark')==='vinyl' && effectiveTheme(look,'default')==='glass',
         'system color scheme');
     check(accent(look)==='#1023ab' && accent({...look,accentColor:'invalid'})===defaults.accentColor,
         'validated custom accent');
     saveLook('日落 · Sunset',look,path);
     const saved = savedLooks(path).get('日落 · Sunset');
+    check(saved.motionProfile === 'soft' && saved.fluidSplit === false && saved.duet,
+        'appearance presets keep motion settings separate from the dual layout');
     check(saved.radius===38 && saved.accentColor==='#1023ab' && saved.theme==='vinyl' &&
         !('connector' in saved || 'scale' in saved || 'clipboard' in saved || 'screenshots' in saved),
         'appearance presets exclude personal data and display settings');
@@ -41,6 +44,22 @@ try {
     const ai = packet(loadConfig(path)).deepUnpack()[0];
     check(ai.GeminiAuto.unpack() && ai.GeminiTarget.unpack()===10000, 'automatic source and daily target');
     check(fallback.theme==='adaptive' && fallback.duet, 'adaptive appearance defaults');
+    check(fallback.motionProfile === 'balanced' && fallback.fluidSplit &&
+        ai.motionProfile.unpack() === 'balanced' && ai.fluidSplit.unpack(),
+        'existing configurations without motion settings use balanced, fluid transitions');
+    for (const motionProfile of ['balanced', 'soft', 'snappy']) {
+        saveConfig({motionProfile, fluidSplit:false}, path);
+        const motion = packet(loadConfig(path)).deepUnpack()[0];
+        check(motion.motionProfile.unpack() === motionProfile && !motion.fluidSplit.unpack() &&
+            motion.duet.unpack() && motion.motionSpeed.unpack() === 1, 'motion profile and split packet ' + motionProfile);
+    }
+    saveConfig({motionProfile:'constructor', fluidSplit:true}, path);
+    check(loadConfig(path).motionProfile === 'balanced', 'invalid motion profile falls back to balanced');
+    saveLook('Legacy', {theme:'adaptive', motionSpeed:1.4}, path);
+    const legacyLook = savedLooks(path).get('Legacy');
+    check(legacyLook.motionSpeed === 1.4 && !('motionProfile' in legacyLook || 'fluidSplit' in legacyLook),
+        'old presets do not override newer motion preferences');
+    saveLook('Legacy', null, path);
     const themes = ['adaptive','vinyl','black','glass','aura','liquid','mist'];
     check([choices.theme, choices.lightTheme].every(group => Object.keys(group).join() === themes.join()),
         'Morning Mist appended to both selectors without reordering older themes');
@@ -296,11 +315,14 @@ try {
         return GLib.SOURCE_REMOVE;
     });
     saveConfig({scale: 1.1}, path);
-    saveConfig({scale: 1.15, dashboardLayout:'grid', dashboardFeatured:'focus', dashboardFiles:1}, path);
+    saveConfig({scale: 1.15, dashboardLayout:'grid', dashboardFeatured:'focus', dashboardFiles:1,
+        motionProfile:'snappy', fluidSplit:false}, path);
     loop.run();
     stop();
     check(current?.scale === 1.15 && current.dashboardLayout === 'grid' &&
         current.dashboardFeatured === 'focus' && current.dashboardFiles === 1, 'live reload includes dashboard edits');
+    check(current.motionProfile === 'snappy' && !current.fluidSplit && current.duet,
+        'live reload includes motion settings independently of the dual layout');
     GLib.source_remove(guard);
     print('Configuration, live reload and monitor tests passed');
 } finally {

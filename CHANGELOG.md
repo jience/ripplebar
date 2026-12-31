@@ -4,6 +4,7 @@
 
 ## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.9.0...main)
 
+- **Motion · 动效** — Choose Balanced, Soft or Snappy. Twin Islands can flow apart and rejoin, and you can turn that effect off while keeping both cards. Switching panels or returning from a notification reveals the current content without replaying the previous message. 新增均衡、柔和、迅捷三档手感。双岛分合时带有流体过渡，可独立关闭。切换面板、首页翻页和通知结束后按当前内容过渡，不会重放上条消息。
 - **Dashboard layouts · 首页布局** — Pick Spotlight, Grid or Compact, drag cards across pages and right-click a card to feature it. Save up to five local presets without changing data sources. 支持重点、等分和紧凑布局，跨页拖动排序，右键设置主卡。最多保存五份本地方案，应用时保留数据源设置。
 - **File shelf · 文件暂存** — Filter by type and select across pages. Batch removal keeps pinned references, and Undo restores the original order. Drag previews use cached thumbnails and counts when available. 新增按类型筛选、跨页全选、批量移除及按原顺序撤销。批量移除保留固定项，拖放预览按可用数据展示缩略图与数量。
 - **Adaptive layout · 自适应布局** — Ink puts a focus dial beside the essentials. Twin Islands keeps the timer on a separate card while you work with another tool. Click the side button to pause or resume. 墨影单岛以专注表盘为主，双栖将计时器移到侧岛，切换任务时也能暂停和继续。

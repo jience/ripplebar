@@ -256,6 +256,9 @@ try {
     check(search('液态玻璃').some(row=>row.title==='主题'), 'static choices are searchable');
     check(search('晨雾').some(row=>row.title==='主题') && search('墨影').some(row=>row.title==='主题') &&
         search('双栖').some(row=>row.title==='双岛并行'), 'search for light and adaptive theme names');
+    check(search('动画与特效 柔和').some(row=>row.title==='动效手感') &&
+        search('双岛流体过渡').some(row=>row.subtitle==='外观 → 动画与特效'),
+        'motion profiles and fluid split are indexed in the existing motion section');
     check(search('天气')[0].subtitle === '功能 → 天气', 'weather group takes precedence over a combo choice');
     check(search('智能首页')[0].subtitle === '功能 → 智能首页', 'dashboard controls before navigation choices');
     search('');
@@ -401,6 +404,39 @@ try {
     check(fold(appearance,1)[0].model[1] === 'B · Stacked', 'translated choices');
     const theme=fold(appearance,4).find(row=>row.title==='Theme');
     const duet=fold(appearance,1).find(row=>row.title==='Dual islands');
+    const movement = groups(appearance).map(g => g.children[0]).find(row => row.title === 'Motion and effects');
+    const profile = movement.children.find(row => row.title === 'Motion profile');
+    const fluid = movement.children.find(row => row.title === 'Fluid transitions for dual islands');
+    const animate = movement.children.find(row => row.title === 'Spring animation and waveform');
+    const reduced = movement.children.find(row => row.title === 'Reduced motion');
+    const speed = movement.children.find(row => row.title === 'Animation speed (%)');
+    check(profile.model.join() === 'Balanced,Soft,Snappy' && profile.selected === 0 && profile.sensitive &&
+        fluid.sensitive && fluid.active && !reduced.active && animate.active, 'balanced motion controls by default');
+    search('Snappy')[0].signals.get('activated')();
+    check(movement.expanded && profile.focused && profile.selected === 0, 'search reveals profile without changing it');
+    profile.selected = 1;
+    fluid.active = false;
+    check(loadConfig(path).motionProfile === 'soft' && !loadConfig(path).fluidSplit &&
+        loadConfig(path).duet && speed.value === 100, 'fluid transition opt-out keeps both islands and animation speed');
+    duet.active = false;
+    check(!fluid.sensitive && profile.sensitive && !fluid.active, 'only fluid split depends on dual islands');
+    duet.active = true;
+    check(fluid.sensitive && !fluid.active, 'restoring dual islands preserves fluid transition preference');
+    for (const [row, off] of [[animate, false], [reduced, true]]) {
+        row.active = off;
+        check(!profile.sensitive && !fluid.sensitive && profile.selected === 1 && !fluid.active &&
+            speed.sensitive !== false && duet.sensitive !== false, 'suppress new motion controls without discarding values');
+        row.active = !off;
+        check(profile.sensitive && fluid.sensitive && !fluid.active, 'restore motion controls');
+    }
+    const beforeMotion = writes;
+    saveConfig({motionProfile:'snappy', fluidSplit:true, duet:false, motionSpeed:1.2}, path);
+    configChanged(loadConfig(path));
+    check(writes === beforeMotion && profile.selected === 2 && fluid.active && !fluid.sensitive &&
+        !duet.active && speed.value === 120, 'synchronize external motion edits without writing back');
+    applied({duet:true, motionSpeed:1, motionProfile:'soft', fluidSplit:false});
+    check(duet.active && profile.selected === 1 && fluid.sensitive && !fluid.active && speed.value === 100,
+        'appearance preset restores the two motion preferences');
     check(theme.model.includes('Adaptive') && theme.model.includes('Vinyl') &&
         theme.model[6] === 'Morning Mist' && duet.active && duet.subtitle.includes('Ink') &&
         duet.subtitle.includes('Twin Islands'), 'new theme controls');
@@ -422,7 +458,8 @@ try {
     check(loadConfig(path).theme==='vinyl'&&!loadConfig(path).duet,'theme settings persist');
     check(loadConfig(path).layout === 'stacked' && loadConfig(path).connector === 'HDMI-2', 'retain configuration');
     applied({theme:'adaptive', duet:true, followSystem:true, lightTheme:'vinyl',colorMode:'custom',accentColor:'#aabbee'});
-    check(loadConfig(path).followSystem && theme.selected===0 && duet.active && previews>0, 'apply appearance');
+    check(loadConfig(path).followSystem && theme.selected===0 && duet.active && previews>0 &&
+        profile.selected === 1 && !fluid.active, 'apply old appearance preset without replacing new motion preferences');
     const light = fold(appearance,4).find(row => row.title === 'Light mode theme');
     applied({theme:'liquid', duet:true, followSystem:true, lightTheme:'mist', liquidTone:'mist'});
     check(light.visible && light.selected === 6 && finish.visible && finish.selected === 1 &&
@@ -526,10 +563,14 @@ try {
     const saved = loadConfig(path);
     check(used.sensitive && saved.ClaudePercent === 73 && saved.ClaudeManual && saved.aiLayout === 'list', 'AI preferences persisted');
     check(controls.title === '操作' && saved.language === 'ja' && saved.effect === 'jelly', 'live language change');
+    check(profile.model[1] === 'やわらか' && profile.selected === 1 && saved.motionProfile === 'soft' &&
+        !saved.fluidSplit, 'translation preserves the selected profile and split settings');
     check(preset.model[3]==='カスタム' && scope.selected===2 && expanded.value===155 &&
         saved.displayScales['DP-2'].scale===1.55, 'language change keeps monitor sizes');
     controls.children.at(-1).children[0].signals.get('clicked')();
     check(loadConfig(path).language === 'system' && !used.sensitive && used.value === 0, 'restore defaults');
+    check(profile.selected === 0 && profile.sensitive && fluid.active && fluid.sensitive && duet.active &&
+        loadConfig(path).motionProfile === 'balanced' && loadConfig(path).fluidSplit, 'restore motion defaults');
     check(edgeHover.active && edgeDelay.sensitive && edgeWidth.sensitive &&
         edgeDelay.value === 260 && edgeWidth.value === 168, 'restore secondary display gestures');
     check(!online.active && city.text === '' && unit.selected === 0 && !loadConfig(path).weatherEnabled,

@@ -633,7 +633,7 @@ impl App {
             self.ui.pinned = None;
             self.finish_keyboard();
             self.tools.hub.style.previous_cover = None;
-            self.tools.hub.style.previous_panel = None;
+            self.tools.hub.style.panel_motion = Default::default();
             self.ui.ai_alert = None;
             self.tools.hub.toast = None;
         }
@@ -680,6 +680,7 @@ impl App {
     pub fn wake(&mut self) {
         unsafe {
             if !self.ticking {
+                self.ui.motion.wake(now());
                 self.ticking = gtk_widget_add_tick_callback(self.area, tick, NIL, NIL) != 0;
             }
             gtk_widget_queue_draw(self.area);
@@ -708,6 +709,11 @@ impl App {
             self.tools.arrange = Default::default();
         }
         let turning = self.tools.update_card_page(at);
+        let panel_moving = self.tools.update_panel_motion(
+            mode,
+            at,
+            self.ui.allowed && self.animate && self.ui.prefs.animate,
+        );
         if let Some(track) = self.ui.track(at) {
             self.cover.request(&track.art);
             if self.last_track.as_ref().is_none_or(|last| {
@@ -763,9 +769,6 @@ impl App {
         if !motion || (at - style.cover_at) * style.speed >= 0.28 {
             style.previous_cover = None;
         }
-        if !motion || (at - style.changed) * style.speed >= 0.24 {
-            style.previous_panel = None;
-        }
         let dashboard = matches!(
             mode,
             Mode::Panel(Panel::Dashboard) | Mode::Live(Panel::Dashboard)
@@ -804,7 +807,7 @@ impl App {
         unsafe {
             gtk_widget_queue_draw(self.area);
         }
-        self.schedule_redraw(keep || turning, at)
+        self.schedule_redraw(keep || turning || panel_moving, at)
     }
 
     fn input(&mut self) {
@@ -874,7 +877,7 @@ impl App {
                 self.guide_origin = None;
             }
         }
-        if self.mode == Mode::Notice && shape.h >= 20. {
+        if self.mode == Mode::Notice && shape.h >= 20. && shape.note >= 0.25 {
             if let Some(serial) = self.ack.take() {
                 bus::send(self.conn, c"Painted", serial);
                 if self.over_notification() {
