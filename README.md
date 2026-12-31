@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-en.gif" width="888" alt="A music spectrum and focus timer sit side by side. A message arrives below them. The pointer snoozes it for ten minutes, then hovers over the clock to reveal the player again."><br>
-  <sub>RippleBar v1.9.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
+  <sub>RippleBar v2.0.0 · <a href="docs/assets/daily/en/weather.png">Weather</a> · <a href="docs/assets/daily/en/duet-player.png">Player and timer</a> · <a href="docs/assets/daily/en/duet-three.png">Snooze a message</a> · <a href="docs/assets/clock.gif">Ripple effect</a></sub>
 </p>
 
 ## What you can do
@@ -39,18 +39,18 @@ Right-click the clock on the primary display or press <kbd>Super</kbd> + <kbd>Sh
 
 **Can’t find the island?** RippleBar highlights the entry point on first launch. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> in preferences and search for **Locate island** to see the [display map](docs/assets/daily/en/display-map.png) and test activation. If the shortcut is taken, pick another under **Interaction → Panel and shortcut**. [Preferences and introduction](docs/guide.md#preferences)
 
-In v1.9.0, Files, Focus and Inbox come first by default. Open **More** for the other tools, or scroll to switch between them.
+**Overview**, **Music** and **Files** come first by default. The shortcut opens Files unless you choose another default panel. Open **More** for other tools, or scroll to switch between them. Upgrading keeps your saved navigation order.
 
 | Put your favorite tools first | Launch apps from the clock |
 | :--- | :--- |
 | [![The More menu with Weather and Dashboard among the available tools](docs/assets/daily/en/more.png)](docs/assets/daily/en/more.png) | [![Six apps in the Liquid Glass launcher, including Files and Web](docs/assets/daily/en/liquid-launcher.png)](docs/assets/daily/en/liquid-launcher.png) |
 | Under **Features → Navigation order**, give a tool a lower number to move it up, or set it to 0 to hide it. [Keyboard controls](docs/guide.md#desktop-tools) | Open **More → Quick launcher** to use GNOME favorites or choose up to six apps. Drag icons to reorder them just in RippleBar. |
 
-<sub>Click a screenshot to enlarge it. RippleBar renders the island with sample data, a simulated desktop and a simulated pointer.</sub>
+<sub>Click a screenshot to enlarge it. These examples use sample data and a simulated desktop. Some show the earlier navigation order.</sub>
 
-### Preview the 2.0 design
+### Choose the layout that fits your work
 
-**These layouts and motion controls are in the [2.0 development build](#try-or-install-from-source).** The stable download remains v1.9.0. Under **Appearance → Theme and appearance**, choose **Adaptive** to switch between Ink and Twin Islands as tasks change, or **Morning Mist** for light, translucent cards.
+Under **Appearance → Theme and appearance**, choose **Adaptive** to switch between Ink and Twin Islands as tasks change, or **Morning Mist** for light, translucent cards. [Try the layouts and adjust the controls](docs/guide.md#try-the-20-design)
 
 | Ink · Focus timer | Morning Mist · Weather and agenda | Twin Islands · Two tasks side by side |
 | :--- | :--- | :--- |
@@ -58,8 +58,6 @@ In v1.9.0, Files, Focus and Inbox come first by default. Open **More** for the o
 | Pause or resume focus from the dial. | See the temperature and your next meeting together. | Check the next event without covering the countdown. |
 
 Under **Appearance → Motion and effects → Motion profile**, choose **Balanced** (default), **Soft** or **Snappy**. Turn off **Fluid transitions for dual islands** to keep the side-by-side layout without the blending effect.
-
-The new defaults put **Overview**, **Music** and **Files** first. Saved navigation orders stay in place. The shortcut still opens Files by default. [Try the layouts and adjust the controls](docs/guide.md#try-the-20-design)
 
 In **Features → Dashboard**, choose **Spotlight** to give one card more room, or try one of these layouts.
 
@@ -71,7 +69,7 @@ Drag a card onto another to reorder it. Right-click a card to feature it in Spot
 
 ### See what’s happening while you focus
 
-Open **More → Dashboard** in v1.9.0 or run `island --dashboard`. In this example, your focus timer has 18 minutes left, your download is at 76% and design review starts in 22 minutes. With **Smart ordering** on, meetings get priority 15 minutes before they start.
+Open **Overview** or run `island --dashboard`. In this example, your focus timer has 18 minutes left, your download is at 76% and design review starts in 22 minutes. With **Smart ordering** on, meetings get priority 15 minutes before they start.
 
 | Glance at your progress | Check your next meeting |
 | :--- | :--- |
@@ -110,11 +108,11 @@ Press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd> to open the shelf and d
 | [![An empty shelf with an arrow marking where to drop files and folders](docs/assets/daily/en/files.png)](docs/assets/daily/en/files.png) | [![The shelf holds a trip itinerary, a beach photo, a spreadsheet and a ZIP archive](docs/assets/daily/en/files-full.png)](docs/assets/daily/en/files-full.png) |
 | Drop in files or folders from different locations. Close the shelf while you write. Your items stay on the shelf. | Select several cards and drag them into your draft together. Hover over a card and click **×** to remove it. The original file stays in place. |
 
-**[Current source build](#try-or-install-from-source) only.** Need the PDF and spreadsheet without the photos? Click the item count on the shelf, choose **Document** and press <kbd>Ctrl</kbd> + <kbd>A</kbd> to select every document across all pages. Drag a selected item into your email. The stacked icon shows how many items you’re copying. [Filter files and undo removals](docs/guide.md#file-categories)
+**Need the PDF and spreadsheet without the photos?** Click the item count on the shelf, choose **Document** and press <kbd>Ctrl</kbd> + <kbd>A</kbd> to select every document across all pages. Drag a selected item into your email. The stacked icon shows how many items you’re copying. [Filter files and undo removals](docs/guide.md#file-categories)
 
 Want the island on the right display? Pick that monitor under **Appearance → Placement**. You can also set **Display behavior** to follow the pointer or active window. Displays without the GNOME clock use the stacked layout.
 
-**In the 2.0 development build**, choose **Summon on demand**. Pause at the top center of a secondary display to bring the island over. Hover over the primary clock to bring it back. To move an open file shelf with its current page and selection, move the pointer to the destination and press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>.
+**Want to choose when the island moves?** Set **Display behavior** to **Summon on demand**. Pause at the top center of a secondary display to bring the island over. Hover over the primary clock to bring it back. To move an open file shelf with its current page and selection, move the pointer to the destination and press <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>.
 
 ### Keep listening without switching windows
 
@@ -141,7 +139,7 @@ Drag the seek bar to preview a line or switch which player the island controls. 
 | Find the line you missed | Music player and browser open together? |
 | :--- | :--- |
 | [![Synced local lyrics with a timed phrase highlighted](docs/assets/daily/en/music-lyrics.png)](docs/assets/daily/en/music-lyrics.png) | [![Music sources and volume controls](docs/assets/daily/en/music-sources.png)](docs/assets/daily/en/music-sources.png) |
-| Enable **Show local LRC lyrics** under **Interaction → Playback**. RippleBar highlights timed words in enhanced LRC files and estimates progress between lines in plain LRC files. [Add your own file](docs/guide.md#local-lyrics) | Open **More → Playback** in v1.9.0 or click the album cover in the 2.0 album view. Pick a player without starting playback. Click it again to return to automatic selection. [Music shortcuts](docs/guide.md#music-controls) |
+| Enable **Show local LRC lyrics** under **Interaction → Playback**. RippleBar highlights timed words in enhanced LRC files and estimates progress between lines in plain LRC files. [Add your own file](docs/guide.md#local-lyrics) | Click the cover in the expanded album view or run `island --music`. Pick a player without starting playback. Click it again to return to automatic selection. [Music shortcuts](docs/guide.md#music-controls) |
 
 Turn on **Live music spectrum** under **Interaction → Playback**. Choose **Particles** or **Liquid waves** under **Spectrum style** to see the display react to system audio.
 
@@ -169,7 +167,7 @@ Track Claude Code context usage, Codex limits, daily Gemini CLI turns and your [
 
 Ten minutes left in a meeting? Click **10 min later** at the bottom of the [notification](docs/assets/daily/en/notice-later.png). You can snooze a message even with notification history off.
 
-Open **Inbox** or run `island --inbox` to review alerts by app and reschedule individual reminders.
+Open **More → Inbox** or run `island --inbox` to review alerts by app and reschedule individual reminders.
 
 | Catch up by app | Meeting running late? |
 | :--- | :--- |
@@ -213,13 +211,13 @@ Enable **Alerts → Notifications → WeChat and DingTalk tray alerts**. When a 
 
 ## Quick start
 
-**Ubuntu 24.04 on amd64?** Download the [v1.9.0 DEB](https://github.com/jience/ripplebar/releases/download/v1.9.0/island-notch_1.9.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.9.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
+**Ubuntu 24.04 on amd64?** Download the [v2.0.0 DEB](https://github.com/jience/ripplebar/releases/download/v2.0.0/island-notch_2.0.0_amd64.deb) and [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v2.0.0/SHA256SUMS) into one folder. Verify and install from there. No Rust toolchain is required. For a previous per-user installation, [update from source](docs/guide.md#update-or-remove).
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.9.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_2.0.0_amd64.deb
 ```
 
-Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 1.9](docs/guide.md#new-in-19)
+Log out and back into Wayland, then [enable the extension](#enable-ripplebar). [What changed in 2.0](docs/guide.md#new-in-20)
 
 <details>
 <summary><strong>Prefer a standalone demo or a per-user install? Build from source</strong></summary>
@@ -286,7 +284,7 @@ You can also choose a plain reveal or switch animations off. RippleBar respects 
 
 ## Compatibility and privacy
 
-- RippleBar v1.9.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
+- RippleBar v2.0.0 targets **GNOME 46 on Wayland**. Support for GNOME 47 and 48 is experimental. X11 is unsupported.
 - The shelf holds up to **40 local references**. Only pinned paths persist across sessions. Clipboard history, recent alerts, screenshot collection and calendar access default to off.
 - Online cover art is optional. Lyrics come only from your local files. The clock waveform is decorative. The optional live spectrum analyzes system audio output while the player is expanded. It uses no microphone input and saves no audio.
 - Online weather sends your search to Open-Meteo and uses only the selected city’s rounded coordinates for forecasts. Enabling US AQI sends the same coordinates to Open-Meteo’s air quality service. RippleBar never requests device location.

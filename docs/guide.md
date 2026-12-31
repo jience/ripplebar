@@ -40,14 +40,23 @@ GNOME starts the program on login. Launching the bare executable separately does
 If you have a matching package, use its local path. The following example uses the amd64 package built by `scripts/package.sh`. The source archive does not contain this file.
 
 ```bash
-sudo apt install ./dist/island-notch_1.9.0_amd64.deb
+sudo apt install ./dist/island-notch_2.0.0_amd64.deb
 ```
 
 Sign back in and enable `island@local` as above.
 
-## Try the 2.0 design
+## New in 2.0
 
-**The new layouts and motion settings require the 2.0 development build.** The stable download remains v1.9.0. For a quick comparison, open **Appearance → Live preview** and choose **Dashboard**, **Dual islands · Dashboard**, **Files**, **Dual islands · Files** or **Compact dual islands**. These scenes use sample data.
+The default tabs are now **Overview** (Dashboard), **Music** and **Files**. **Super+Shift+I** still opens Files by default. Upgrades keep custom positions and hidden tools, even if you changed only a few entries. Use **Features → Navigation order** to adjust them.
+
+- **Dashboard** · [Choose a layout](#customize-overview), drag cards across pages, feature a card and save up to five presets.
+- **Files** · [Filter by category](#file-categories), select across pages and drag a group with an item count.
+- **Multiple displays** · [Summon the island](#top-edge-on-a-secondary-display) on another display while keeping the open tool’s page and selection. **Follow pointer** has its own delay, adjustable from 80 to 1000 ms (default 185 ms).
+- **Performance** · RippleBar skips unnecessary idle redraws and reuses compatible cover images to avoid an extra full-size copy.
+
+### Try the 2.0 design
+
+For a quick comparison, open **Appearance → Live preview** and choose **Dashboard**, **Dual islands · Dashboard**, **Files**, **Dual islands · Files** or **Compact dual islands**. These scenes use sample data.
 
 Under **Appearance → Theme and appearance**, choose **Adaptive** or **Morning Mist**.
 
@@ -61,15 +70,13 @@ To keep Ink, turn off **Dual islands**. Dual scenes in the preview then show the
 
 **Fluid transitions for dual islands** is on by default. Turn it off to keep Twin Islands without the blending effect. Turning off animations or enabling **Reduced motion** suspends both the profile and the fluid effect. Your choices are preserved in appearance presets.
 
-**Navigation** · The new default order starts with **Overview** (Dashboard), **Music** and **Files**. Existing custom orders and hidden tools are preserved, even when only some positions were saved. Set positions under **Features → Navigation order**. The default shortcut still opens Files and the idle display is unchanged.
-
-**Music** · In Adaptive and Morning Mist, click **Music** from another panel while a track is available to open the player. In the album view, click the cover or **Music** again for the source list, also available with `target/release/island --music`. Drag the waveform in Ink or the progress bar in Morning Mist to seek. The waveform shows progress independently of the optional live spectrum.
+**Music** · In Adaptive and Morning Mist, click **Music** from another panel while a track is available to open the player. In the album view, click the cover or **Music** again for the source list, also available with `island --music`. Drag the waveform in Ink or the progress bar in Morning Mist to seek. The waveform shows progress independently of the optional live spectrum.
 
 **Files** · Adaptive uses a grid. Hover and click **×** at the top left to remove a reference. The check at the top right indicates selection. In Morning Mist, select rows in a list and use **×** on the right. Both layouts support multi-selection, dragging, pinning and previewing. Removing a reference leaves the original intact.
 
 ### Customize Overview
 
-In the **2.0 source build**, open **Features → Dashboard → Dashboard layout**. Preview the result under **Appearance → Live preview → Dashboard**.
+Open **Features → Dashboard → Dashboard layout**. Preview the result under **Appearance → Live preview → Dashboard**.
 
 | Layout | What fits |
 | --- | --- |
@@ -133,7 +140,7 @@ RippleBar v1.4.0 adds eight ways to use the island. Open settings with `gnome-ex
 | Music spectrum | In **Interaction → Playback**, enable the live spectrum and choose gradient bars, waves or a ring. It is off by default. Play music and expand the player to see it. |
 | Unread light | Under **Alerts → Notifications**, enable the light beside the clock. Green means WeChat, blue means DingTalk. Click the light to open recent alerts. Clearing a local hint leaves the app’s read status unchanged. Tray flashes alone cannot provide a message count. |
 | Remind me later | Choose **5**, **10** or **30 minutes** at the bottom of a notification. Manage reminders in **Inbox** (`island --inbox`). The queue lives in memory only. Reminders respect lock-screen privacy and Do Not Disturb. |
-| Multiple displays | Under **Appearance → Placement**, keep a fixed display (default), follow the pointer or follow the active window. The 2.0 development build adds **Summon on demand** and a pointer-follow delay of 80–1000 ms (default 185 ms). |
+| Multiple displays | Under **Appearance → Placement**, keep a fixed display (default), follow the pointer or follow the active window. |
 | Pin open | Click the pin at the upper right of the expanded player to keep it open after moving away. Click it again to unpin. You can also pin a panel opened by hovering. Run `island --close` or lock the screen to release it. |
 | Quick launcher | Open **More → Quick launcher** or run `island --launcher`. Choose up to six apps under **Features → Quick launcher**, or leave all slots empty to use GNOME favorites. Drag an icon over another to save a custom order in RippleBar. Click **Use GNOME favorites** to follow the system list again. |
 
@@ -177,7 +184,7 @@ Use **Interaction → Secondary display gestures → Open at the top edge** to a
 
 The gesture ignores quick passes and drags. It pauses during fullscreen on the destination display, lock, Overview, system banners and privacy-protected screen sharing. After closing, leave the edge and return to trigger it again.
 
-**Summon on demand (2.0 development build)** · Choose **Appearance → Placement → Display behavior → Summon on demand**, then select a startup display. Try this with HDMI-2 as your primary display on the right and DP-2 on the left.
+**Summon on demand** · Under **Appearance → Placement → Display behavior**, select **Summon on demand** and choose a startup display. Try this with HDMI-2 as your primary display on the right and DP-2 on the left.
 
 - Set HDMI-2 as your startup display. Moving the pointer between displays leaves the island in place. Pause at the top center of DP-2 to call it over, opening the player if music is playing. Hover over the primary clock to bring it back.
 - Hovering leaves an explicitly opened tool in place. Press **Super + Shift + I** with the pointer on the destination, or right-click the primary clock, to bring the tool with its page, query and selection. Repeat on the same display to close it.
@@ -214,7 +221,7 @@ In **Theme and appearance**, pick a theme and choose the album artwork, theme de
 
 Under **My presets**, enter a new name and press Enter. Apply or delete the selected preset with the corresponding button. Presets contain only visual settings and never overwrite per-display sizes, credentials or privacy preferences. Enable **Reduced motion** to skip secondary animations.
 
-- A thin line shows playback progress when duration is known. Hover over the clock for artwork, title and playback controls. See the [2.0 design preview](#try-the-20-design) for the new album view.
+- A thin line shows playback progress when duration is known. Hover over the clock for artwork, title and playback controls. See [album view and themes](#try-the-20-design).
 - In **Adaptive**, enable **Dual islands** to see concurrent playback and focus sessions side by side. Click the timer card to switch to focus controls, then click the side card’s cover to return to playback. Other tools can show a running timer or player alongside the panel.
 - When an alert arrives, only its card opens the notification. Click the adjacent music or timer card to pause or resume that activity. Turn off Dual islands to use one panel. The sharing privacy setting also suppresses companion cards when sharing is detected.
 - **Vinyl** adds a record player and a digital timer. Scroll over the dial for one-minute steps or click it to add five minutes. Choose Stacked to see the compact record. Reduced motion disables record rotation.
@@ -241,7 +248,7 @@ The shelf keeps four items per page and up to 40 local references. Click cards t
 
 ### File categories
 
-**Current source build only.** Click the item count or current category on the shelf. Choose **All**, **Image**, **Document** (including PDFs and spreadsheets), **Archive**, **Audio & video**, **Folder** or **Other**. Changing categories keeps only selections that match the new filter.
+Click the item count or current category on the shelf. Choose **All**, **Image**, **Document** (including PDFs and spreadsheets), **Archive**, **Audio & video**, **Folder** or **Other**. Changing categories keeps only selections that match the new filter.
 
 In the category menu, **Select all** includes every item across all pages of the current category. **Deselect all** clears the selection. Drag any selected item to copy the group. The stacked icon shows the item count. When dragging files onto the shelf, release them at the **Drop to save** prompt.
 
@@ -272,24 +279,24 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 | `island --focus` | Start a 25-minute session or a 5-minute break. Pause, extend or stop at any time. Start the next interval manually. Daily totals use local dates. Do Not Disturb and the completion sound are optional. |
 | `island --clipboard` | Enable under Features. Holds 20 entries up to 8192 characters or 2 MiB per PNG. Click to copy an item back. Stars last until you clear, lock or exit. Other items expire after 15 minutes by default. |
 | `island --inbox` | Open [Inbox](#inbox) to review alerts by app or reschedule individual reminders. History is optional. |
-| `island --music` | Open [Playback](#music-controls) to select a player or star a track locally. In v1.9.0 the expanded player’s waveform also opens this page. [Local lyrics](#local-lyrics) use your own LRC files. |
+| `island --music` | Open [Playback](#music-controls) to select a player or star a track locally. [Local lyrics](#local-lyrics) use your own LRC files. |
 | `island --agenda` | Set a 15-minute reminder or enable a local .ics file using an absolute path. Single events for today and tasks appear here. Click to open a supplied HTTPS meeting link or the system calendar. Task completion is session-only. Recurrences are not expanded. |
 | `island --weather` | Open **More → Weather** for the current temperature, feels-like temperature, humidity, wind and three days of highs, lows and peak precipitation probability. |
-| `island --dashboard` | Open [Dashboard](#dashboard) to see your active cards. The [2.0 layouts](#customize-overview) can show up to seven at once. |
+| `island --dashboard` | Open [Dashboard](#dashboard) to see your active cards. The [Compact layout](#customize-overview) can show up to seven at once. |
 | `island --devices` | Choose a system audio output. Enable Bluetooth status for connected devices, reported battery levels and low battery alerts. The × button disconnects a Bluetooth device. |
 | `island --transfers` | Enable launcher progress, .part and .crdownload changes in Downloads, and BlueZ OBEX transfers. Unknown sizes show available data only. Coverage depends on each application. The folder button opens Downloads. |
 
-**Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes references, Ctrl+C copies selected paths and Ctrl+Z undoes removal. See [File categories](#file-categories) for batch actions in the source build. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
+**Keyboard** Open using the shortcut. Tab or left/right switches panels, up/down selects a row, Enter activates it, PageUp/PageDown changes pages and Esc closes. On Files, Space previews, Delete removes references, Ctrl+C copies selected paths and Ctrl+Z undoes removal. See [File categories](#file-categories) for batch actions. In Clipboard, Ctrl+F searches and S stars. On Music, Space toggles playback, N/P skips tracks and +/− adjusts volume.
 
 **Privacy** Clipboard, history, screenshot collection, calendar, Bluetooth and transfer monitoring default to off. Use a dedicated screenshot directory because newly created images there can enter the shelf. Clipboard and alert history are memory-only and clear on lock. When Shell reports a new sharing session, the default privacy setting clears both and hides island notification details. Check GNOME’s own banner settings before sharing. Sensitive-format and password manager filters cannot identify every secret. Exclude apps or turn off capture when needed. Pins, favorite titles, focus totals and optional panel memory use the island directory under XDG_STATE_HOME (normally `~/.local/state/island/`). Uninstall retains user data.
 
 ### Music controls
 
-Open **More → Playback** in v1.9.0 or run `island --music`. Select a player to control it. Switching leaves playback in each app unchanged. Click the selected row again to return to automatic selection. Shuffle, repeat, volume and seeking depend on the controls each player exposes over MPRIS.
+Click the cover in the expanded album view or run `island --music` to open the source list. Select a player to control it. Switching leaves playback in each app unchanged. Click the selected row again to return to automatic selection. Shuffle, repeat, volume and seeking depend on the controls each player exposes over MPRIS.
 
 RippleBar keeps your selection while the player is paused. Automatic selection resumes when it stops or closes, or when you click the selected source name at the top left of Playback.
 
-- **Expanded player** · With multiple sources available, click or scroll over the source name to switch players. In v1.9.0 you can also scroll over the expanded waveform to switch. Scroll elsewhere on the player to adjust its volume.
+- **Expanded player** · With multiple sources available, click or scroll over the source name to switch players. Scroll over the volume bar to adjust the current player’s volume.
 - **Volume** · Drag the volume bar in the expanded Adaptive player or on the Playback panel. On the panel, scroll over the volume bar to adjust volume. Scrolling elsewhere switches tools.
 - **Keyboard** · Open the panel with **Super+Shift+I** and select Playback. Use `[` and `]` to switch players, **A** for automatic selection, **J / L** to seek back or forward 10 seconds, **H** for shuffle and **R** for repeat. **Space** toggles playback, **N / P** skips to the next or previous track and **+ / −** adjusts volume.
 - **Spectrum** · Turn on **Interaction → Playback → Live music spectrum** and choose **Particles** or **Liquid waves** under **Spectrum style**. The spectrum follows the default system output, which may include other apps. It uses no microphone and saves no audio.
@@ -308,7 +315,7 @@ RippleBar looks for `Artist - Title.lrc` first, then `Title.lrc`. Match the arti
 
 ### Inbox
 
-Open **Inbox** or run `island --inbox`. Use **By app** to catch up on notifications or **Snoozed** to manage upcoming reminders.
+Open **More → Inbox** or run `island --inbox`. Use **By app** to catch up on notifications or **Snoozed** to manage upcoming reminders.
 
 - **By app** · Turn on **Alerts → Notifications → Recent notification history** to start collecting alerts. Click an app to review individual previews, newest first. Click a preview to open GNOME’s notification center. ×3 means three entries still in RippleBar’s history. The app tracks its own unread count separately.
 - **Duplicates** · Within 10 seconds, alerts from the same app with identical titles and bodies count once. Different messages with the same title stay separate. A WeChat or DingTalk notification takes priority over a generic tray hint from the same app in that window.
@@ -322,7 +329,7 @@ To see examples with history off, choose **Inbox**, **Snoozed alerts** or **Edit
 
 ### Dashboard
 
-Open **More → Dashboard** in v1.9.0 or **Overview** in the [2.0 preview](#try-the-20-design). To go straight there with **Super+Shift+I**, choose **Dashboard** under **Interaction → Panel and shortcut → Default panel**. To see a summary by the clock, choose **Appearance → Idle display → Dashboard**. Hover to expand.
+Open **Overview** or run `island --dashboard`. To go straight there with **Super+Shift+I**, choose **Dashboard** under **Interaction → Panel and shortcut → Default panel**. To see a summary by the clock, choose **Appearance → Idle display → Dashboard**. Hover to expand.
 
 - **Choose cards** under **Features → Dashboard**. Set Weather, Focus, Agenda, Transfers, AI usage, Files and Monitor to 1–7 in your preferred order. Set a card to 0 to hide it just here. Hiding the tool in **Navigation order** also hides its card.
 - **Smart ordering** prioritizes a countdown or an event due within 15 minutes, followed by a running focus timer and active transfers. In the 2.0 Spotlight layout, the theme arranges the remaining cards around your featured card. Turn smart ordering off to keep your own order.

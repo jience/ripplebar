@@ -2,7 +2,9 @@
 
 [Releases · 版本下载](https://github.com/jience/ripplebar/releases) · [Roadmap · 路线图](ROADMAP.md)
 
-## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.9.0...main)
+## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v2.0.0...main)
+
+## [2.0.0](https://github.com/jience/ripplebar/releases/tag/v2.0.0) · 2026-12-31
 
 - **Performance · 性能** — Playback pauses and hover delays now use a single wake-up timer. Album art loads without polling, and switching tracks discards outdated results. Fixed a leaked icon file reference and reduced drawing work for glows and Twin Islands. 音乐暂停后的 5 秒保留期和悬停延迟改为定时唤醒。封面加载完成后直接通知界面，切歌时丢弃旧结果。修复图标文件引用泄漏，减少光晕和双岛分合的绘制开销。
 - **Multiple displays · 多屏唤出** — Summon the island at the clock, a secondary display’s top edge or the pointer using your shortcut. Bring an open tool across without losing your place. Pointer follow now has its own delay and pauses during drags. 新增「按需唤出」，可通过主屏时钟、副屏顶部或快捷键跨屏使用灵动岛。用快捷键带走已打开的工具时保留当前页面。跟随鼠标支持调整停留时间，拖拽期间暂停移动。

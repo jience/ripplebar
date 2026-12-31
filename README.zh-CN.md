@@ -28,7 +28,7 @@
 
 <p align="center">
   <img src="docs/assets/ripplebar-zh.gif" width="888" alt="音乐频谱与专注计时并排显示。新消息在下方展开，点击 10 分钟后，随后悬停时钟，水波再次展开播放器。"><br>
-  <sub>RippleBar v1.9.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
+  <sub>RippleBar v2.0.0 · <a href="docs/assets/daily/weather.png">天气预报</a> · <a href="docs/assets/daily/duet-player.png">双岛与频谱</a> · <a href="docs/assets/daily/duet-three.png">稍后提醒</a> · <a href="docs/assets/clock.gif">水波展开</a></sub>
 </p>
 
 ## 日常怎么用
@@ -39,18 +39,18 @@
 
 **找不到灵动岛？** RippleBar 首次启动时会标出入口。在设置中按 <kbd>Ctrl</kbd> + <kbd>F</kbd> 搜「定位灵动岛」，查看[显示器布局图](docs/assets/daily/display-map.png)并测试唤出。快捷键被占用时，在 **交互 → 面板与快捷键** 换一个组合。[设置与引导](docs/guide.zh-CN.md#可视化设置)
 
-v1.9.0 默认前三项是「文件」「专注」「消息」。打开「更多」找其他工具，或用滚轮切换。
+默认前三项是「概览」「音乐」「文件」。快捷键默认打开文件暂存。打开「更多」找其他工具，或用滚轮切换。升级会保留已保存的导航顺序。
 
 | 把常用工具放到前面 | 从时钟启动应用 |
 | :--- | :--- |
 | [![更多菜单列出天气、智能首页等工具](docs/assets/daily/more.png)](docs/assets/daily/more.png) | [![液态玻璃主题下的快捷启动器，显示文件、浏览器等六个应用](docs/assets/daily/liquid-launcher.png)](docs/assets/daily/liquid-launcher.png) |
 | 在 **功能 → 导航顺序** 调整位置，数字越小越靠前，设为 0 就能隐藏。[键盘操作](docs/guide.zh-CN.md#桌面工具) | 打开 **更多 → 快捷启动器**，直接使用 GNOME 收藏夹，或选择最多六个应用。拖动图标可单独调整岛内顺序。 |
 
-<sub>点击图片可查看大图。灵动岛由 RippleBar 原生绘制，使用模拟桌面、指针和示例数据。</sub>
+<sub>点击图片可查看大图。效果图使用模拟桌面和示例数据，部分图片沿用旧版导航顺序。</sub>
 
 ### 体验 2.0 新界面
 
-**以下布局和动效仅限 [2.0 开发版](#从源码试用或安装)，稳定版下载仍为 v1.9.0。** 在 **外观 → 主题与外观** 选择「自适应」，墨影和双栖会随任务变化自动切换。喜欢浅色半透明卡片，可以单独选择「晨雾」。
+在 **外观 → 主题与外观** 选择「自适应」，墨影和双栖会随任务变化自动切换。喜欢浅色半透明卡片，可以单独选择「晨雾」。[查看布局切换与操作说明](docs/guide.zh-CN.md#体验-20-界面)
 
 | 墨影 · 专注倒计时 | 晨雾 · 天气与日程 | 双栖 · 计时留在旁边 |
 | :--- | :--- | :--- |
@@ -58,8 +58,6 @@ v1.9.0 默认前三项是「文件」「专注」「消息」。打开「更多�
 | 点表盘上的按钮暂停或继续专注。 | 先看气温，再确认下场会议。 | 查看下一项日程时，倒计时依然可见。 |
 
 在 **外观 → 动画与特效** 将「动效手感」设为「均衡」（默认）、「柔和」或「迅捷」。关闭「双岛流体过渡」可去掉融合效果，仍能并排查看两项任务。
-
-新版默认前三项是「概览」「音乐」「文件」，已保存的导航顺序会保留。快捷键仍默认打开文件暂存。[查看布局切换与操作说明](docs/guide.zh-CN.md#体验-20-界面)
 
 在 **功能 → 智能首页** 选择「重点」突出一张主卡，也可以试试下面两种布局。
 
@@ -71,7 +69,7 @@ v1.9.0 默认前三项是「文件」「专注」「消息」。打开「更多�
 
 ### 专注还剩多久？下一场会议来得及吗？
 
-在 v1.9.0 打开 **更多 → 智能首页** 或运行 `island --dashboard`。图中专注还剩 18 分钟，下载已完成 76%，设计评审 22 分钟后开始。开启「智能排序」后，会议开始前 15 分钟会优先显示日程。
+打开「概览」或运行 `island --dashboard`。图中专注还剩 18 分钟，下载已完成 76%，设计评审 22 分钟后开始。开启「智能排序」后，会议开始前 15 分钟会优先显示日程。
 
 | 看一眼当前进度 | 展开查看下一场会议 |
 | :--- | :--- |
@@ -110,11 +108,11 @@ v1.9.0 默认前三项是「文件」「专注」「消息」。打开「更多�
 | [![空暂存区显示向下箭头，提示可拖入文件或文件夹](docs/assets/daily/files.png)](docs/assets/daily/files.png) | [![暂存区里并排放着旅行计划、海边照片、清单和压缩包四张卡片](docs/assets/daily/files-full.png)](docs/assets/daily/files-full.png) |
 | 从不同目录拖入文件或文件夹。关掉面板去写邮件，暂存项还在。 | 点选多张卡片，一起拖进附件区。悬停卡片后点 **×** 只移除暂存项，原件仍在。 |
 
-**仅限[当前源码版](#从源码试用或安装)。** 只想把 PDF 和表格发给同事？点暂存区的文件计数，选择「文档」，按 <kbd>Ctrl</kbd> + <kbd>A</kbd> 跨页选中全部文档。从任一已选项拖到邮件附件区，叠放图标上的数字会显示这次复制的项数。[筛选文件与撤销移除](docs/guide.zh-CN.md#文件分类)
+**只想把 PDF 和表格发给同事？** 点暂存区的文件计数，选择「文档」，按 <kbd>Ctrl</kbd> + <kbd>A</kbd> 跨页选中全部文档。从任一已选项拖到邮件附件区，叠放图标上的数字会显示这次复制的项数。[筛选文件与撤销移除](docs/guide.zh-CN.md#文件分类)
 
 想让灵动岛留在右屏？在 **外观 → 显示位置** 选择显示器。也可以把 **跨屏跟随** 设为跟随鼠标或活动窗口。没有 GNOME 时钟的副屏使用双行布局。
 
-**2.0 开发版** 还可以选择「按需唤出」。把鼠标停在左屏顶部中央即可唤出，回到右侧主屏时悬停时钟即可带回。想把已经打开的文件面板一起带走，在目标屏按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>，本次选择和页码都会保留。
+**想自己决定什么时候换屏？** 把「跨屏跟随」设为「按需唤出」。把鼠标停在副屏顶部中央即可唤出，回到主屏时悬停时钟即可带回。想把已经打开的文件面板一起带走，在目标屏按 <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>，本次选择和页码都会保留。
 
 ### 边写文档边听歌
 
@@ -141,7 +139,7 @@ v1.9.0 默认前三项是「文件」「专注」「消息」。打开「更多�
 | 想找刚才听到的那一句 | 音乐和浏览器同时开着？ |
 | :--- | :--- |
 | [![动态歌词按本地文件中的时间标记高亮当前字词](docs/assets/daily/music-lyrics.png)](docs/assets/daily/music-lyrics.png) | [![音乐来源列表和音量控制](docs/assets/daily/music-sources.png)](docs/assets/daily/music-sources.png) |
-| 在 **交互 → 音乐播放** 开启「显示本地 LRC 歌词」。增强 LRC 按字词时间高亮，普通 LRC 根据相邻行时间估算进度。[添加自己的歌词文件](docs/guide.zh-CN.md#本地歌词) | v1.9.0 打开 **更多 → 音乐播放**，2.0 开发版在专辑视图点封面，即可选择要控制的播放器。切换不会自动播放，再点一次已选播放器可恢复自动选择。[音乐快捷键](docs/guide.zh-CN.md#音乐控制) |
+| 在 **交互 → 音乐播放** 开启「显示本地 LRC 歌词」。增强 LRC 按字词时间高亮，普通 LRC 根据相邻行时间估算进度。[添加自己的歌词文件](docs/guide.zh-CN.md#本地歌词) | 在展开的专辑视图点封面或运行 `island --music`，即可选择要控制的播放器。切换不会自动播放，再点一次已选播放器可恢复自动选择。[音乐快捷键](docs/guide.zh-CN.md#音乐控制) |
 
 在 **交互 → 音乐播放** 开启「实时音乐频谱」，将「频谱样式」设为「粒子」或「液态波浪」，就能看到它们随系统输出的声音变化。
 
@@ -169,7 +167,7 @@ v1.9.0 默认前三项是「文件」「专注」「消息」。打开「更多�
 
 会议还剩十分钟？在[通知底部](docs/assets/daily/notice-later.png)点 **10 分钟后**。即使没开启通知回看，也能让消息稍后再提醒。
 
-打开「消息」或运行 `island --inbox`，在消息中心按应用回看通知，或为单条提醒改期。
+打开 **更多 → 消息中心** 或运行 `island --inbox`，按应用回看通知，或为单条提醒改期。
 
 | 按应用找回错过的消息 | 会议延长了怎么办？ |
 | :--- | :--- |
@@ -213,13 +211,13 @@ v1.9.0 默认前三项是「文件」「专注」「消息」。打开「更多�
 
 ## 快速开始
 
-**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v1.9.0 安装包](https://github.com/jience/ripplebar/releases/download/v1.9.0/island-notch_1.9.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v1.9.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
+**Ubuntu 24.04（amd64）推荐使用 DEB 安装，无需 Rust。** 将 [v2.0.0 安装包](https://github.com/jience/ripplebar/releases/download/v2.0.0/island-notch_2.0.0_amd64.deb) 和 [SHA256SUMS](https://github.com/jience/ripplebar/releases/download/v2.0.0/SHA256SUMS) 下载到同一个目录，在该目录执行以下命令。已通过源码脚本安装的用户请[从源码升级](docs/guide.zh-CN.md#从旧版本升级)。
 
 ```bash
-sha256sum --check SHA256SUMS && sudo apt install ./island-notch_1.9.0_amd64.deb
+sha256sum --check SHA256SUMS && sudo apt install ./island-notch_2.0.0_amd64.deb
 ```
 
-安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 1.9 版更新](docs/guide.zh-CN.md#19-更新)
+安装后注销并重新登录 Wayland 会话，然后[启用灵动岛](#启用灵动岛)。[查看 2.0 版更新](docs/guide.zh-CN.md#20-更新)
 
 <details>
 <summary><strong>想先试用，或只为当前用户安装？展开查看源码方式</strong></summary>
@@ -286,7 +284,7 @@ gnome-extensions prefs island@local
 
 ## 兼容性与隐私
 
-- v1.9.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
+- v2.0.0 面向 **GNOME Shell 46 和 Wayland**，GNOME 47、48 为实验性支持。暂不支持 X11。
 - 文件暂存最多保留 **40 项本地引用**，只有主动固定的路径会保留到下次启动。剪贴板、通知回看、自动收集截图和日历读取默认关闭。
 - 在线封面可关闭，歌词只读取你提供的本地文件。时钟旁的音波是装饰动画。可选的实时频谱在播放器展开时分析系统音频输出，不使用麦克风，也不保存音频。
 - 在线天气会向 Open-Meteo 发送手动搜索的城市名，仅用当前城市的近似坐标查询预报。开启美国 AQI 后会向 Open-Meteo 空气质量服务另发一份相同的坐标。RippleBar 不请求设备定位。
