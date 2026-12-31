@@ -4,6 +4,7 @@ use crate::i18n::tr;
 use crate::model::*;
 use crate::tools::{Panel, Tools};
 mod album;
+mod arrange;
 mod dashboard;
 mod duet;
 mod effects;

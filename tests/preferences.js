@@ -5,8 +5,9 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Cairo from 'cairo';
 import {choices, dashboardWidgets, defaults, loadConfig, providers, modules, saveConfig, sizeKeys} from '../extension/config.js';
+import {dashboardKeys, dashboardLimit, savedDashboards, saveDashboard} from '../extension/config.js';
 import {translator} from '../extension/i18n.js';
-import {previewOptions} from '../extension/appearance.js';
+import {mountLooks, previewOptions} from '../extension/appearance.js';
 import {mountCityChoices} from '../extension/cities.js';
 import {mountDisplays, displayLayout} from '../extension/displays.js';
 import {mountSearch} from '../extension/search.js';
@@ -17,7 +18,8 @@ function check(ok, message) {
 }
 
 const previewSettings = {...defaults, language: 'en', followSystem: true, lightTheme: 'mist',
-    compactScale: 0.9, weatherUnit: 'f', dashboardSmart: false, dashboardWeather: 0};
+    compactScale: 0.9, weatherUnit: 'f', dashboardSmart: false, dashboardWeather: 0,
+    dashboardLayout: 'grid', dashboardFeatured: 'files'};
 for (const [index, dual, single] of [
     [1, 'duet', 'player'], [17, 'duet-files', 'files'], [18, 'duet-dashboard', 'dashboard'],
     [19, 'compact-duet', 'inline'],
@@ -30,9 +32,11 @@ for (const [index, dual, single] of [
         off.fallback && off.args[0] === single, 'preview respects actual theme and dual island switch ' + dual);
     check([dark, light, off].every(p => p.args[2] === (index === 19 ? '0.9' : '1.25')),
         'preserve scene scale after fallback ' + dual);
-    if (index === 18)
-        check([dark, light, off].every(p => p.args.slice(11,14).join() === 'f,off,0'),
-            'dashboard preview preserves temperature unit and card preferences');
+    if (index === 18) {
+        const solo = previewOptions(8, previewSettings, 'prefer-dark');
+        check([dark, light, off, solo].every(p => p.args.slice(11).join() === 'f,off,0,2,3,4,5,6,7,grid,files'),
+            'dashboard preview keeps temperature, smart ordering, ranks, layout and featured card in order');
+    }
 }
 check(previewOptions(20,previewSettings,'default').args[0] === 'files-filter' &&
     previewOptions(21,previewSettings,'default').args[0] === 'files-drop','standalone file previews');
@@ -110,10 +114,9 @@ try {
     const outputs = {'DP-2': screen('DP-2'), 'HDMI-2': screen('HDMI-2')};
     monitors.get_item = i => outputs[connectors[i]];
     const requests = [];
-    let statusChanged, cityChanged, stopped = false, cityStopped = false;
-    let applied, previews = 0;
+    let statusChanged, configChanged, stopped = false, configStopped = false;
+    let applied, previews = 0, writes = 0;
     const variables = {
-        mountLooks: (_group, _current, apply) => { applied = apply; },
         mountPreview: () => ({refresh() { previews++; }, localize() {}, show() {}}),
         mountSearch, mountDisplays,
         mountCityChoices: opts => mountCityChoices({...opts, search: async () => []}),
@@ -122,8 +125,8 @@ try {
             return () => { stopped = true; };
         },
         watchConfig: callback => {
-            cityChanged = callback;
-            return () => { cityStopped = true; };
+            configChanged = callback;
+            return () => { configStopped = true; };
         },
         requestSession: async action => { requests.push(action); return true; },
         Gio: {
@@ -150,8 +153,17 @@ try {
             PropagationPhase: {}, accelerator_get_default_mod_mask: () => 15, StringList: {new: labels => labels}},
         Gdk: {KEY_f: 102, ModifierType: {CONTROL_MASK: 4}, Display: {get_default: () => ({get_monitors: () => monitors})}},
         GObject, moduleUrl: prefs.get_uri(), ExtensionPreferences: class {}, choices, dashboardWidgets,
+        dashboardKeys, dashboardLimit, savedDashboards: () => savedDashboards(path),
+        saveDashboard: (name, settings) => saveDashboard(name, settings, path),
         defaults, providers, modules, translator, sizeKeys,
-        loadConfig: () => loadConfig(path), saveConfig: changes => saveConfig(changes, path),
+        loadConfig: () => loadConfig(path), saveConfig: changes => { writes++; saveConfig(changes, path); },
+    };
+    // Exercise the actual preset callbacks with synchronous widget signals.
+    const mountPresets = new Function('Gtk', 'Adw', 'return (' + mountLooks.toString() + ')')(variables.Gtk, variables.Adw);
+    variables.mountLooks = (...args) => {
+        if (args[6])
+            return mountPresets(...args);
+        applied = args[2];
     };
     const Preferences = new Function(...Object.keys(variables), body.replace(/^import .+;$/gm, '')
         .replace('import.meta.url', 'moduleUrl').replace('export default class', 'return class'))(...Object.values(variables));
@@ -248,7 +260,14 @@ try {
     check(search('智能首页')[0].subtitle === '功能 → 智能首页', 'dashboard controls before navigation choices');
     search('');
     const dashboard = window.children[4].children.map(g=>g.children[0]).find(row=>row.title==='智能首页');
-    const [smart, ...widgets] = dashboard.children;
+    const [layout, featured, smart] = dashboard.children;
+    const widgets = dashboard.children.filter(row => row.max === 7);
+    const [presetName, presetList, presetButtons] = dashboard.children.slice(-3);
+    const [applyBoard, removeBoard] = presetButtons.children;
+    check(layout.model.join() === '重点,等分,紧凑' && layout.selected === 0 && featured.selected === 0 &&
+        featured.sensitive && featured.model.join() === ['自动', ...Object.values(dashboardWidgets)].join() &&
+        search('等分').some(row => row.title === '首页布局'), 'dashboard layout and featured choices are searchable');
+    search('');
     check(smart.active && widgets.length === 7 && widgets.every((row, i) =>
         row.title === Object.values(dashboardWidgets)[i] && row.min === 0 && row.max === 7 && row.value === i+1),
         'seven dashboard widgets with deterministic order');
@@ -257,6 +276,46 @@ try {
     ranks.dashboard.value = 8;
     check(!loadConfig(path).dashboardSmart && !loadConfig(path).dashboardFocus &&
         loadConfig(path).dashboardRank === 8, 'independent dashboard and widget placement');
+    featured.selected = 3;
+    layout.selected = 2;
+    check(!featured.sensitive && loadConfig(path).dashboardFeatured === 'agenda' &&
+        loadConfig(path).dashboardLayout === 'compact', 'non-Spotlight layout retains the featured preference');
+    presetName.text = 'Workspace 1';
+    presetName.signals.get('apply')();
+    check(presetList.visible && presetList.model[0] === 'Workspace 1' &&
+        savedDashboards(path).get('Workspace 1').dashboardFocus === 0, 'save current dashboard with hidden card');
+    presetName.text = 'Workspace 1';
+    presetName.signals.get('apply')();
+    check(window.toast.title.includes('不重复') && presetList.model.length === 1, 'duplicate names rejected');
+    const writesBefore = writes;
+    const rendersBefore = previews;
+    saveConfig({dashboardLayout:'auto', dashboardFeatured:'weather', dashboardSmart:true,
+        dashboardWeather:6, dashboardFocus:4, dashboardFiles:0}, path);
+    configChanged(loadConfig(path));
+    check(writes === writesBefore && previews === rendersBefore + 1 && layout.selected === 0 &&
+        featured.sensitive && featured.selected === 1 && smart.active && widgets[0].value === 6 &&
+        widgets[1].value === 4 && widgets[5].value === 0, 'synchronize external dashboard edits once without echoing them');
+    configChanged(loadConfig(path));
+    check(previews === rendersBefore + 1 && writes === writesBefore, 'unchanged file notifications do not repaint');
+    for (let i = 2; i <= 6; i++) {
+        presetName.text = 'Workspace ' + i;
+        presetName.signals.get('apply')();
+    }
+    check(presetList.model.length === 5 && window.toast.title.includes('最多保存 5 份'),
+        'reject a sixth dashboard in preferences');
+    presetList.selected = 0;
+    applyBoard.signals.get('clicked')();
+    check(writes === writesBefore + 1 && layout.selected === 2 && !featured.sensitive && featured.selected === 3 &&
+        !smart.active && widgets[1].value === 0 && widgets[5].value === 6 && loadConfig(path).dashboardRank === 8,
+        'applying a dashboard writes once and leaves the navigation rank intact');
+    removeBoard.signals.get('clicked')();
+    check(!savedDashboards(path).has('Workspace 1') && presetList.model.length === 4 &&
+        loadConfig(path).dashboardLayout === 'compact', 'deleting a preset preserves the applied dashboard');
+    saveDashboard('External', loadConfig(path), path);
+    configChanged(loadConfig(path));
+    check(presetList.model.includes('External') && search('External')[0].title === '未找到匹配的设置',
+        'external preset changes refresh the list without indexing personal names');
+    search('');
     const weather = window.children[4].children.map(g => g.children[0]).find(row => row.title === '天气');
     const [city, unit, online] = weather.children;
     check(!online.active && city.show_apply_button && unit.selected === 0, 'weather starts offline in Celsius');
@@ -329,8 +388,12 @@ try {
         idle.model[idle.selected] === 'Weather', 'weather choices survive language changes');
     check(dashboard.title === 'Dashboard' && widgets[1].value === 0 && !smart.active && threshold.value === 80,
         'dashboard order, weather alert threshold and labels survive language changes');
+    check(layout.title === 'Dashboard layout' && layout.model[layout.selected] === 'Compact' &&
+        featured.title === 'Featured card' && featured.model[featured.selected] === 'Agenda' &&
+        !featured.sensitive && presetList.title === 'Saved dashboard presets' && presetList.model.length === 5,
+        'dashboard presentation and saved layouts survive a language change');
     const selected = {name:'Oslo', query:'Oslo', latitude:59.91, longitude:10.75};
-    cityChanged({...loadConfig(path),weatherLocation:JSON.stringify(selected),
+    configChanged({...loadConfig(path),weatherLocation:JSON.stringify(selected),
         weatherCity:'Oslo',weatherCities:JSON.stringify([selected])});
     check(city.text==='Oslo' && search('Oslo')[0].title==='No matching settings',
         'external city changes update the selector without entering the search index');
@@ -473,14 +536,16 @@ try {
         'restore disables weather requests and clears the city');
     check(!air.active && !rain.active && !threshold.sensitive && motion.active && threshold.value===70 &&
         !loadConfig(path).weatherCities && smart.active && widgets[1].value===2 &&
+        layout.selected === 0 && featured.selected === 0 && featured.sensitive &&
         ranks.dashboard.value===1 && ranks.music.value===2 && ranks.files.value===3 && ranks.weather.value===13,
         'restore removes recent cities and resets weather and dashboard preferences');
     check(preset.selected===1 && expanded.value===125 && compact.value===100 && scope.selected===0 &&
         !Object.keys(loadConfig(path).displayScales).length,'restore default sizes and clear overrides');
     window.signals.get('close-request')();
-    cityChanged({...saved, weatherCity: 'Closed window'});
-    check(city.text === '', 'a queued city change is ignored after preferences close');
-    check(stopped && cityStopped && !monitors.signals.has('items-changed') &&
+    configChanged({...saved, weatherCity:'Closed window', dashboardLayout:'grid', dashboardFeatured:'agenda'});
+    check(city.text === '' && layout.selected === 0 && featured.selected === 0,
+        'queued city and dashboard changes are ignored after preferences close');
+    check(stopped && configStopped && !monitors.signals.has('items-changed') &&
         !Object.values(outputs).some(m=>m.signals.has('notify::geometry')), 'session and monitor listeners removed');
     print('Preferences search, display map, shortcuts, translation callbacks and AI controls passed');
 } finally {

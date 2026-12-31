@@ -52,8 +52,8 @@ Sign back in and enable `island@local` as above.
 Under **Appearance → Theme and appearance**, choose **Adaptive** or **Morning Mist**.
 
 - **Ink** is Adaptive’s single island. A running focus timer can take the main spot on the dark dashboard. Use the button on the dial to pause or resume. Click elsewhere on the card to open Focus.
-- **Twin Islands** · In Adaptive, enable **Appearance → Clock and island → Dual islands**. Start a focus timer and open Files to see both. On the dashboard, an active transfer or a meeting starting within 15 minutes can move the timer to the side. The main island then shows up to three other cards per page.
-- **Morning Mist** uses light, translucent cards on one island. With smart ordering on, weather takes the lead when it is among the first page’s cards. This theme is independent of the Soft frost finish in Liquid Glass. You can set it as the light theme and keep Adaptive for dark mode.
+- **Twin Islands** · In Adaptive, enable **Appearance → Clock and island → Dual islands**. Start a focus timer and open Files to see both. On the dashboard, an active transfer or a meeting starting within 15 minutes can move the timer to the side.
+- **Morning Mist** uses light, translucent cards on one island. In Spotlight with automatic selection and smart ordering, weather takes the lead when it is on the first page. This theme is independent of the Soft frost finish in Liquid Glass. You can set it as the light theme and keep Adaptive for dark mode.
 
 To keep Ink, turn off **Dual islands**. Dual scenes in the preview then show the corresponding single island, as they do for other themes. Your previous themes and presets remain available.
 
@@ -62,6 +62,26 @@ To keep Ink, turn off **Dual islands**. Dual scenes in the preview then show the
 **Music** · In Adaptive and Morning Mist, click **Music** from another panel while a track is available to open the player. In the album view, click the cover or **Music** again for the source list, also available with `target/release/island --music`. Drag the waveform in Ink or the progress bar in Morning Mist to seek. The waveform shows progress independently of the optional live spectrum.
 
 **Files** · Adaptive uses a grid. Hover and click **×** at the top left to remove a reference. The check at the top right indicates selection. In Morning Mist, select rows in a list and use **×** on the right. Both layouts support multi-selection, dragging, pinning and previewing. Removing a reference leaves the original intact.
+
+### Customize Overview
+
+In the **2.0 source build**, open **Features → Dashboard → Dashboard layout**. Preview the result under **Appearance → Live preview → Dashboard**.
+
+| Layout | What fits |
+| --- | --- |
+| **Spotlight** (default) | One featured card and up to three others per page. When the focus timer occupies a side island, the main island fits up to three cards. |
+| **Grid** | Up to four equal cards per page, arranged in two columns. |
+| **Compact** | Up to seven cards on one page. |
+
+**Feature a card** · Set **Featured card** in Spotlight or right-click a card in **Overview**. Right-clicking from Grid or Compact switches to Spotlight. Right-click the same card again to return to automatic selection. If your choice is hidden, empty or on a side island, another available card takes its place. Right-click the **top edge of the panel** to close it.
+
+**Reorder cards** · Drag the body of a card onto another card. A label follows the pointer and an outline marks the destination. Hold the card over **Next group** until the label says **Hover to turn page**. After about 0.55 seconds the page turns. Drop onto the destination card or release over empty space to cancel. Click **Next group** without dragging to browse normally.
+
+Once the new order is saved, **Smart ordering** turns off and **Featured card** returns to **Automatic**. Hidden cards stay hidden. Cards without data keep their places for when they return.
+
+**Keyboard** · Open the panel with **Super+Shift+I** and choose **Overview**. Use **↑ / ↓** to select, **Shift+↑** or **Shift+↓** to move a card and **F** to toggle the featured card. **Enter** opens the selected tool.
+
+**Dashboard presets** · Under **Features → Dashboard**, enter a name and press **Enter** to save up to five local presets. Select a saved name and choose **Apply preset** or **Delete preset**. A preset stores the layout, featured card, smart ordering, card order and visibility. Applying one leaves your data sources, themes and navigation unchanged. Deleting a preset keeps the active layout.
 
 ## New in 1.9
 
@@ -245,7 +265,7 @@ Open the panel with the shortcut and press **M** for the menu. Use arrow keys to
 | `island --music` | Open [Playback](#music-controls) to select a player or star a track locally. In v1.9.0 the expanded player’s waveform also opens this page. [Local lyrics](#local-lyrics) use your own LRC files. |
 | `island --agenda` | Set a 15-minute reminder or enable a local .ics file using an absolute path. Single events for today and tasks appear here. Click to open a supplied HTTPS meeting link or the system calendar. Task completion is session-only. Recurrences are not expanded. |
 | `island --weather` | Open **More → Weather** for the current temperature, feels-like temperature, humidity, wind and three days of highs, lows and peak precipitation probability. |
-| `island --dashboard` | Open [Dashboard](#dashboard) to see up to four cards at once. |
+| `island --dashboard` | Open [Dashboard](#dashboard) to see your active cards. The [2.0 layouts](#customize-overview) can show up to seven at once. |
 | `island --devices` | Choose a system audio output. Enable Bluetooth status for connected devices, reported battery levels and low battery alerts. The × button disconnects a Bluetooth device. |
 | `island --transfers` | Enable launcher progress, .part and .crdownload changes in Downloads, and BlueZ OBEX transfers. Unknown sizes show available data only. Coverage depends on each application. The folder button opens Downloads. |
 
@@ -295,7 +315,7 @@ To see examples with history off, choose **Inbox**, **Snoozed alerts** or **Edit
 Open **More → Dashboard** in v1.9.0 or **Overview** in the [2.0 preview](#try-the-20-design). To go straight there with **Super+Shift+I**, choose **Dashboard** under **Interaction → Panel and shortcut → Default panel**. To see a summary by the clock, choose **Appearance → Idle display → Dashboard**. Hover to expand.
 
 - **Choose cards** under **Features → Dashboard**. Set Weather, Focus, Agenda, Transfers, AI usage, Files and Monitor to 1–7 in your preferred order. Set a card to 0 to hide it just here. Hiding the tool in **Navigation order** also hides its card.
-- **Smart ordering** prioritizes a countdown or an event due within 15 minutes, followed by a running focus timer and active transfers. In the 2.0 preview, this determines which cards make the first page, then the theme arranges them. Turn it off to keep your own order.
+- **Smart ordering** prioritizes a countdown or an event due within 15 minutes, followed by a running focus timer and active transfers. In the 2.0 Spotlight layout, the theme arranges the remaining cards around your featured card. Turn smart ordering off to keep your own order.
 - **Open a tool** by clicking its card. If more cards are available, click **Next group**. After opening with the shortcut, use **↑ / ↓** to select, **Enter** to open and **PageUp / PageDown** to switch groups.
 
 Dashboard uses enabled tools and skips empty cards. It shows a count for files on the shelf. Screen sharing with privacy protection hides all cards.

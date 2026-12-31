@@ -19,11 +19,14 @@ const navigation = ranks(Object.keys(modules));
 const legacyNavigation = ranks(['files', 'focus', 'inbox', 'music', 'agenda', 'monitor', 'clipboard',
     'ai', 'devices', 'transfers', 'launcher', 'weather', 'dashboard']);
 const hasRanks = keys => keys.some(key => Object.hasOwn(navigation, key));
-export const dashboardWidgets = {
-    dashboardWeather: modules.weather, dashboardFocus: modules.focus, dashboardAgenda: modules.agenda,
-    dashboardTransfers: modules.transfers, dashboardAi: modules.ai, dashboardFiles: modules.files,
-    dashboardMonitor: modules.monitor,
+const cards = {
+    weather: modules.weather, focus: modules.focus, agenda: modules.agenda, transfers: modules.transfers,
+    ai: modules.ai, files: modules.files, monitor: modules.monitor,
 };
+export const dashboardWidgets = Object.fromEntries(Object.entries(cards).map(([id, title]) =>
+    ['dashboard' + id[0].toUpperCase() + id.slice(1), title]));
+export const dashboardKeys = ['dashboardLayout', 'dashboardFeatured', 'dashboardSmart', ...Object.keys(dashboardWidgets)];
+export const dashboardLimit = 5;
 export const cityLimit = 5;
 
 export const defaults = Object.freeze({
@@ -33,7 +36,7 @@ export const defaults = Object.freeze({
     calendar: false, calendarFile: '', history: false, blockApps: '', historyMinutes: 30,
     weatherEnabled: false, weatherCity: '', weatherLocation: '', weatherCities: '', weatherUnit: 'c',
     weatherMotion: true, weatherAir: false, weatherRain: false, weatherRainThreshold: 70,
-    dashboardSmart: true,
+    dashboardLayout: 'auto', dashboardFeatured: 'auto', dashboardSmart: true,
     ...Object.fromEntries(Object.keys(dashboardWidgets).map((name, i) => [name, i + 1])),
     sharePrivacy: true, eventMinutes: 5, progress: false, bluetooth: false, lyrics: false,
     shortcutKey: '<Super><Shift>i', aiHideEmpty: true, aiRemaining: false, noticeSeconds: 10,
@@ -57,6 +60,8 @@ export const defaults = Object.freeze({
 });
 export const choices = {
     theme: themes, lightTheme: themes,
+    dashboardLayout: {auto: '重点', grid: '等分', compact: '紧凑'},
+    dashboardFeatured: {auto: '自动', ...cards},
     followMode: {fixed: '固定显示位置', pointer: '跟随鼠标', window: '跟随活动窗口'},
     magnet: {off: '关闭', soft: '轻微', normal: '自然', strong: '强烈'},
     liquidTone: {airy: '清透', mist: '柔雾', ink: '深色'},
@@ -105,10 +110,14 @@ export function accent(settings) {
     return /^#[0-9a-f]{6}$/i.test(settings.accentColor) ? settings.accentColor : defaults.accentColor;
 }
 
-// Only appearance values may be restored. Never include account, path or display settings.
-function safeLook(source) {
+// Keep the two preset types independent. Neither may restore a data source,
+// account, file path, display setting or navigation rank.
+const appearancePresets = {group: 'Looks', keys: lookKeys};
+const dashboardPresets = {group: 'DashboardLayouts', keys: dashboardKeys, limit: dashboardLimit};
+
+function presetValues(source, keys) {
     const values = {};
-    for (const key of lookKeys) {
+    for (const key of keys) {
         const v = source?.[key];
         if (typeof v !== typeof defaults[key])
             continue;
@@ -118,40 +127,65 @@ function safeLook(source) {
             continue;
         if (typeof v === 'number' && !(v >= ranges[key][0] && v <= ranges[key][1]))
             continue;
+        if (Object.hasOwn(dashboardWidgets, key) && !Number.isInteger(v))
+            continue;
         values[key] = v;
     }
     return values;
 }
 
-export function savedLooks(path = configPath) {
-    const file = read(path);
-    const looks = new Map();
-    if (file.has_group('Looks')) {
-        for (const key of file.get_keys('Looks')[0]) {
-            try {
-                const name = decodeURIComponent(key);
-                const values = safeLook(JSON.parse(file.get_string('Looks', key)));
-                if (name && Object.keys(values).length)
-                    looks.set(name, values);
-            } catch {
-                // Ignore malformed profiles without losing other user settings.
-            }
+function readPresets(file, {group, keys, limit = Infinity}) {
+    const presets = new Map();
+    if (!file.has_group(group))
+        return presets;
+    for (const key of file.get_keys(group)[0]) {
+        try {
+            const name = decodeURIComponent(key);
+            const values = presetValues(JSON.parse(file.get_string(group, key)), keys);
+            if (name && Object.keys(values).length)
+                presets.set(name, values);
+            if (presets.size >= limit)
+                break;
+        } catch {
+            // Ignore malformed profiles without losing other user settings.
         }
     }
-    return looks;
+    return presets;
 }
 
-export function saveLook(name, settings, path = configPath) {
-    if (!name.trim() || name.length > 48 || /[\r\n]/.test(name))
+function writePreset(store, name, settings, path) {
+    if (!name.trim() || name.length > 48 || /[\r\n\0]/.test(name))
         throw new Error('Invalid profile name');
     const file = read(path);
     const id = encodeURIComponent(name);
-    if (settings)
-        file.set_string('Looks', id, JSON.stringify(safeLook(settings)));
-    else if (file.has_group('Looks'))
-        file.remove_key('Looks', id);
+    if (settings) {
+        if (store.limit) {
+            const existing = readPresets(file, store);
+            if (existing.size >= store.limit && !existing.has(name))
+                throw new Error('Preset limit reached');
+        }
+        file.set_string(store.group, id, JSON.stringify(presetValues(settings, store.keys)));
+    } else if (file.has_group(store.group)) {
+        file.remove_key(store.group, id);
+    }
     GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
     file.save_to_file(path);
+}
+
+export function savedLooks(path = configPath) {
+    return readPresets(read(path), appearancePresets);
+}
+
+export function saveLook(name, settings, path = configPath) {
+    writePreset(appearancePresets, name, settings, path);
+}
+
+export function savedDashboards(path = configPath) {
+    return readPresets(read(path), dashboardPresets);
+}
+
+export function saveDashboard(name, settings, path = configPath) {
+    writePreset(dashboardPresets, name, settings, path);
 }
 
 function readNumber(file, group, key, output) {
@@ -314,6 +348,8 @@ export function packet(settings, integrated = true) {
         effect: new GLib.Variant('s', settings.effect),
         language: new GLib.Variant('s', resolveLanguage(settings.language)),
         aiLayout: new GLib.Variant('s', settings.aiLayout),
+        dashboardLayout: new GLib.Variant('s', settings.dashboardLayout),
+        dashboardFeatured: new GLib.Variant('s', settings.dashboardFeatured),
         theme: new GLib.Variant('s', settings.theme),
         liquidTone: new GLib.Variant('s', settings.liquidTone),
         spectrumStyle: new GLib.Variant('s', settings.spectrumStyle),

@@ -19,10 +19,19 @@ const WIDGETS: [(Panel, &str); 7] = [
 ];
 const PAGE: usize = 4;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DashboardLayout {
+    Auto,
+    Grid,
+    Compact,
+}
+
 pub struct Dashboard {
     order: Vec<Panel>,
     smart: bool,
     pub page: usize,
+    layout: DashboardLayout,
+    featured: Option<Panel>,
     // Only presence flags cross from Tools into the layout calculation.
     music: bool,
     files: bool,
@@ -35,6 +44,8 @@ impl Default for Dashboard {
             order: WIDGETS.map(|p| p.0).to_vec(),
             smart: true,
             page: 0,
+            layout: DashboardLayout::Auto,
+            featured: None,
             music: false,
             files: false,
             ai: false,
@@ -43,6 +54,34 @@ impl Default for Dashboard {
 }
 
 impl Dashboard {
+    pub fn set_layout(&mut self, layout: &str, featured: &str) {
+        let layout = match layout {
+            "grid" => DashboardLayout::Grid,
+            "compact" => DashboardLayout::Compact,
+            _ => DashboardLayout::Auto,
+        };
+        let featured = WIDGETS
+            .iter()
+            .find_map(|&(p, _)| (p.key() == featured).then_some(p));
+        if self.layout != layout || (layout == DashboardLayout::Auto && self.featured != featured) {
+            self.page = 0;
+        }
+        self.layout = layout;
+        self.featured = featured;
+    }
+
+    pub fn layout_key(&self) -> &'static str {
+        match self.layout {
+            DashboardLayout::Grid => "grid",
+            DashboardLayout::Compact => "compact",
+            DashboardLayout::Auto => "auto",
+        }
+    }
+
+    pub fn featured_key(&self) -> &'static str {
+        self.featured.map_or("auto", Panel::key)
+    }
+
     pub fn configure(&mut self, smart: bool, rank: impl Fn(&str, f64) -> f64) {
         let mut sorted: Vec<_> = WIDGETS
             .into_iter()
@@ -146,13 +185,19 @@ impl Hub {
 pub struct Board {
     pub panels: Vec<Panel>,
     pub page: usize,
+    pub(crate) layout: DashboardLayout,
+    featured: bool,
     companion: bool,
     timer: Option<Theme>,
 }
 
 impl Board {
-    fn capacity(&self) -> usize {
-        if self.companion { PAGE - 1 } else { PAGE }
+    pub(crate) fn capacity(&self) -> usize {
+        match self.layout {
+            DashboardLayout::Compact => WIDGETS.len(),
+            DashboardLayout::Auto if self.companion => PAGE - 1,
+            _ => PAGE,
+        }
     }
     pub fn visible(&self) -> &[Panel] {
         let size = self.capacity();
@@ -188,6 +233,21 @@ impl Board {
         if count == 1 {
             return (80., 46., 352., height);
         }
+        if self.layout != DashboardLayout::Auto {
+            let rows = count.div_ceil(2) as f64;
+            let gap = if self.layout == DashboardLayout::Compact {
+                5.
+            } else {
+                8.
+            };
+            let pitch = (height + gap) / rows;
+            return (
+                80. + (index % 2) as f64 * 180.,
+                46. + (index / 2) as f64 * pitch,
+                172.,
+                pitch - gap,
+            );
+        }
         if self.companion {
             let top = height - 54.;
             return match (count, index) {
@@ -197,23 +257,37 @@ impl Board {
                 _ => (80., 52. + top, 352., 48.),
             };
         }
-        if count == 2 {
-            return (80. + index as f64 * 180., 46., 172., height);
-        }
+        let featured = self.featured && self.page == 0;
+        let first = match (count, featured) {
+            (2, true) => 200.,
+            (2, false) => 172.,
+            (_, true) => 156.,
+            _ => 145.,
+        };
         if index == 0 {
-            return (80., 46., 145., height);
+            return (80., 46., first, height);
         }
         let pitch = (height + 6.) / (count - 1) as f64;
-        (233., 46. + (index - 1) as f64 * pitch, 199., pitch - 6.)
+        (
+            88. + first,
+            46. + (index - 1) as f64 * pitch,
+            344. - first,
+            pitch - 6.,
+        )
     }
     pub fn focus_button(&self, index: usize) -> Option<(f64, f64, f64)> {
+        let theme = self.timer?;
         if self.visible().get(index) != Some(&Panel::Focus) {
             return None;
         }
         let (x, y, w, h) = self.rect(index);
         let cy = y + h * 0.5;
+        if self.layout != DashboardLayout::Auto {
+            let radius = (h * 0.36).clamp(12., 18.);
+            return Some((x + 7. + radius, cy, radius));
+        }
         let large = index == 0 || self.visible().len() == 2;
-        match self.timer? {
+        match theme {
             Theme::Adaptive | Theme::Mist if large => {
                 Some((x + w * 0.5, cy + dial_radius(w, h) * 0.45, 12.))
             }
@@ -298,6 +372,8 @@ impl Tools {
         let mut board = Board {
             panels,
             page: 0,
+            layout: self.hub.dashboard.layout,
+            featured: false,
             companion: side_focus,
             timer: self.hub.focus.started.then_some(self.hub.style.theme),
         };
@@ -307,11 +383,25 @@ impl Tools {
             .dashboard
             .page
             .min(board.panels.len().saturating_sub(1) / capacity);
-        // Priority decides membership before the visual arrangement. Never
-        // promote a lower-priority widget across pages or alter a manual order.
+        if board.layout != DashboardLayout::Auto {
+            return board;
+        }
+        // Filter and separate the timer before promoting the chosen card.
+        // Preserve the order of the other items, including a manual drag order.
+        if let Some(index) = self
+            .hub
+            .dashboard
+            .featured
+            .and_then(|wanted| board.panels.iter().position(|p| *p == wanted))
+        {
+            board.panels[..=index].rotate_right(1);
+            board.featured = true;
+        }
+        // Priority decides which other cards make the first page. The visual
+        // arrangement must not demote an urgent task to the second page.
         if self.hub.dashboard.smart {
             let first = board.panels.len().min(capacity);
-            let leading = &mut board.panels[..first];
+            let leading = &mut board.panels[usize::from(board.featured)..first];
             let order: &[Panel] = match self.hub.style.theme {
                 Theme::Adaptive if side_focus => &[Panel::Agenda, Panel::Weather, Panel::Transfers],
                 Theme::Adaptive if self.hub.focus.started && leading.contains(&Panel::Weather) => {
@@ -742,6 +832,95 @@ mod tests {
             assert_eq!(t.hit(Dashboard, x, y), Some(Action::ToggleFocus));
             assert_eq!(t.hit(Dashboard, x + r + 1., y), Some(Action::Select(Focus)));
             assert_eq!(b.action(index), Some(Action::Select(Focus)));
+        }
+    }
+
+    #[test]
+    fn a_featured_card_is_promoted_without_changing_the_saved_order_or_summary() {
+        let mut t = active();
+        t.hub.style.duet = false;
+        let source = t.dashboard_sources();
+        let summary = t.dashboard_clock();
+        t.hub.dashboard.page = 1;
+        t.hub.dashboard.set_layout("auto", "monitor");
+        assert_eq!(t.hub.dashboard.page, 0);
+        assert_eq!(t.hub.dashboard.featured_key(), "monitor");
+        assert_eq!(t.dashboard().panels[0], Monitor);
+        assert!(t.dashboard().visible().contains(&Transfers));
+        assert!(t.dashboard_monitor_visible(Mode::Panel(Dashboard), false));
+        assert_eq!(t.dashboard_sources(), source);
+        assert_eq!(t.dashboard_clock(), summary);
+        t.hub.dashboard.set_layout("grid", "monitor");
+        assert_eq!(t.dashboard().panels, source);
+        t.hub.dashboard.page = 1;
+        t.hub.dashboard.set_layout("grid", "focus");
+        assert_eq!(t.dashboard().page, 1);
+        t.hub.dashboard.set_layout("compact", "monitor");
+        assert_eq!(t.dashboard().page, 0);
+        assert_eq!(t.dashboard().panels, source);
+        t.hub.dashboard.set_layout("unknown", "inbox");
+        assert_eq!(t.hub.dashboard.layout_key(), "auto");
+        assert_eq!(t.hub.dashboard.featured_key(), "auto");
+        assert_eq!(t.dashboard().panels, source);
+    }
+
+    #[test]
+    fn a_missing_or_separate_featured_widget_falls_back_to_the_normal_layout() {
+        let mut t = active();
+        let split = t.dashboard();
+        assert!(!split.panels.contains(&Focus));
+        t.hub.dashboard.set_layout("auto", "focus");
+        assert_eq!(t.dashboard().panels, split.panels);
+        assert!(!t.dashboard().featured);
+        t.hub.dashboard.set_layout("auto", "monitor");
+        let b = t.dashboard();
+        assert_eq!(b.visible()[0], Monitor);
+        assert!(b.rect(0).2 > b.rect(1).2);
+        t.hub.tabs = vec![Dashboard, Focus, Files];
+        assert!(!t.hub.dashboard_companion());
+        let two = t.dashboard();
+        assert_eq!(two.visible(), [Focus, Files]);
+        assert_eq!(two.rect(0).2, two.rect(1).2);
+        t.hub.dashboard.set_layout("auto", "files");
+        let two = t.dashboard();
+        assert_eq!(two.visible(), [Files, Focus]);
+        assert!(two.rect(0).2 > two.rect(1).2);
+        t.shelf.paths.clear();
+        assert_eq!(t.dashboard().visible(), [Focus]);
+        assert!(!t.dashboard().featured);
+        t.shelf.paths.push("example".into());
+        assert_eq!(t.dashboard().visible(), [Files, Focus]);
+        t.hub.dashboard.configure(
+            true,
+            |key, rank| if key == "dashboardFiles" { 0. } else { rank },
+        );
+        assert!(!t.dashboard().featured);
+        assert_eq!(t.dashboard().visible(), [Focus]);
+    }
+
+    #[test]
+    fn manual_order_is_stable_across_layouts_and_after_a_companion_is_removed() {
+        let mut t = active();
+        t.hub.dashboard.configure(false, |_, rank| 8. - rank);
+        for layout in ["auto", "grid", "compact"] {
+            t.hub.dashboard.set_layout(layout, "auto");
+            assert_eq!(
+                t.dashboard().panels,
+                [Monitor, Files, Usage, Transfers, Agenda]
+            );
+            t.hub.style.duet = false;
+            let expected = [Monitor, Files, Usage, Transfers, Agenda, Focus];
+            assert_eq!(t.dashboard().panels, expected);
+            t.hub.dashboard.set_layout(layout, "ai");
+            if layout == "auto" {
+                assert_eq!(
+                    t.dashboard().panels,
+                    [Usage, Monitor, Files, Transfers, Agenda, Focus]
+                );
+            } else {
+                assert_eq!(t.dashboard().panels, expected);
+            }
+            t.hub.style.duet = true;
         }
     }
 }

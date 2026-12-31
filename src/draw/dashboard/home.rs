@@ -13,7 +13,7 @@ type Bounds = (f64, f64, f64, f64);
 
 // Shell formats local appointments as "HH:MM  title". Use only the
 // privacy-filtered metric. Countdown and untimed rows keep their own labels.
-fn appointment(m: &Metric) -> (&str, &str) {
+pub(super) fn appointment(m: &Metric) -> (&str, &str) {
     if let Some((time, title)) = m.note.trim_start_matches("□ ").split_once("  ") {
         let bytes = time.as_bytes();
         if bytes.len() == 5
@@ -93,25 +93,27 @@ impl View<'_> {
                         2,
                     );
                 }
-                let (cx, cy, r) = button;
-                let tint = if mist { VIOLET } else { MINT };
-                if self.hot == Some(Hit::Tool(Action::ToggleFocus)) {
-                    c.color(tint, 0.17);
-                    c.pill(cx - r, cy - r, 2. * r, 2. * r);
-                }
-                c.color(tint, 1.);
-                if self.tools.hub.focus.running {
-                    for dx in [-4., 1.3] {
-                        c.fill_box(cx + dx, cy - 4., 2.7, 8., 1.);
-                    }
-                } else {
-                    c.polygon(&[(cx - 3., cy - 5.), (cx + 5., cy), (cx - 3., cy + 5.)]);
-                }
+                self.dashboard_toggle(c, button, if mist { VIOLET } else { MINT });
             } else if large {
                 self.home_feature(c, rect, panel, &metric, accent);
             } else {
                 self.home_row(c, rect, panel, &metric, accent);
             }
+        }
+    }
+
+    pub(super) fn dashboard_toggle(&self, c: &Canvas, (cx, cy, r): (f64, f64, f64), tint: Rgb) {
+        if self.hot == Some(Hit::Tool(Action::ToggleFocus)) {
+            c.color(tint, 0.17);
+            c.pill(cx - r, cy - r, 2. * r, 2. * r);
+        }
+        c.color(tint, 1.);
+        if self.tools.hub.focus.running {
+            for dx in [-4., 1.3] {
+                c.fill_box(cx + dx, cy - 4., 2.7, 8., 1.);
+            }
+        } else {
+            c.polygon(&[(cx - 3., cy - 5.), (cx + 5., cy), (cx - 3., cy + 5.)]);
         }
     }
 
@@ -311,7 +313,7 @@ impl View<'_> {
 }
 
 impl Canvas {
-    fn home_progress(&self, (x, y, w): (f64, f64, f64), v: f64, accent: Rgb, text: Rgb) {
+    pub(super) fn home_progress(&self, (x, y, w): (f64, f64, f64), v: f64, accent: Rgb, text: Rgb) {
         self.color(text, 0.15);
         self.pill(x, y, w, 3.5);
         self.color(accent, 1.);

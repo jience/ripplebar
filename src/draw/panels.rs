@@ -65,7 +65,13 @@ impl View<'_> {
             Panel::Monitor => self.monitor(c),
             Panel::Usage => self.usage_overview(c),
             Panel::Launcher => self.launcher(c),
-            Panel::Dashboard => self.dashboard_panel(&Canvas(c.0, false)),
+            Panel::Dashboard => {
+                let raw = Canvas(c.0, false);
+                self.dashboard_panel(&raw);
+                if self.mode == Mode::Panel(Panel::Dashboard) {
+                    self.dashboard_overlay(&raw);
+                }
+            }
             Panel::Inbox => self.inbox_panel(c),
             Panel::Music => self.music_sources(c),
             _ => self.workspace(c, panel),

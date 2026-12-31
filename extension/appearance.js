@@ -33,7 +33,8 @@ export function previewOptions(index, s, scheme) {
     if (name.startsWith('weather') || dashboard)
         args.push(s.weatherUnit);
     if (dashboard)
-        args.push(s.dashboardSmart ? 'on' : 'off', ...Object.keys(dashboardWidgets).map(k => String(s[k])));
+        args.push(s.dashboardSmart ? 'on' : 'off', ...Object.keys(dashboardWidgets).map(k => String(s[k])),
+            s.dashboardLayout, s.dashboardFeatured);
     return {args, fallback};
 }
 
@@ -116,7 +117,10 @@ export function mountPreview(group, window, settings, translate) {
     }};
 }
 
-export function mountLooks(group, current, apply, localize, translate, toast) {
+export function mountLooks(group, current, apply, localize, translate, toast, {
+    load = savedLooks, save = saveLook, limit = Infinity, title = '输入新方案名称并按回车保存',
+    savedTitle = '已保存的方案',
+} = {}) {
     const name = new Adw.EntryRow({show_apply_button: true});
     const list = new Adw.ComboRow();
     const buttons = new Gtk.Box({halign: Gtk.Align.CENTER, spacing: 10});
@@ -132,26 +136,34 @@ export function mountLooks(group, current, apply, localize, translate, toast) {
     group.index(remove, [], buttons);
     let names = [];
     function reload(select = names[list.selected]) {
-        names = [...savedLooks().keys()];
+        const next = [...load().keys()];
+        if (list.model && names.length === next.length && names.every((n, i) => n === next[i]))
+            return;
+        names = next;
         list.model = Gtk.StringList.new(names);
         list.selected = Math.max(0, names.indexOf(select));
         buttons.visible = list.visible = !!names.length;
     }
     localize(() => {
-        name.title = translate('输入新方案名称并按回车保存');
-        list.title = translate('已保存的方案');
+        name.title = translate(title);
+        list.title = translate(savedTitle);
         use.label = translate('应用方案');
         remove.label = translate('删除方案');
         reload();
     });
     name.connect('apply', () => {
         const key = name.text.trim();
-        if (!key || key.length > 48 || savedLooks().has(key)) {
-            toast('请使用不重复的名称，最多 48 个字符');
-            return;
-        }
         try {
-            saveLook(key, current());
+            const presets = load();
+            if (!key || key.length > 48 || presets.has(key)) {
+                toast('请使用不重复的名称，最多 48 个字符');
+                return;
+            }
+            if (presets.size >= limit) {
+                toast('最多保存 5 份首页方案，请先删除一份');
+                return;
+            }
+            save(key, current());
             reload(key);
             name.text = '';
             toast('方案已保存');
@@ -160,20 +172,25 @@ export function mountLooks(group, current, apply, localize, translate, toast) {
         }
     });
     use.connect('clicked', () => {
-        const values = savedLooks().get(names[list.selected]);
-        if (values)
-            apply(values);
-        else
-            reload();
+        try {
+            const values = load().get(names[list.selected]);
+            if (values)
+                apply(values);
+            else
+                reload();
+        } catch {
+            toast('无法读取 config.ini');
+        }
     });
     remove.connect('clicked', () => {
         try {
             const key = names[list.selected];
             if (key)
-                saveLook(key, null);
+                save(key, null);
             reload();
         } catch {
             toast('无法保存配置');
         }
     });
+    return reload;
 }

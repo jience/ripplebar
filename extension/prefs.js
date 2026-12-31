@@ -5,6 +5,7 @@ import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import {choices, defaults, loadConfig, saveConfig, watchConfig, providers, modules, dashboardWidgets, sizeKeys} from './config.js';
+import {dashboardKeys, dashboardLimit, saveDashboard, savedDashboards} from './config.js';
 import {translator} from './i18n.js';
 import {mountPreview, mountLooks} from './appearance.js';
 import {mountDisplays} from './displays.js';
@@ -325,23 +326,29 @@ export default class IslandPreferences extends ExtensionPreferences {
         toggle(movement, 'animate', '弹簧动画与动态音波', '同时遵循系统的动画设置。');
         spin(movement, 'motionSpeed', '动画速度（%）', 50, 200, 10, 100);
         toggle(movement, 'lightMotion', '轻量动画');
+        const syncRows = values => {
+            resetting = true;
+            try {
+                Object.assign(initial, values);
+                for (const [key, value] of Object.entries(values))
+                    applyRows.get(key)?.(value);
+                visibility();
+                preview.refresh();
+            } finally {
+                resetting = false;
+            }
+        };
+        const applyPreset = values => {
+            try {
+                saveConfig(values);
+                syncRows(values);
+                toast('方案已应用');
+            } catch {
+                toast('无法保存配置');
+            }
+        };
         mountLooks(fold(style, '我的外观方案', '保存主题、布局、颜色与动效。显示器尺寸单独记忆。'),
-            () => initial, values => {
-                try {
-                    saveConfig(values);
-                    resetting = true;
-                    Object.assign(initial, values);
-                    for (const [key, value] of Object.entries(values))
-                        applyRows.get(key)?.(value);
-                    visibility();
-                    preview.refresh();
-                    toast('方案已应用');
-                } catch {
-                    toast('无法保存配置');
-                } finally {
-                    resetting = false;
-                }
-            }, localize, key => t(key), toast);
+            () => initial, applyPreset, localize, key => t(key), toast);
 
         const controls = page('交互', 'input-mouse-symbolic');
         const tools = fold(controls, '面板与快捷键', '右键点击时钟或灵动岛打开面板，右键点击面板顶部收起。', true);
@@ -571,9 +578,22 @@ export default class IslandPreferences extends ExtensionPreferences {
         }
         const features = page('功能', 'applications-utilities-symbolic');
         const dashboard = fold(features, '智能首页', '按数字升序排列，0 表示隐藏。没有数据的组件自动隐藏。');
+        const layout = choose(dashboard, 'dashboardLayout', '首页布局');
+        const featured = choose(dashboard, 'dashboardFeatured', '主卡');
+        const updateFeatured = () => {
+            layout.subtitle = t('拖动排序，右键放大');
+            featured.sensitive = initial.dashboardLayout === 'auto';
+            featured.subtitle = t('仅在重点布局中生效。主卡隐藏或没有数据时自动选择。');
+        };
+        localize(updateFeatured);
+        layout.connect('notify::selected', updateFeatured);
         toggle(dashboard, 'dashboardSmart', '智能排序', '优先显示当前活动，关闭后按下方顺序显示。');
         for (const [key, title] of Object.entries(dashboardWidgets))
             spin(dashboard, key, title, 0, Object.keys(dashboardWidgets).length, 1);
+        const reloadDashboards = mountLooks(dashboard, () => loadConfig(), applyPreset, localize, key => t(key), toast, {
+            load: savedDashboards, save: saveDashboard, limit: dashboardLimit,
+            title: '输入首页方案名称并按回车保存（最多 5 份）', savedTitle: '已保存的首页方案',
+        });
         const timer = fold(features, '专注计时');
         spin(timer, 'workMinutes', '专注分钟数', 1, 180, 1);
         spin(timer, 'breakMinutes', '休息分钟数', 1, 60, 1);
@@ -680,10 +700,16 @@ export default class IslandPreferences extends ExtensionPreferences {
         weatherRain.connect('notify::active', weatherControls);
         weatherRank.connect('notify::value', weatherControls);
         weatherControls();
-        // The weather panel can switch cities while preferences remain open.
-        const stopCities = watchConfig(value => {
-            if (!closed)
-                cities.external(value);
+        // Reflect panel changes without writing them back or disturbing edits
+        // in unrelated preferences such as the city and password fields.
+        const stopUpdates = watchConfig(value => {
+            if (closed)
+                return;
+            cities.external(value);
+            const changed = dashboardKeys.filter(key => value[key] !== initial[key]);
+            if (changed.length)
+                syncRows(Object.fromEntries(changed.map(key => [key, value[key]])));
+            reloadDashboards();
         });
         const about = page('关于', 'help-about-symbolic');
         group(about, 'RippleBar', 'GNOME 46 · Wayland · Rust + GTK 4');
@@ -726,7 +752,7 @@ export default class IslandPreferences extends ExtensionPreferences {
         window.connect('close-request', () => {
             closed = true;
             stopSession();
-            stopCities();
+            stopUpdates();
             monitors.disconnect(monitorWatch);
             displays.clear();
             return false;

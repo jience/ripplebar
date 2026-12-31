@@ -4,6 +4,7 @@
 
 ## [Unreleased · 未发布](https://github.com/jience/ripplebar/compare/v1.9.0...main)
 
+- **Dashboard layouts · 首页布局** — Pick Spotlight, Grid or Compact, drag cards across pages and right-click a card to feature it. Save up to five local presets without changing data sources. 支持重点、等分和紧凑布局，跨页拖动排序，右键设置主卡。最多保存五份本地方案，应用时保留数据源设置。
 - **File shelf · 文件暂存** — Filter by type and select across pages. Batch removal keeps pinned references, and Undo restores the original order. Drag previews use cached thumbnails and counts when available. 新增按类型筛选、跨页全选、批量移除及按原顺序撤销。批量移除保留固定项，拖放预览按可用数据展示缩略图与数量。
 - **Adaptive layout · 自适应布局** — Ink puts a focus dial beside the essentials. Twin Islands keeps the timer on a separate card while you work with another tool. Click the side button to pause or resume. 墨影单岛以专注表盘为主，双栖将计时器移到侧岛，切换任务时也能暂停和继续。
 - **Morning Mist · 晨雾** — Choose a light theme with translucent surfaces, illustrated weather, a record sleeve and a file list. It can follow the system light setting. 新增独立浅色主题，搭配天气插画、唱片封套与文件列表，支持跟随系统明暗模式。

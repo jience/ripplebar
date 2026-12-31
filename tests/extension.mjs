@@ -78,10 +78,14 @@ class Widget {
     }
 }
 const cityWrites=[], savedCities={weatherCity:'Tokyo'};
+let configStore={load:()=>savedCities, save:changes=>cityWrites.push(changes)};
+const widgetFields=['dashboardWeather','dashboardFocus','dashboardAgenda','dashboardTransfers',
+    'dashboardAi','dashboardFiles','dashboardMonitor'];
 const stub = {'./desktop.js':{Desktop:class{}},'./banners.js':{Banners:class{}},'./clock.js':{Clock:class{}},
     './session.js':{exportSession(){}},'./guidance.js':{Guidance:class{}},
     'gi://Meta':{default:{KeyBindingFlags:{NONE:0},external_binding_name_for_action:id=>'key-'+id}},
-    './config.js': {defaults:{},loadConfig:()=>savedCities,saveConfig:changes=>cityWrites.push(changes),watchConfig(){},
+    './config.js': {defaults:{},dashboardWidgets:Object.fromEntries(widgetFields.map(k=>[k,k])),
+        loadConfig:()=>configStore.load(),saveConfig:changes=>configStore.save(changes),watchConfig(){},
         nextWeatherCity:current=>current===savedCities ? {weatherCity:'Paris',weatherLocation:'Paris, FR'} : null,
         selectMonitor(monitors, primary, connector) {
             return monitors?.find(m=>m.connector===connector) ?? primary;
@@ -662,3 +666,122 @@ assert.deepEqual(sendBanner(16, history).map(([name]) => name), ['State'], 'no s
 receiver._owner = null;
 assert.deepEqual(sendBanner(17, history), [], 'never broadcast without a verified owner');
 console.log('Private notification history and per-render chat-source routing passed');
+
+// Exercise the owned DesktopAction → config store → Configure → receipt path.
+const dashboard = new mod.namespace.default();
+const initialBoard = {
+    dashboardRank:1, dashboardSmart:true, dashboardLayout:'grid', dashboardFeatured:'focus',
+    weatherRank:13, focusRank:4, agendaRank:6, transfersRank:11, aiRank:9, filesRank:3, monitorRank:7,
+    dashboardWeather:1, dashboardFocus:2, dashboardAgenda:3, dashboardTransfers:4, dashboardAi:5,
+    dashboardFiles:6, dashboardMonitor:7, sharePrivacy:true, weatherEnabled:true,
+};
+const boardEvents=[], boardWrites=[];
+let boardConfig, broken;
+configStore={
+    load() {
+        if (broken==='load') throw Error('read failed');
+        return {...boardConfig};
+    },
+    save(changes) {
+        if (broken==='save') throw Error('write failed');
+        boardWrites.push({...changes});
+        if (broken!=='ignored') Object.assign(boardConfig,changes);
+    },
+};
+Object.assign(dashboard,{
+    _owner:':1.41', _banners:{sharing:false}, _sharing:new Map(), _clock:{calendarOpen:false,configure(){}},
+    _monitor:()=>right, _desktop:{paused:false,command(){assert.fail('invalid dashboard actions must not fall through');}},
+    _events:{}, _interface:config._interface, _privacy(){},
+    _bus:{emit_signal(owner, _path, _iface, name, payload) {
+        assert.equal(owner, ':1.41');
+        if (name==='Configure') {
+            assert.deepEqual(JSON.parse(payload.key),boardConfig,'send the newly loaded configuration');
+            boardEvents.push('configure');
+        } else {
+            assert.equal(name, 'Desktop');
+            boardEvents.push(payload.fields);
+        }
+    }},
+});
+function dashboardRequest(action, arg, overrides={}, edit=()=>{}) {
+    boardConfig={...initialBoard,...overrides};
+    dashboard._settings={...boardConfig};
+    dashboard._lastConfig=null;
+    boardEvents.length=boardWrites.length=0;
+    edit(boardConfig);
+    dashboard._action('dashboard-'+action,arg);
+}
+const auditBoard = action => assert.deepEqual(boardEvents,['configure',['dashboard-saved',action,'']]);
+const ranks = () => widgetFields.map(k=>boardConfig[k]);
+dashboardRequest('order','ai,weather,focus');
+auditBoard('order');
+assert.deepEqual(ranks(), [2,5,3,4,1,6,7], 'only supplied cards exchange slots');
+assert.deepEqual(boardWrites,[{
+    dashboardSmart:false,dashboardFeatured:'auto',dashboardWeather:2,dashboardFocus:5,dashboardAgenda:3,
+    dashboardTransfers:4,dashboardAi:1,dashboardFiles:6,dashboardMonitor:7,
+}]);
+assert.equal(boardConfig.dashboardLayout,'grid');
+dashboardRequest('order','monitor,files,ai,transfers,agenda,focus,weather');
+assert.deepEqual(ranks(), [7,6,5,4,3,2,1]);
+auditBoard('order');
+dashboardRequest('order','ai,weather',{dashboardFocus:0,agendaRank:0,dashboardAgenda:1,dashboardAi:7});
+assert.deepEqual(ranks(),[5,0,2,3,1,4,6],
+    'ties are stable, hidden cards stay at zero and navigation-hidden items keep their slots');
+auditBoard('order');
+dashboardRequest('order','weather,focus',{},s=>Object.assign(s,{dashboardFocus:7,dashboardMonitor:2}));
+assert.deepEqual(ranks(),[1,7,3,4,5,6,2],'a concurrently changed inactive slot is preserved');
+auditBoard('order');
+dashboardRequest('feature','ai');
+assert.deepEqual(boardWrites,[{dashboardLayout:'auto',dashboardFeatured:'ai'}]);
+assert.equal(boardConfig.dashboardSmart,true);
+auditBoard('feature');
+dashboardRequest('feature','auto');
+assert.deepEqual(boardWrites,[{dashboardLayout:'auto',dashboardFeatured:'auto'}]);
+auditBoard('feature');
+for (const [action,arg] of [['feature','focus'],['order','weather,focus']]) {
+    dashboardRequest(action,arg,{dashboardLayout:'auto',dashboardSmart:false,
+        dashboardFeatured:action==='feature' ? 'focus' : 'auto'});
+    assert.equal(boardWrites.length,0,'matching edits do not rewrite the file');
+    auditBoard(action);
+    boardEvents.length=0;
+    dashboard._action('dashboard-'+action,arg);
+    assert.deepEqual(boardEvents,[['dashboard-saved',action,'']],
+        'identical Configure packets can be skipped without losing the receipt');
+}
+function rejected(action, arg, overrides, edit) {
+    dashboardRequest(action,arg,overrides,edit);
+    assert.deepEqual(boardWrites,[], 'refuse invalid or stale dashboard edits');
+    assert.deepEqual(boardEvents,[], 'invalid edits do not acknowledge success');
+}
+for (const value of [null,1,'','weather','focus,focus','ai,usage','focus,auto','focus,constructor',
+    'weather,focus,',',focus','ai,files\n','weather, ai','WEATHER,ai','ai,files,ai',
+    'weather,focus,agenda,transfers,ai,files,monitor,files','x'.repeat(1000)]) {
+    rejected('order',value);
+}
+for (const value of [undefined,'','usage','__proto__','files,monitor','focus\t','dashboard','music'])
+    rejected('feature',value);
+for (const [action,arg] of [['feature','ai'],['order','files,ai']]) {
+    for (const state of [{dashboardRank:0},{aiRank:0},{dashboardAi:0},{dashboardAi:8},{dashboardAi:1.5},
+        {dashboardLayout:undefined},{dashboardFeatured:undefined},{dashboardMonitor:undefined}]) {
+        rejected(action,arg,state);
+        rejected(action,arg,{},s=>Object.assign(s,state));
+    }
+    for (const [obj,key,value] of [[dashboard,'_owner',null],[main.sessionMode,'isLocked',true],
+        [main.sessionMode,'isGreeter',true],[dashboard._desktop,'paused',true],[dashboard._desktop,'panel','files'],
+        [dashboard._banners,'sharing',true],[main.messageTray,'visible',true]]) {
+        const old=obj[key];
+        obj[key]=value;
+        rejected(action,arg);
+        obj[key]=old;
+    }
+    dashboard._sharing.set('sample',true);
+    rejected(action,arg);
+    dashboard._sharing.clear();
+    for (broken of ['load','save','ignored']) {
+        dashboardRequest(action,arg);
+        assert.deepEqual(boardEvents.at(-1),['dashboard-saved','error','']);
+        assert.ok(!boardEvents.some(event=>event[1]===action),'never acknowledge a failed write');
+    }
+    broken=null;
+}
+console.log('Dashboard slot ordering, featured cards, stale edits, privacy and save receipts passed');

@@ -1,8 +1,10 @@
 //! All dashboard bounds, including the focus control, come from the input model.
 use super::*;
+use crate::dashboard::DashboardLayout;
 use crate::hub::{Entry, Theme};
 mod home;
 mod landscape;
+mod tiles;
 
 fn color(panel: Panel) -> Rgb {
     match panel {
@@ -52,7 +54,9 @@ impl View<'_> {
             c.centered(tr("设置"), CX, y + height / 2., w, 13., true);
             return;
         }
-        if matches!(h.style.theme, Theme::Adaptive | Theme::Mist) {
+        if board.layout != DashboardLayout::Auto {
+            self.dashboard_tiles(c, &board, hot);
+        } else if matches!(h.style.theme, Theme::Adaptive | Theme::Mist) {
             self.home_cards(c, &board, companion, hot);
         } else {
             self.classic_cards(c, &board, hot);
@@ -278,5 +282,75 @@ fn home_card_actions_match_the_preview_in_all_three_layouts() {
                 7
             }
         );
+    }
+}
+
+#[test]
+fn grid_and_compact_keep_all_card_actions_and_timer_targets_in_bounds() {
+    use crate::tools::Action;
+    let mut tools = Tools::default();
+    demo(&mut tools);
+    for theme in [
+        Theme::Adaptive,
+        Theme::Mist,
+        Theme::Vinyl,
+        Theme::Glass,
+        Theme::Black,
+        Theme::Liquid,
+        Theme::Aura,
+    ] {
+        tools.hub.style.theme = theme;
+        for (layout, capacity) in [("grid", 4), ("compact", 7)] {
+            tools.hub.dashboard.set_layout(layout, "monitor");
+            for count in 0..=7 {
+                tools.hub.dashboard.configure(
+                    false,
+                    |_, rank| if rank <= count as f64 { rank } else { 0. },
+                );
+                for duet in [false, true] {
+                    tools.hub.style.duet = duet;
+                    let separate = tools.hub.dashboard_companion();
+                    let expected = count - usize::from(separate);
+                    let mut seen = Vec::new();
+                    for page in 0..expected.max(1).div_ceil(capacity) {
+                        tools.hub.dashboard.page = page;
+                        let b = tools.dashboard();
+                        assert_eq!(b.capacity(), capacity);
+                        assert_eq!(b.page, page);
+                        assert_eq!(b.paged(), expected > capacity);
+                        for i in 0..b.count() {
+                            let (x, y, w, h) = b.rect(i);
+                            assert!(x >= 80. && x + w <= 432. && y >= 46. && y + h <= 216.);
+                            assert!(w > 0. && h > 0.);
+                            let hit = |x, y| tools.hit(Panel::Dashboard, x, y);
+                            assert_eq!(hit(x + w / 2., y + h / 2.), b.action(i));
+                            if let Some(panel) = b.visible().get(i) {
+                                assert!(!seen.contains(panel));
+                                seen.push(*panel);
+                                assert_eq!((w, h), (b.rect(0).2, b.rect(0).3));
+                                if *panel == Panel::Focus {
+                                    let (cx, cy, r) = b.focus_button(i).unwrap();
+                                    assert!(
+                                        cx - r >= x
+                                            && cx + r <= x + w
+                                            && cy - r >= y
+                                            && cy + r <= y + h
+                                    );
+                                    assert_eq!(hit(cx, cy), Some(Action::ToggleFocus));
+                                    assert_eq!(
+                                        hit(cx + r + 1., cy),
+                                        Some(Action::Select(Panel::Focus))
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    assert_eq!(seen.len(), expected);
+                    if separate {
+                        assert!(!seen.contains(&Panel::Focus));
+                    }
+                }
+            }
+        }
     }
 }

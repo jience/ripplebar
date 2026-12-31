@@ -12,7 +12,8 @@ import {Urgency} from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 import {Banners} from './banners.js';
 import {SystemEvents} from './system.js';
-import {defaults, displaySettings, effectiveTheme, loadConfig, nextWeatherCity, packet, saveConfig, selectMonitor, watchConfig} from './config.js';
+import {dashboardWidgets, defaults, displaySettings, effectiveTheme, loadConfig, nextWeatherCity,
+    packet, saveConfig, selectMonitor, watchConfig} from './config.js';
 import {Clock} from './clock.js';
 import {Guidance} from './guidance.js';
 import {exportSession} from './session.js';
@@ -23,6 +24,34 @@ const IFACE = 'io.github.island.Bridge';
 const PATH = '/io/github/island/Bridge';
 const buttonMask = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK |
     Clutter.ModifierType.BUTTON3_MASK | Clutter.ModifierType.BUTTON4_MASK | Clutter.ModifierType.BUTTON5_MASK;
+
+// Match Panel::key() and preserve Dashboard::configure's stable order for ties.
+const dashboardRanks = new Map(Object.keys(dashboardWidgets).map(field =>
+    [field.slice('dashboard'.length).toLowerCase(), field]));
+
+function dashboardEnabled(settings, keys) {
+    return Number.isFinite(settings?.dashboardRank) && settings.dashboardRank > 0 &&
+        typeof settings.dashboardSmart === 'boolean' &&
+        typeof settings.dashboardLayout === 'string' && typeof settings.dashboardFeatured === 'string' &&
+        [...dashboardRanks.values()].every(field => Number.isInteger(settings[field]) &&
+            settings[field] >= 0 && settings[field] <= dashboardRanks.size) &&
+        keys.every(key => dashboardRanks.has(key) && settings[dashboardRanks.get(key)] > 0 &&
+            Number.isFinite(settings[key + 'Rank']) && settings[key + 'Rank'] > 0);
+}
+
+function dashboardOrder(settings, keys) {
+    // Rust only knows about cards with data. Replace their slots in the user's
+    // complete order, leaving hidden widgets off and absent cards in place.
+    const enabled = [...dashboardRanks.values()].filter(field => settings[field] > 0)
+        .sort((a, b) => settings[a] - settings[b]);
+    const requested = keys.map(key => dashboardRanks.get(key));
+    let next = 0;
+    const order = enabled.map(field => requested.includes(field) ? requested[next++] : field);
+    const changes = {dashboardSmart: false, dashboardFeatured: 'auto'};
+    for (const field of dashboardRanks.values())
+        changes[field] = order.indexOf(field) + 1;
+    return changes;
+}
 
 // PointerWatcher reports motion only. A one-shot timer rechecks the live pointer
 // after dwell, including buttons pressed since the last motion sample.
@@ -442,9 +471,44 @@ export default class Island extends Extension {
         });
     }
 
+    _saveDashboard(action, arg) {
+        if (!this._owner || !this._desktop || this._desktop.paused || this._banners?.sharing ||
+            (this._desktop.panel && this._desktop.panel !== 'dashboard') ||
+            (this._settings?.sharePrivacy && this._sharing?.size) || !this._allowed() || Main.messageTray.visible ||
+            typeof arg !== 'string' || !arg || arg.length > 64)
+            return;
+        const order = action === 'order';
+        const keys = order ? arg.split(',') : arg === 'auto' ? [] : [arg];
+        if (order && (keys.length < 2 || keys.length > dashboardRanks.size || new Set(keys).size !== keys.length))
+            return;
+        if (!dashboardEnabled(this._settings, keys))
+            return;
+        try {
+            // Preferences may have changed while the user was dragging.
+            let settings = loadConfig();
+            if (!dashboardEnabled(settings, keys))
+                return;
+            const changes = order ? dashboardOrder(settings, keys) :
+                {dashboardLayout: 'auto', dashboardFeatured: arg};
+            const matches = () => Object.entries(changes).every(([key, value]) => settings[key] === value);
+            if (!matches()) {
+                saveConfig(changes);
+                settings = loadConfig();
+            }
+            // Send Configure before the acknowledgment so the keyboard cursor
+            // can follow its card even when that card moves to a different page.
+            this._applyConfig(settings);
+            this._sendDesktop('dashboard-saved', matches() ? action : 'error', '');
+        } catch {
+            this._sendDesktop('dashboard-saved', 'error', '');
+        }
+    }
+
     _action(kind, arg) {
         if (kind === 'guide-painted') {
             this._guidance?.activated(arg);
+        } else if (kind === 'dashboard-order' || kind === 'dashboard-feature') {
+            this._saveDashboard(kind === 'dashboard-order' ? 'order' : 'feature', arg);
         } else if (kind === 'weather-next-city' && this._allowed() && !this._desktop?.paused) {
             try {
                 const selection = nextWeatherCity(loadConfig());

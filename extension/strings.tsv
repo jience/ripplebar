@@ -563,3 +563,21 @@ PDF 文档	PDF document	PDF 文件	PDF 文書	PDF 문서
 移除	Remove	移除	外す	제거
 没有可撤销的操作	Nothing to undo	沒有可復原的操作	元に戻す操作はありません	실행 취소할 작업이 없습니다
 已恢复	Restored	已復原	元に戻しました	복원됨
+首页布局	Dashboard layout	首頁佈局	ダッシュボードの配置	대시보드 레이아웃
+重点	Spotlight	重點	強調	강조
+等分	Grid	等分	均等	균등
+紧凑	Compact	精簡	コンパクト	간결
+主卡	Featured card	主卡片	メインカード	대표 카드
+仅在重点布局中生效。主卡隐藏或没有数据时自动选择。	Only in Spotlight. If the featured card is hidden or empty, another card takes its place.	僅在重點佈局中生效。主卡片隱藏或沒有資料時會自動選擇其他卡片。	強調レイアウトでのみ有効です。メインカードが非表示または空の場合は自動で別のカードを選びます。	강조 레이아웃에서만 사용합니다. 대표 카드가 숨겨졌거나 비어 있으면 다른 카드를 자동으로 선택합니다.
+输入首页方案名称并按回车保存（最多 5 份）	Name a dashboard preset and press Enter (up to 5)	輸入首頁方案名稱並按 Enter 儲存（最多 5 份）	名前を入力し Enter で配置を保存（最大5件）	이름을 입력하고 Enter로 대시보드 저장 (최대 5개)
+已保存的首页方案	Saved dashboard presets	已儲存的首頁方案	保存したダッシュボードの配置	저장한 대시보드 프리셋
+最多保存 5 份首页方案，请先删除一份	Delete a preset first. You can save up to 5 dashboard presets.	最多可儲存 5 份首頁方案，請先刪除一份	保存できる配置は5件までです。先に1件削除してください。	대시보드 프리셋은 최대 5개까지 저장할 수 있습니다. 하나를 먼저 삭제하세요.
+置为主卡	Set as featured	設為主卡片	メインに設定	대표 카드로 설정
+取消主卡	Unfeature	取消主卡片	メインを解除	대표 카드 해제
+顺序已保存	Order saved	順序已儲存	順序を保存しました	순서 저장됨
+主卡已更新	Featured card updated	主卡片已更新	メインカードを更新しました	대표 카드 변경됨
+拖到这里	Drop here	拖到這裡	ここにドロップ	여기에 놓기
+停留翻页	Hover to turn page	停留以翻頁	重ねてページ移動	머물러 페이지 이동
+拖动排序，右键放大	Drag to reorder, right-click to enlarge	拖曳排序，右鍵放大	ドラッグで並べ替え、右クリックで拡大	드래그로 정렬, 우클릭으로 확대
+已放大	Enlarged	已放大	拡大中	확대됨
+布局未保存	Layout not saved	佈局未儲存	配置を保存できませんでした	레이아웃 미저장

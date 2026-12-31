@@ -29,6 +29,8 @@ The last check needs Xvfb, xauth, dbus-run-session, GTK 4 and libadwaita. It run
 
 ## Live GNOME session / 真机测试
 
+- [ ] In Dashboard, drag a card within a page and across the page switch. Cancel a drag outside the panel. Repeat on a scaled secondary display and verify the timer still toggles separately. 在首页测试页内和跨页拖动、岛外松手取消，在缩放副屏重复操作，确认专注按钮仍可单独暂停和继续。
+- [ ] Keep preferences open, feature a card, move one with Shift+↑/↓ and restore a saved preset. Check keyboard focus, widget order, disabled data sources and changes after signing back in. 设置窗口打开时右键指定主卡，按 Shift+↑/↓ 移动，恢复已存方案。核对键盘焦点、卡片顺序、关闭的数据源及重新登录后的保存结果。
 - [ ] Filter five images and a document across pages, pin one image, select all images and remove the selection. Undo and verify order, pins and file contents. 用五张图片和一份文档测试跨页筛选，固定一张图片，全选图片后批量移除。撤销后核对顺序、固定项和原件内容。
 - [ ] Drag a local batch in and out, cancel it and test a portal source. Check counts when available, no preview details while sharing and copy-only drops. 测试本地多文件拖入、拖出、取消和门户来源。核对可用时的数量、共享时的隐私保护与仅复制行为。
 - [ ] Compare a fresh installation with an older profile that only customized some tab positions. Verify hidden tools, keyboard order and saved looks after restart. 对比新安装与只修改过部分导航顺序的旧配置，重启后确认隐藏项、键盘顺序和已存外观方案。

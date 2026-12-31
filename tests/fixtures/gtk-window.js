@@ -39,6 +39,20 @@ smart.active = false;
 if (loadConfig().dashboardWeather !== 0 || loadConfig().dashboardSmart || loadConfig().weatherRank !== 13 ||
     loadConfig().dashboardRank !== 1 || loadConfig().musicRank !== 2 || loadConfig().filesRank !== 3)
     throw new Error('Dashboard visibility changed navigation order');
+const layout = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Dashboard layout');
+const featured = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Featured card');
+const boardName = rows.find(w => w instanceof Adw.EntryRow && w.title?.startsWith('Name a dashboard preset'));
+const boardList = rows.find(w => w instanceof Adw.ComboRow && w.title === 'Saved dashboard presets');
+if (layout?.model.get_string(0) !== 'Spotlight' || featured?.model.get_n_items() !== 8 ||
+    !featured.sensitive || !boardName || !boardList || boardList.visible)
+    throw new Error('Dashboard presets or featured card selector missing');
+featured.selected = 3;
+layout.selected = 1;
+boardName.text = 'Work';
+boardName.emit('apply');
+if (featured.sensitive || loadConfig().dashboardLayout !== 'grid' || loadConfig().dashboardFeatured !== 'agenda' ||
+    !boardList.visible || boardList.model.get_string(0) !== 'Work')
+    throw new Error('Dashboard layout and preset did not persist');
 const edge = rows.find(w => w instanceof Adw.SwitchRow && w.title === 'Open at the top edge');
 const delay = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Hover delay (ms)');
 const width = rows.find(w => w instanceof Adw.SpinRow && w.title === 'Trigger width (logical pixels)');
@@ -96,7 +110,8 @@ for (const [key, lang] of [[1, 'zh-CN'], [3, 'zh-TW'], [4, 'ja'], [5, 'ko'], [2,
     const saved = loadConfig();
     if (saved.language !== lang || saved.connector !== 'HDMI-2' || saved.home !== 'last' ||
         expanded.value !== 160 || saved.displayScales['HDMI-2']?.scale !== 1.6 ||
-        saved.theme !== 'mist' || theme.selected !== 6 || scene.selected !== 17)
+        saved.theme !== 'mist' || theme.selected !== 6 || scene.selected !== 17 ||
+        layout.selected !== 1 || featured.selected !== 3 || featured.sensitive || boardList.model.get_string(0) !== 'Work')
         throw new Error('Language change lost settings');
 }
 if (!(window instanceof Gtk.Window))
@@ -115,6 +130,19 @@ if (picture.paintable?.get_intrinsic_width() !== 832)
 if (!scene.subtitle?.includes('Twin Islands'))
     throw new Error('Unavailable dual-island previews should explain the single-island fallback');
 GLib.source_remove(guard);
+const sync = new GLib.MainLoop(null, false);
+const updated = layout.connect('notify::selected', () => sync.quit());
+const syncGuard = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
+    sync.quit();
+    return GLib.SOURCE_REMOVE;
+});
+saveConfig({dashboardLayout:'auto', dashboardFeatured:'files', dashboardWeather:2, dashboardSmart:true});
+sync.run();
+layout.disconnect(updated);
+if (layout.selected !== 0 || !featured.sensitive || featured.selected !== 6 ||
+    widgets[0].value !== 2 || !smart.active || theme.selected !== 6 || scene.selected !== 17)
+    throw new Error('External dashboard edits did not synchronize with the open window');
+GLib.source_remove(syncGuard);
 search.text = 'interaction spectrum';
 search.emit('search-changed');
 const matches = [...walk(window.visible_page)].filter(w => w instanceof Adw.ActionRow &&

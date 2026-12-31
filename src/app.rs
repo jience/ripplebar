@@ -343,6 +343,7 @@ impl App {
     }
 
     pub fn panel(&mut self, panel: Option<Panel>) {
+        self.tools.arrange = Default::default();
         self.ui.pinned = None;
         self.spectrum.stop();
         self.tools.hub.style.spectrum = None;
@@ -444,6 +445,7 @@ impl App {
         }
         let surface = prefs.surface();
         if surface != self.ui.prefs.surface() {
+            self.tools.cancel_card();
             self.tools.launcher.drag = None;
             self.press = None;
             self.ui.stop_drag();
@@ -655,6 +657,7 @@ impl App {
         self.ui.allowed = allowed;
         self.update_light();
         self.tools.launcher.drag = None;
+        self.tools.cancel_card();
         self.press = None;
         self.ui.reset();
         self.icon = notice
@@ -692,11 +695,19 @@ impl App {
         if let Mode::Panel(p) = mode {
             self.tools.normalize_panel(p);
         }
-        if old_layout != self.ui.motion.shape.layout || mode != self.mode {
+        if old_layout != self.ui.motion.shape.layout
+            || mode != self.mode
+            || !self.tools.card_still_valid()
+        {
+            self.tools.cancel_card();
             self.tools.launcher.drag = None;
             self.press = None;
             self.ui.stop_drag();
         }
+        if mode != Mode::Panel(Panel::Dashboard) || !self.ui.allowed || self.tools.hub.sharing {
+            self.tools.arrange = Default::default();
+        }
+        let turning = self.tools.update_card_page(at);
         if let Some(track) = self.ui.track(at) {
             self.cover.request(&track.art);
             if self.last_track.as_ref().is_none_or(|last| {
@@ -793,7 +804,7 @@ impl App {
         unsafe {
             gtk_widget_queue_draw(self.area);
         }
-        self.schedule_redraw(keep, at)
+        self.schedule_redraw(keep || turning, at)
     }
 
     fn input(&mut self) {

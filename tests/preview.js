@@ -21,7 +21,7 @@ function render(scene, theme, scale, tint, radius = 28, ...extra) {
 const scenes = ['player','compact','inline','focus','duet','notice','spectrum','launcher','more',
     'weather','weather-hourly','weather-details','dashboard','dashboard-next','dashboard-summary',
     'inbox','inbox-group','inbox-later','inbox-edit','music-lyrics','music-sources',
-    'files','duet-files','duet-dashboard','compact-duet','files-filter','files-documents','files-drop'];
+    'files','duet-files','duet-dashboard','compact-duet','files-filter','files-documents','files-drop','dashboard-drag'];
 for (const theme of Object.keys(choices.theme)) {
     for (const scene of scenes) {
         if (!render(scene, theme, 1.25, 'art'))
@@ -108,6 +108,19 @@ const weather = unit => render('weather', 'adaptive', 1.25, 'art', 28, 'mist', '
 if (weather('c').equal(weather('f')))
     throw new Error('Weather preview ignored the selected temperature unit');
 const dashboard = (...args) => render('dashboard','adaptive',1.25,'art',28,'mist','bars','off','c',...args);
+for (const scene of ['dashboard','duet-dashboard']) {
+    for (const theme of ['adaptive','mist','vinyl']) {
+        const cards=(layout,featured='auto')=>render(scene,theme,1.25,'art',28,'mist','bars','off','c',
+            'on','1','2','3','4','5','6','7',layout,featured);
+        const spotlight=cards('auto'), grid=cards('grid'), compact=cards('compact');
+        if (spotlight.equal(grid) || spotlight.equal(compact) || compact.equal(grid) ||
+            spotlight.equal(cards('auto','files')) || !grid.equal(cards('grid','files')) ||
+            !spotlight.equal(cards('unknown','bogus')))
+            throw new Error('Inconsistent dashboard layout or featured card: '+scene+'/'+theme);
+    }
+}
+if (dashboard().equal(render('dashboard-drag','adaptive',1.25,'art')))
+    throw new Error('Dashboard drag feedback was missing');
 const monitorOnly = dashboard('on','0','0','0','0','0','0','7');
 const monitorWeather = dashboard('on','1','0','0','0','0','0','7');
 const empty = dashboard('on','0','0','0','0','0','0','0');

@@ -150,7 +150,8 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
             tools.hub.toggle_more(Panel::Dashboard);
             Mode::Panel(Panel::Dashboard)
         }
-        "dashboard" | "duet-dashboard" | "dashboard-next" | "dashboard-summary" => {
+        "dashboard" | "duet-dashboard" | "dashboard-next" | "dashboard-summary"
+        | "dashboard-drag" => {
             dashboard::demo(&mut tools);
             tools.hub.style.duet = scene == "duet-dashboard";
             tools.hub.weather.fahrenheit = extra.get(3).is_some_and(|v| v == "f");
@@ -162,7 +163,20 @@ pub fn appearance(args: &[String]) -> Result<(), String> {
                         .map_or(default, f64::from)
                 });
             }
+            tools.hub.dashboard.set_layout(
+                extra.get(12).map_or("auto", String::as_str),
+                extra.get(13).map_or("auto", String::as_str),
+            );
             tools.hub.dashboard.page = usize::from(scene == "dashboard-next");
+            if scene == "dashboard-drag" {
+                let board = tools.dashboard();
+                if let [first, _, ..] = board.visible() {
+                    let (x, y, w, h) = board.rect(0);
+                    tools.begin_card(*first, x + w / 2., y + h / 2.);
+                    let (x, y, w, h) = board.rect(1);
+                    tools.drag_card(Some((x + w * 0.55, y + h * 0.70)), 90., 1.);
+                }
+            }
             if scene == "dashboard-summary" {
                 Mode::Live(Panel::Dashboard)
             } else {

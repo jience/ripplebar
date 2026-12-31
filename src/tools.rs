@@ -4,6 +4,7 @@ use crate::model::CX;
 use crate::monitor::Monitor;
 use crate::usage::OverviewItem;
 use std::{collections::BTreeMap, path::PathBuf};
+pub(crate) mod arrange;
 mod collection;
 pub(crate) use collection::{FileKind, Filter};
 
@@ -390,6 +391,7 @@ impl Shelf {
 #[derive(Default)]
 pub struct Tools {
     pub hub: Hub,
+    pub arrange: arrange::Arrange,
     pub shelf: Shelf,
     pub monitor: Monitor,
     pub usage: crate::usage::Usage,

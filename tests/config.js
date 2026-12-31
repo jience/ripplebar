@@ -3,6 +3,7 @@ import Gio from 'gi://Gio';
 import {loadConfig, saveConfig, packet, watchConfig, selectMonitor, displaySettings, defaults, choices} from '../extension/config.js';
 import {translator, resolveLanguage} from '../extension/i18n.js';
 import {accent, effectiveTheme, nextWeatherCity, saveLook, savedLooks, weatherPlaces} from '../extension/config.js';
+import {dashboardKeys, saveDashboard, savedDashboards} from '../extension/config.js';
 
 function check(ok, message) {
     if (!ok)
@@ -72,6 +73,66 @@ try {
     const keys = ['dashboardWeather', 'dashboardFocus', 'dashboardAgenda', 'dashboardTransfers',
         'dashboardAi', 'dashboardFiles', 'dashboardMonitor'];
     check(keys.every((key, i) => fallback[key] === i + 1), 'dashboard widget order');
+    check(fallback.dashboardLayout === 'auto' && fallback.dashboardFeatured === 'auto',
+        'older configurations default to automatic featured card in Spotlight');
+    const cards = ['auto', 'weather', 'focus', 'agenda', 'transfers', 'ai', 'files', 'monitor'];
+    check(Object.keys(choices.dashboardFeatured).join() === cards.join(), 'featured card IDs');
+    for (const dashboardLayout of ['auto', 'grid', 'compact']) {
+        for (const dashboardFeatured of cards) {
+            saveConfig({dashboardLayout, dashboardFeatured}, path);
+            const settings = packet(loadConfig(path)).deepUnpack()[0];
+            check(settings.dashboardLayout.unpack() === dashboardLayout &&
+                settings.dashboardFeatured.unpack() === dashboardFeatured, 'native layout and featured card');
+        }
+    }
+    saveConfig({dashboardLayout: 'constructor', dashboardFeatured: 'launcher'}, path);
+    check(loadConfig(path).dashboardLayout === 'auto' && loadConfig(path).dashboardFeatured === 'auto',
+        'invalid layouts and sources revert to automatic');
+    const presetName = '上班 / Desk #1';
+    const desk = {...defaults, dashboardFeatured:'agenda', dashboardLayout:'compact', dashboardWeather:0,
+        dashboardSmart:false, dashboardFocus:7, theme:'mist', weatherCity:'Not stored', weatherEnabled:true,
+        dashboardRank:0, calendar:true, calendarFile:'/private/calendar.ics'};
+    saveDashboard(presetName, desk, path);
+    saveLook(presetName, desk, path);
+    const savedDesk = savedDashboards(path).get(presetName);
+    check(dashboardKeys.length === 10 && Object.keys(savedDesk).length === 10 &&
+        dashboardKeys.every(key => savedDesk[key] === desk[key] && !(key in savedLooks(path).get(presetName))),
+        'dashboard stores only the ten layout values, independently of an appearance preset with the same name');
+    const before = loadConfig(path);
+    saveConfig(savedDesk, path);
+    const restored = loadConfig(path);
+    check(['theme', 'lightTheme', 'weatherEnabled', 'weatherCity', 'calendar', 'calendarFile', 'dashboardRank']
+        .every(key => restored[key] === before[key]) && !packet(restored).print(true).includes('Desk #1'),
+        'applying a dashboard cannot enable a source, change navigation or export preset names');
+    for (const name of ['2', '3', '4', '5'])
+        saveDashboard(name, desk, path);
+    let rejected = false;
+    try {
+        saveDashboard('6', desk, path);
+    } catch {
+        rejected = true;
+    }
+    check(rejected && savedDashboards(path).size === 5 && !savedDashboards(path).has('6'),
+        'preset capacity enforced in storage');
+    saveDashboard(presetName, null, path);
+    saveDashboard('6', desk, path);
+    check(savedDashboards(path).size === 5 && savedDashboards(path).has('6') &&
+        savedLooks(path).has(presetName), 'deleting a dashboard frees a slot and keeps the appearance preset');
+    saveLook(presetName, null, path);
+    for (const name of savedDashboards(path).keys())
+        saveDashboard(name, null, path);
+    const profilesFile = new GLib.KeyFile();
+    profilesFile.load_from_file(path, GLib.KeyFileFlags.NONE);
+    profilesFile.set_string('DashboardLayouts', 'Injected', JSON.stringify({
+        dashboardLayout:'grid', dashboardFeatured:'unknown', dashboardFocus:9, dashboardFiles:0.5,
+        theme:'mist', weatherEnabled:true, home:'dashboard', filesRank:0,
+    }));
+    profilesFile.set_string('DashboardLayouts', 'Broken', '{');
+    profilesFile.save_to_file(path);
+    const sanitized = savedDashboards(path);
+    check(sanitized.size === 1 && JSON.stringify(sanitized.get('Injected')) === '{"dashboardLayout":"grid"}',
+        'profile validation also runs on manually edited files');
+    saveConfig({dashboardLayout:'auto', dashboardFeatured:'auto', dashboardFocus:2}, path);
     saveConfig({idle: 'dashboard', home: 'dashboard', dashboardSmart: false, dashboardRank: 0,
         dashboardAi: -2, dashboardWeather: 99, weatherRainThreshold: 2}, path);
     const board = packet(loadConfig(path)).deepUnpack()[0];
@@ -235,10 +296,11 @@ try {
         return GLib.SOURCE_REMOVE;
     });
     saveConfig({scale: 1.1}, path);
-    saveConfig({scale: 1.15}, path);
+    saveConfig({scale: 1.15, dashboardLayout:'grid', dashboardFeatured:'focus', dashboardFiles:1}, path);
     loop.run();
     stop();
-    check(current?.scale === 1.15, 'live reload');
+    check(current?.scale === 1.15 && current.dashboardLayout === 'grid' &&
+        current.dashboardFeatured === 'focus' && current.dashboardFiles === 1, 'live reload includes dashboard edits');
     GLib.source_remove(guard);
     print('Configuration, live reload and monitor tests passed');
 } finally {

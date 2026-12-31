@@ -292,6 +292,14 @@ impl App {
         let Some(p) = self.ui.panel else {
             return;
         };
+        if self.tools.arrange.drag.is_some() {
+            if key == 0xff1b {
+                self.tools.cancel_card();
+                self.press = None;
+                self.wake();
+            }
+            return;
+        }
         self.tools.normalize_panel(p);
         let board = (p == Panel::Dashboard).then(|| self.tools.dashboard());
         let inbox = (p == Panel::Inbox).then(|| self.tools.hub.inbox_view());
@@ -385,6 +393,19 @@ impl App {
             _ => 3,
         };
         match key {
+            0xff52 | 0xff54 if p == Panel::Dashboard && state & 1 != 0 => {
+                if let Some((source, order)) = board
+                    .as_ref()
+                    .and_then(|b| b.shift_card(i, if key == 0xff52 { -1 } else { 1 }))
+                {
+                    self.save_card_order(source, &order);
+                }
+            }
+            0x66 if p == Panel::Dashboard && state & 4 == 0 => {
+                if let Some(&card) = board.as_ref().and_then(|b| b.visible().get(i)) {
+                    self.feature_card(card);
+                }
+            }
             0x6d => h.toggle_more(p),
             0xff1b if p == Panel::Inbox && h.inbox.screen != Screen::Apps => {
                 h.manage_inbox(Command::Back, usage::now())
@@ -540,7 +561,12 @@ unsafe extern "C" fn key(_: Ptr, key: u32, _: u32, state: u32, _: Ptr) -> i32 {
 }
 unsafe extern "C" fn scroll(_: Ptr, dx: f64, dy: f64, _: Ptr) -> i32 {
     with(|a| {
-        if !a.ui.allowed || a.ui.dragging() || a.ui.notice.is_some() || dx + dy == 0. {
+        if !a.ui.allowed
+            || a.ui.dragging()
+            || a.tools.arrange.drag.is_some()
+            || a.ui.notice.is_some()
+            || dx + dy == 0.
+        {
             return;
         }
         let dir = if dx + dy > 0. { 1 } else { -1 };

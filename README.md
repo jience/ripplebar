@@ -59,6 +59,14 @@ In v1.9.0, Files, Focus and Inbox come first by default. Open **More** for the o
 
 The new defaults put **Overview**, **Music** and **Files** first. Saved navigation orders stay in place. The shortcut still opens Files by default. [Try the layouts and adjust the controls](docs/guide.md#try-the-20-design)
 
+In **Features → Dashboard**, choose **Spotlight** to give one card more room, or try one of these layouts.
+
+| Grid · Compare four cards | Compact · See up to seven at once |
+| :--- | :--- |
+| [![Equal-size dashboard cards arranged in two columns](docs/assets/daily/en/dashboard-grid.png)](docs/assets/daily/en/dashboard-grid.png) | [![A compact two-column dashboard with all available cards on one page](docs/assets/daily/en/dashboard-compact.png)](docs/assets/daily/en/dashboard-compact.png) |
+
+Drag a card onto another to reorder it. Right-click a card to feature it in Spotlight, or right-click the panel header to close. Save up to five layouts for different tasks. [Reorder cards and save presets](docs/guide.md#customize-overview)
+
 ### See what’s happening while you focus
 
 Open **More → Dashboard** in v1.9.0 or run `island --dashboard`. In this example, your focus timer has 18 minutes left, your download is at 76% and design review starts in 22 minutes. With **Smart ordering** on, meetings get priority 15 minutes before they start.

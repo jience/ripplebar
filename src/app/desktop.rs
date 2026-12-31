@@ -62,6 +62,10 @@ impl App {
         flag: impl Fn(&str) -> bool,
         num: impl Fn(&str, f64) -> f64,
     ) {
+        if self.tools.arrange.drag.is_some() {
+            self.tools.cancel_card();
+            self.press = None;
+        }
         let h = &mut self.tools.hub;
         let theme = Theme::parse(&opt("theme"));
         h.style.theme = theme;
@@ -81,6 +85,8 @@ impl App {
         h.home = opt("home");
         h.idle = opt("idle");
         h.dashboard.configure(flag("dashboardSmart"), &num);
+        h.dashboard
+            .set_layout(&opt("dashboardLayout"), &opt("dashboardFeatured"));
         let mut tabs: Vec<_> = hub::RANK_ORDER
             .into_iter()
             .filter(|p| num(&format!("{}Rank", p.key()), 1.) > 0.)
@@ -274,13 +280,17 @@ impl App {
                     .map(|row| format!("{} · {}", row.sub, row.title)),
                 Panel::Dashboard => {
                     let board = self.tools.dashboard();
-                    match board.action(i) {
-                        Some(Action::Select(p)) => {
-                            let m = self.tools.metric(p);
-                            Some(format!("{} · {} · {}", m.title, m.value, m.note))
+                    if let Some((status, _)) = self.tools.arrange.feedback {
+                        Some(tr(status).to_string())
+                    } else {
+                        match board.action(i) {
+                            Some(Action::Select(p)) => {
+                                let m = self.tools.metric(p);
+                                Some(format!("{} · {} · {}", m.title, m.value, m.note))
+                            }
+                            Some(Action::Next) => Some(tr("切换分组").into()),
+                            _ => Some(tr("设置").into()),
                         }
-                        Some(Action::Next) => Some(tr("切换分组").into()),
-                        _ => Some(tr("设置").into()),
                     }
                 }
                 Panel::Weather => Some(format!(
@@ -598,11 +608,13 @@ impl App {
         self.send_progress();
         let at = usage::now();
         self.reminder_tick(at);
+        let layout_feedback = self.tools.expire_layout_message(now());
         let h = &mut self.tools.hub;
         h.at = at;
         let done = h.focus.tick(at);
         let expired = h.inbox.expire(at, h.history_age);
         let mut redraw = h.weather.expire(at)
+            || layout_feedback
             || (at % 60 == 0
                 && matches!(
                     self.mode,
@@ -696,6 +708,14 @@ impl App {
         let at = usage::now();
         let h = &mut self.tools.hub;
         match kind {
+            "dashboard-saved"
+                if self.ui.allowed && !h.sharing && self.mode == Mode::Panel(Panel::Dashboard) =>
+            {
+                self.tools.layout_saved(id, now());
+                if self.tools.hub.keyboard {
+                    self.describe();
+                }
+            }
             "guide" => {
                 self.guide_origin =
                     (id == "watch" && self.ui.allowed && !h.sharing).then_some(self.mode);
